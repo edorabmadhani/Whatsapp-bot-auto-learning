@@ -1,0 +1,4 @@
+node_modules/
+wa-credentials/
+wa-status/
+*.log
