@@ -19,5 +19,5 @@ berikutnya. Kalau rencana berikutnya ditulis rinci sekarang, isinya cuma tebakan
 | 6 | Grup + report harian | Pilih grup, rekam, jadwal report per grup, draf ke WA pemilik, posting ke grup setelah disetujui | §4 no. 9 |
 | 7 | Ringkasan + MCP lengkap + rilis | Halaman Ringkasan, semua tool MCP §9.5 dengan jejak audit, paket pasang final, runbook | §4 no. 10, 12; §9.5 |
 
-Gerbang: Rencana 2 baru dimulai setelah `docs/SPIKE.md` (Rencana 1, Task 9) menyatakan semua syarat
+Gerbang: Rencana 2 baru dimulai setelah `docs/SPIKE.md` (Rencana 1, Task 10) menyatakan semua syarat
 lolos. Kalau ada syarat yang gagal, pemilik memilih jalan berikutnya (PRD §8).
