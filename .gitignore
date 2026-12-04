@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+app/target/
+app/storage/app/*.sqlite*
+panel/node_modules/
+panel/dist/
+app/public/assets/
+app/public/index.html
+dist/
+.DS_Store
