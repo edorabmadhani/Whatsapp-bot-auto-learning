@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ultiwa-ctl.sh status|stop|restart [layanan...]
 # Kendali layanan aplikasi ULTIWA (host-side) lewat pidfile service-loop.sh.
-# Layanan: gateway queue proxy panel (default: semuanya).
+# Layanan: web worker scheduler gateway (default: semuanya).
 #
 # Pakai ini, JANGAN membunuh proses berdasar pola teks perintah: pola itu juga cocok dengan shell
 # agen yang memuat teks itu, dan sudah tiga kali membunuh shell pemanggilnya.
@@ -10,7 +10,7 @@
 # Komponen tunnel TIDAK dikendalikan dari sini.
 DEPLOY=/home/hatch/workspace/ultiwa-deploy
 RUNDIR="$DEPLOY/run"
-ALL="web worker scheduler"
+ALL="web worker scheduler gateway"
 
 usage() { echo "pakai: $0 status|stop|restart [${ALL// /|}]..." >&2; exit 2; }
 ACTION="${1:-}"; shift || true

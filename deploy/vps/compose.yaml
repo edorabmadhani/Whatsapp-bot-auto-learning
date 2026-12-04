@@ -29,3 +29,24 @@ services:
     restart: unless-stopped
     depends_on:
       - web
+  # Gateway unofficial (Rencana 3): Node + Baileys dari folder gateway/ repo.
+  # Tanpa ports — hanya web (binary) yang memanggilnya lewat jaringan compose
+  # di port 13716; di VM MUSE gateway bind 127.0.0.1 langsung.
+  gateway:
+    image: node:22-alpine
+    working_dir: /srv/gateway
+    command: ["sh", "-c", "npm install --omit=dev --no-audit --no-fund && node server.js"]
+    environment:
+      GATEWAY_PORT: "13716"
+      PANEL_INTERNAL_URL: "http://web:8000"
+      WA_CRED_DIR: "/srv/gateway/data/wa-credentials"
+      WA_STATUS_DIR: "/srv/gateway/data/wa-status"
+    volumes:
+      - ../../gateway:/srv/gateway
+      - ./data/wa-credentials:/srv/gateway/data/wa-credentials
+      - ./data/wa-status:/srv/gateway/data/wa-status
+    env_file:
+      - ./.env
+    restart: unless-stopped
+    depends_on:
+      - web

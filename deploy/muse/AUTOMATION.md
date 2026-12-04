@@ -22,6 +22,20 @@ Dua lapis penjaga, meniru pola DANWA yang terbukti:
 - Sekali sehari: cadangkan `data/storage/app/ultiwa.sqlite` ke
   `data/cadangan/ultiwa-<tanggal>.sqlite` (rotasi 14 berkas).
 
+## Catatan gateway (Rencana 3)
+
+- Layanan `gateway` (Node + Baileys) jalan di bawah service-loop seperti
+  layanan lain; kendali hanya lewat `ultiwa-ctl.sh`. Gateway hanya mendengar
+  127.0.0.1:13716 dan memakai `GATEWAY_TOKEN` dari `data/.env` (tidak pernah
+  dicetak ke log/chat).
+- `ultiwa-health.sh` juga memeriksa loop gateway + `GET /sehat` lokal, dan
+  merangkum status nomor dari `data/wa-status/*.json`. Nomor yang berstatus
+  `qr`/`needs-manual` >30 menit hanya menghasilkan baris `PERHATIAN:` untuk
+  dilaporkan ke pemilik — agen TIDAK me-restart gateway/nomor karenanya
+  (restart paksa pada penolakan 405 dilarang, PRD §6).
+- Nomor DANWA tidak boleh pernah ditautkan ke gateway ULTIWA (penjaga 422 di
+  panel + penolakan di gateway).
+
 ## Catatan tunnel
 
 mini-dns (127.0.0.2:53) dan edge-forwarder (127.0.0.1:7844) BERBAGI dengan

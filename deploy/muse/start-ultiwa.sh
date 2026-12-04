@@ -8,7 +8,7 @@ set -u
 DEPLOY="${ULTIWA_DEPLOY:-/home/hatch/workspace/ultiwa-deploy}"
 DANWA=/home/hatch/workspace/danwa-deploy
 RUN="$DEPLOY/run"; LOGS="$DEPLOY/logs"; DATA="$DEPLOY/data"
-mkdir -p "$RUN" "$LOGS" "$DATA/storage/app" "$DATA/storage/logs" "$DATA/wa-credentials"
+mkdir -p "$RUN" "$LOGS" "$DATA/storage/app" "$DATA/storage/logs" "$DATA/wa-credentials" "$DATA/wa-status"
 ts() { date -Is; }
 log() { echo "[$(ts)] $*" | tee -a "$LOGS/start-ultiwa.log"; }
 
@@ -94,6 +94,38 @@ if "$DEPLOY/bin/ultiwa" --help 2>/dev/null | grep -q "schedule:work"; then
   start_loop scheduler "$LOGS/scheduler.log" "$DEPLOY/bin/ultiwa" schedule:work
 else
   log "binary tidak menyediakan schedule:work — scheduler dilewati"
+fi
+
+# --- 5b. Gateway unofficial (Node + Baileys, Rencana 3). Hanya 127.0.0.1:13716.
+# Token bersama panel<->gateway hidup di data/.env (GATEWAY_TOKEN) — dibuat
+# sekali di sini bila belum ada, TIDAK pernah dicetak ke log.
+if [ -f "$DATA/.env" ] && ! grep -q '^GATEWAY_TOKEN=' "$DATA/.env"; then
+  python3 -c "import secrets; open('$DATA/.env', 'a').write('\nGATEWAY_TOKEN=' + secrets.token_hex(24) + '\n')"
+  log "GATEWAY_TOKEN dibuat di data/.env (nilainya tidak ditampilkan)"
+fi
+GW_SRC="$HOME/workspace/ultiwa/gateway"
+if [ -d "$GW_SRC" ]; then
+  mkdir -p "$DEPLOY/gateway/lib"
+  cp -f "$GW_SRC/package.json" "$GW_SRC/package-lock.json" "$GW_SRC/server.js" "$DEPLOY/gateway/" 2>/dev/null
+  cp -f "$GW_SRC/lib/"*.js "$DEPLOY/gateway/lib/" 2>/dev/null
+fi
+if [ -f "$DEPLOY/gateway/server.js" ] && command -v node >/dev/null 2>&1; then
+  if [ ! -d "$DEPLOY/gateway/node_modules/baileys" ]; then
+    log "memasang dependensi gateway (npm install di folder deploy)"
+    (cd "$DEPLOY/gateway" && npm install --omit=dev --no-audit --no-fund >>"$LOGS/gateway-install.log" 2>&1) \
+      || log "PERINGATAN: npm install gateway gagal — lihat $LOGS/gateway-install.log"
+  fi
+  if grep -q '^GATEWAY_TOKEN=' "$DATA/.env" 2>/dev/null; then
+    # Token diteruskan sebagai RUJUKAN berkas, bukan nilai: argv proses
+    # dicatat supervisor ke log, jadi nilai token tidak boleh ada di argv.
+    start_loop gateway "$LOGS/gateway.log" env GATEWAY_TOKEN_FILE="$DATA/.env" GATEWAY_PORT=13716 \
+      PANEL_INTERNAL_URL=http://127.0.0.1:9010 WA_CRED_DIR="$DATA/wa-credentials" \
+      WA_STATUS_DIR="$DATA/wa-status" node "$DEPLOY/gateway/server.js"
+  else
+    log "PERINGATAN: GATEWAY_TOKEN kosong — gateway dilewati"
+  fi
+else
+  log "PERINGATAN: gateway/node tidak tersedia — layanan gateway dilewati"
 fi
 
 # --- 6. Tunggu web sehat.

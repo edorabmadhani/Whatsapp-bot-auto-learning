@@ -14,7 +14,16 @@ import { buatFactoryBaileys } from './lib/baileys.js';
 // gateway memegang nomor yang sama saling memutus dengan 428).
 const NOMOR_DILARANG = ['6285110504778'];
 
-const token = process.env.GATEWAY_TOKEN || '';
+// Token dibaca dari env GATEWAY_TOKEN, atau dari berkas env yang ditunjuk
+// GATEWAY_TOKEN_FILE (jalur deploy: token TIDAK boleh lewat argv proses,
+// karena supervisor mencatat argv ke log).
+let token = process.env.GATEWAY_TOKEN || '';
+if (!token && process.env.GATEWAY_TOKEN_FILE) {
+  try {
+    const isi = fs.readFileSync(process.env.GATEWAY_TOKEN_FILE, 'utf8');
+    token = isi.match(/^GATEWAY_TOKEN=(.+)$/m)?.[1]?.trim() || '';
+  } catch { /* ditangani pesan di bawah */ }
+}
 if (!token) {
   console.error('[gateway] GATEWAY_TOKEN kosong — gateway menolak jalan tanpa token bersama.');
   process.exit(1);
