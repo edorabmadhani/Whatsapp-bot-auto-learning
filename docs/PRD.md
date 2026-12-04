@@ -98,6 +98,7 @@ Aplikasi yang sama punya dua cara pasang:
 - Mematikan OSC dan DANWA. Dikerjakan nanti, atas arahan pemilik.
 - Banyak pengguna, peran, staf, billing, atau multi-tenant.
 - Kirim massal (blast), broadcast, dan jadwal pesan ke kontak.
+- Login OAuth akun langganan AI di dalam ULTIWA. Akun-akun itu dipakai lewat 9Router (§9.6).
 - Otomasi grup DANWA yang dijalankan agen MUSE tetap di DANWA dan tidak dipindah (keputusan pemilik,
   4 Des 2026). Yang termasuk:
   - jawab-AI saat di-mention atau di-reply di grup;
@@ -307,6 +308,27 @@ mengoperasikan ULTIWA. Polanya sama dengan MCP Komunitas AI dan Etour milik pemi
   (`initialize`, `tools/list`, `tools/call`). Ini ikut diuji di spike.
 - Tool MCP memanggil layanan yang sama dengan JSON API panel, jadi aturannya tidak dobel.
 
+### 9.6 Provider AI (permintaan pemilik, 4 Des 2026)
+- **Custom OpenAI-compatible, bisa lebih dari satu.** Setiap provider punya nama, base URL, dan API
+  key (terenkripsi, tampil tersamar). Ada tombol **Deteksi model** (`GET <base>/models`) dan tombol
+  **Tes** (satu chat completion pendek). Contohnya:
+  - 9Router milik pemilik (`http://127.0.0.1:20128/v1` di VPS);
+  - API resmi OpenAI, Anthropic (endpoint OpenAI-compatible), Gemini, dan xAI;
+  - OpenRouter.
+- **Fungsi AI:** setiap fungsi memilih provider + model sendiri. Fungsinya:
+  - `balas` (auto-reply);
+  - `siswa` dan `juri` (latihan dan ujian);
+  - `report` (report grup).
+- **Akun langganan (Claude Pro/Max, ChatGPT/Codex, Google Antigravity, SuperGrok):**
+  - ULTIWA tidak memegang token OAuth akun langganan.
+  - Model dari akun langganan dipakai lewat 9Router pemilik, yang tersambung sebagai provider
+    OpenAI-compatible biasa.
+  - Ini pola yang sama dengan keputusan di AI Token Manager.
+  - Alasannya: syarat layanan penyedia membatasi pemakaian kredensial langganan di luar aplikasi
+    mereka sendiri. Bot CS yang membalas pelanggan 24 jam adalah pola pemakaian yang paling mudah
+    memicu pemblokiran akun pribadi pemilik.
+- Ditulis di Rencana 4, bersama auto-reply.
+
 ## 10. Keputusan yang diambil penyusun (pemilik boleh koreksi)
 
 - Mode jalur dan mode usaha berupa pengaturan global di panel, bukan pengaturan per usaha.
@@ -315,7 +337,7 @@ mengoperasikan ULTIWA. Polanya sama dengan MCP Komunitas AI dan Etour milik pemi
 - Lihat 9.4 untuk cara ozorapanel disambungkan: SPA statis + driver `rest`, bukan Inertia.
 - Nomor pelanggan disamarkan secara bawaan (`62815****930`).
 - Draf report grup dikirim ke WA pemilik lewat nomor unofficial yang merekam grup itu.
-- Provider AI memakai format OpenAI-compatible (base URL + key), seperti 9router di OSC.
+- Provider AI: lihat §9.6.
 - Gateway hanya mendengar 127.0.0.1 dan tidak pernah dibuka ke publik.
 
 ## 11. Diserahkan ke pembangun
