@@ -98,6 +98,13 @@ Aplikasi yang sama punya dua cara pasang:
 - Mematikan OSC dan DANWA. Dikerjakan nanti, atas arahan pemilik.
 - Banyak pengguna, peran, staf, billing, atau multi-tenant.
 - Kirim massal (blast), broadcast, dan jadwal pesan ke kontak.
+- Otomasi grup DANWA yang dijalankan agen MUSE tetap di DANWA dan tidak dipindah (keputusan pemilik,
+  4 Des 2026). Yang termasuk:
+  - jawab-AI saat di-mention atau di-reply di grup;
+  - pemancing obrolan grup sepi;
+  - moderasi grup (hapus judol, porno, scam);
+  - laporan langsung ke grup Calon Pengurus;
+  - kelola atau kick anggota.
 - Fitur Asisten Hub lama: Panen, snapshot hub.db, `/kantor/acara`, dan dokumen RAG hub.
 - Pesan dari kanal non-WhatsApp (Messenger, Instagram, Threads) yang di OSC hanya tampil sebagai label.
 
