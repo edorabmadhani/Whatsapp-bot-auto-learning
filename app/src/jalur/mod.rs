@@ -1,0 +1,107 @@
+//! Kontrak jalur (PRD §9.2): satu bentuk pesan masuk dan satu pintu kirim
+//! untuk semua jalur. Fitur di atas lapisan ini tidak tahu nomor itu
+//! official atau unofficial.
+
+use serde::{Deserialize, Serialize};
+
+use crate::kirim::{GalatKirim, KlienKirim};
+use crate::models::{KoneksiKirim, Nomor, TemplatePesan};
+
+/// Bentuk tunggal pesan masuk dari semua jalur.
+/// `waktu` = epoch detik (UTC) saat pesan dibuat di sisi pengirim.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PesanMasuk {
+    pub nomor_id: u64,
+    pub pengirim: String,
+    pub grup: bool,
+    pub grup_id: Option<String>,
+    pub teks: Option<String>,
+    pub media: Option<serde_json::Value>,
+    pub waktu: i64,
+}
+
+#[derive(Debug)]
+pub enum GalatKirimPesan {
+    JendelaTutup,
+    GatewayBelumTersedia,
+    TakTerhubung,
+    KeyDitolak,
+    TakTerjangkau,
+    Lain(String),
+}
+
+impl GalatKirimPesan {
+    pub fn pesan(&self) -> String {
+        match self {
+            Self::JendelaTutup => "Di luar jendela 24 jam — gunakan template".into(),
+            Self::GatewayBelumTersedia => "gateway belum tersedia".into(),
+            Self::TakTerhubung => "Nomor tidak terhubung ke Kirim".into(),
+            Self::KeyDitolak => "API key Kirim ditolak".into(),
+            Self::TakTerjangkau => "Kirim tidak bisa dihubungi".into(),
+            Self::Lain(s) => s.clone(),
+        }
+    }
+    /// Status HTTP yang cocok untuk API panel.
+    pub fn status(&self) -> u16 {
+        match self {
+            Self::JendelaTutup | Self::GatewayBelumTersedia | Self::TakTerhubung => 422,
+            _ => 502,
+        }
+    }
+}
+
+impl From<GalatKirim> for GalatKirimPesan {
+    fn from(g: GalatKirim) -> Self {
+        match g {
+            GalatKirim::KeyDitolak => Self::KeyDitolak,
+            GalatKirim::TakTerjangkau => Self::TakTerjangkau,
+            GalatKirim::Lain(s) => Self::Lain(s),
+        }
+    }
+}
+
+async fn klien_untuk(nomor: &Nomor) -> Result<KlienKirim, GalatKirimPesan> {
+    let Some(kid) = nomor.koneksi_kirim_id else {
+        return Err(GalatKirimPesan::TakTerhubung);
+    };
+    match KoneksiKirim::find(kid).await {
+        Ok(Some(k)) => Ok(KlienKirim::baru(&k.api_key)),
+        _ => Err(GalatKirimPesan::TakTerhubung),
+    }
+}
+
+/// Kirim pesan teks keluar lewat jalur nomor. Untuk official, jendela 24 jam
+/// dicek dulu (`jendela_terbuka` dihitung pemanggil dari percakapan).
+pub async fn kirim_pesan(
+    nomor: &Nomor,
+    tujuan: &str,
+    isi: &str,
+    jendela_terbuka: bool,
+    idempotensi: &str,
+) -> Result<String, GalatKirimPesan> {
+    if !nomor.official() {
+        return Err(GalatKirimPesan::GatewayBelumTersedia);
+    }
+    if !jendela_terbuka {
+        return Err(GalatKirimPesan::JendelaTutup);
+    }
+    let klien = klien_untuk(nomor).await?;
+    Ok(klien.kirim_pesan(tujuan, isi, idempotensi).await?)
+}
+
+/// Kirim template keluar — satu-satunya jalan di luar jendela 24 jam.
+pub async fn kirim_template(
+    nomor: &Nomor,
+    tujuan: &str,
+    template: &TemplatePesan,
+    parameter: &[String],
+    idempotensi: &str,
+) -> Result<String, GalatKirimPesan> {
+    if !nomor.official() {
+        return Err(GalatKirimPesan::GatewayBelumTersedia);
+    }
+    let klien = klien_untuk(nomor).await?;
+    Ok(klien
+        .kirim_template(tujuan, &template.nama, &template.bahasa, parameter, idempotensi)
+        .await?)
+}
