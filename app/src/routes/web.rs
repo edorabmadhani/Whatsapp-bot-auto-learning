@@ -1,7 +1,7 @@
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::{kirim, masuk, mcp, pengaturan, tautan, token_mcp, usaha, nomor, template};
+use crate::http::handlers::{kirim, masuk, mcp, pengaturan, tautan, token_mcp, usaha, nomor, template, webhook_kirim};
 
 
 async fn spa_index() -> Response {
@@ -41,6 +41,9 @@ pub fn routes(route: &mut Router) {
     route.post("/api/mcp/token", token_mcp::store);
     route.get("/api/mcp/token", token_mcp::index);
     route.delete("/api/mcp/token/{id}", token_mcp::destroy);
+    route
+        .post("/webhook/kirim", webhook_kirim::tangani)
+        .without_middleware::<PreventRequestForgery>();
     route
         .post("/mcp", mcp::tangani)
         .without_middleware::<PreventRequestForgery>();

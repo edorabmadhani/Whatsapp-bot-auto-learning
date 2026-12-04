@@ -8,6 +8,7 @@ pub mod kirim;
 pub mod mcp;
 pub mod listeners;
 pub mod models;
+pub mod percakapan;
 pub mod routes;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
