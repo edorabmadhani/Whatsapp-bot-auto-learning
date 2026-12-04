@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderAi } from '@/lib/ultiwa-api'
 import { Route } from './pengaturan-ai'
@@ -14,9 +14,15 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
+// Komponen route dimuat lazy; di VM bersama ini pemuatan pertamanya bisa
+// lambat, jadi batas waktu per test dilonggarkan khusus berkas ini.
+vi.setConfig({ testTimeout: 30000 })
+
 const Halaman = (
   Route as unknown as { options: { component: React.ComponentType } }
 ).options.component
+
+const MODEL_KURASI = ['model-alpha', 'model-beta', 'model-gamma']
 
 function provider(aktif: boolean): ProviderAi {
   return {
@@ -41,10 +47,16 @@ function provider(aktif: boolean): ProviderAi {
   }
 }
 
-function pasangMinta(aktif: boolean) {
+function pasangMinta(aktif: boolean, denganFungsi = false) {
   mintaMock.mockImplementation(async (url: string, opsi?: { method?: string }) => {
     if (url.startsWith('/api/provider-ai?')) return { items: [provider(aktif)] }
-    if (url === '/api/fungsi-ai') return { items: [] }
+    if (url === '/api/fungsi-ai') {
+      if (opsi?.method === 'PUT') return {}
+      return {
+        items: denganFungsi ? [{ fungsi: 'balas', provider_ai_id: 7, model: '' }] : [],
+      }
+    }
+    if (url === '/api/provider-ai/7/deteksi-model') return { model: MODEL_KURASI, sumber: 'kurasi' }
     if (opsi?.method === 'PATCH' || opsi?.method === 'DELETE') return {}
     throw new Error(`minta tak terduga: ${url}`)
   })
@@ -56,6 +68,16 @@ async function renderHalaman() {
   await act(async () => {
     render(<Halaman />)
   })
+  // Nama provider juga muncul sebagai <option> di Fungsi AI — pakai tombol
+  // menu ⋯ (unik per kartu) sebagai penanda halaman selesai dimuat.
+  await screen.findByRole('button', { name: 'Aksi lain untuk Claude Uji' }, { timeout: 15000 })
+}
+
+/** Menu ⋯ Radix membuka lewat pointerdown pada pemicunya. */
+async function bukaMenuAksi() {
+  const pemicu = await screen.findByRole('button', { name: 'Aksi lain untuk Claude Uji' }, { timeout: 15000 })
+  fireEvent.pointerDown(pemicu, { button: 0, ctrlKey: false })
+  return screen.findByRole('menu', undefined, { timeout: 15000 })
 }
 
 function panggilan(method: string) {
@@ -68,16 +90,27 @@ beforeEach(() => {
   mintaMock.mockReset()
 })
 
-describe('Pengaturan AI — Nonaktifkan ≠ Hapus', () => {
+describe('Pengaturan AI — Nonaktifkan ≠ Hapus (lewat menu ⋯)', () => {
+  it('menu ⋯ memuat Nonaktifkan DAN Hapus sebagai item terpisah', async () => {
+    pasangMinta(true)
+    await renderHalaman()
+
+    const menu = await bukaMenuAksi()
+    expect(within(menu).getByRole('menuitem', { name: /Nonaktifkan/ })).toBeInTheDocument()
+    expect(within(menu).getByRole('menuitem', { name: /Hapus/ })).toBeInTheDocument()
+    expect(within(menu).getByRole('menuitem', { name: /Putuskan/ })).toBeInTheDocument()
+    expect(within(menu).getByRole('menuitem', { name: /Hubungkan ulang/ })).toBeInTheDocument()
+  })
+
   it('Nonaktifkan membuka dialog nonaktif dan hanya mengirim PATCH aktif=false', async () => {
     pasangMinta(true)
     await renderHalaman()
 
-    const pemicu = await screen.findByRole('button', { name: /Nonaktifkan/ }, { timeout: 8000 })
-    fireEvent.click(pemicu)
+    const menu = await bukaMenuAksi()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Nonaktifkan/ }))
 
     // Judul + isi dialog harus bicara NONAKTIF (token tersimpan), bukan hapus.
-    expect(await screen.findByText('Nonaktifkan provider "Claude Uji"?', undefined, { timeout: 8000 })).toBeInTheDocument()
+    expect(await screen.findByText('Nonaktifkan provider "Claude Uji"?', undefined, { timeout: 15000 })).toBeInTheDocument()
     expect(screen.getByText(/Token dan konfigurasi tetap tersimpan/)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Nonaktifkan' }))
@@ -93,10 +126,10 @@ describe('Pengaturan AI — Nonaktifkan ≠ Hapus', () => {
     pasangMinta(true)
     await renderHalaman()
 
-    const pemicu = await screen.findByRole('button', { name: /^Hapus$/ }, { timeout: 8000 })
-    fireEvent.click(pemicu)
+    const menu = await bukaMenuAksi()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Hapus/ }))
 
-    expect(await screen.findByText('Hapus provider "Claude Uji" secara permanen?', undefined, { timeout: 8000 })).toBeInTheDocument()
+    expect(await screen.findByText('Hapus provider "Claude Uji" secara permanen?', undefined, { timeout: 15000 })).toBeInTheDocument()
     expect(screen.getByText(/DIHAPUS PERMANEN/)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Hapus' }))
@@ -106,17 +139,68 @@ describe('Pengaturan AI — Nonaktifkan ≠ Hapus', () => {
     expect(panggilan('PATCH')).toHaveLength(0)
   })
 
-  it('provider nonaktif menampilkan Aktifkan yang mengirim PATCH aktif=true', async () => {
+  it('provider nonaktif menampilkan Aktifkan di menu yang mengirim PATCH aktif=true', async () => {
     pasangMinta(false)
     await renderHalaman()
 
-    const aktifkan = await screen.findByRole('button', { name: /Aktifkan/ }, { timeout: 8000 })
-    expect(screen.queryByRole('button', { name: /Nonaktifkan/ })).not.toBeInTheDocument()
-    fireEvent.click(aktifkan)
+    const menu = await bukaMenuAksi()
+    expect(within(menu).queryByRole('menuitem', { name: /Nonaktifkan/ })).not.toBeInTheDocument()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Aktifkan/ }))
 
     await waitFor(() => expect(panggilan('PATCH')).toHaveLength(1))
     const [, opsi] = panggilan('PATCH')[0] as [string, { body: string }]
     expect(JSON.parse(opsi.body)).toEqual({ aktif: true })
     expect(panggilan('DELETE')).toHaveLength(0)
+  })
+})
+
+describe('Pengaturan AI — daftar model ringkas, tanpa dinding chip', () => {
+  it('hasil deteksi tampil sebagai ringkasan satu baris; daftar baru muncul setelah "Lihat daftar"', async () => {
+    pasangMinta(true)
+    await renderHalaman()
+
+    fireEvent.click(screen.getByRole('button', { name: /Deteksi model/ }))
+
+    // Ringkasan ringkas: jumlah + sumber, BUKAN chip untuk tiap model.
+    expect(await screen.findByText(/3 model · sumber: kurasi/, undefined, { timeout: 15000 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'model-alpha' })).not.toBeInTheDocument()
+    expect(screen.queryByText('model-beta')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Lihat daftar/ }))
+    expect(await screen.findByRole('button', { name: /model-alpha/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /model-gamma/ })).toBeInTheDocument()
+
+    // Klik baris daftar memilih model itu untuk tes.
+    fireEvent.click(screen.getByRole('button', { name: /model-beta/ }))
+    expect(screen.getByRole('button', { name: 'Model untuk tes Claude Uji' })).toHaveTextContent('model-beta')
+  })
+
+  it('pemilih model Fungsi AI adalah combobox: cari + pilih mengisi model fungsi balas', async () => {
+    pasangMinta(true, true)
+    await renderHalaman()
+
+    // Deteksi dulu agar daftar model tersedia untuk pemilih.
+    fireEvent.click(screen.getByRole('button', { name: /Deteksi model/ }))
+    await screen.findByText(/3 model · sumber: kurasi/, undefined, { timeout: 15000 })
+
+    const pemilih = screen.getByRole('button', { name: 'Model untuk fungsi balas' })
+    fireEvent.click(pemilih)
+    const cari = await screen.findByLabelText('Cari model')
+    fireEvent.change(cari, { target: { value: 'gamma' } })
+    fireEvent.click(await screen.findByRole('option', { name: 'model-gamma' }))
+    expect(pemilih).toHaveTextContent('model-gamma')
+
+    // Simpan mengirim PUT dengan model terpilih.
+    const barisBalas = pemilih.closest('div.grid') as HTMLElement
+    fireEvent.click(within(barisBalas).getByRole('button', { name: /Simpan/ }))
+    await waitFor(() => expect(panggilan('PUT')).toHaveLength(1))
+    const [, opsi] = panggilan('PUT')[0] as [string, { body: string }]
+    expect(JSON.parse(opsi.body)).toMatchObject({ fungsi: 'balas', provider_ai_id: 7, model: 'model-gamma' })
+  })
+
+  it('tidak ada datalist bawaan browser di halaman', async () => {
+    pasangMinta(true)
+    await renderHalaman()
+    expect(document.querySelector('datalist')).toBeNull()
   })
 })
