@@ -5,8 +5,7 @@ use serde_json::{Value, json};
 
 use app::models::percakapan::dari_epoch;
 use app::models::{
-    BankJawaban, Grup, JejakMcp, KoneksiKirim, Nomor, Percakapan, Pesan, ReportGrup, SesiLatihan,
-    Usaha, User,
+    BankJawaban, Grup, JejakMcp, KoneksiKirim, Nomor, Percakapan, Pesan, ReportGrup, SesiLatihan, Usaha, User,
 };
 
 const KONTAK: &str = "6281512345930";
@@ -121,7 +120,14 @@ async fn seed() -> Seed {
     })
     .await
     .unwrap();
-    Seed { usaha, nomor, percakapan, bank, grup, report_menunggu }
+    Seed {
+        usaha,
+        nomor,
+        percakapan,
+        bank,
+        grup,
+        report_menunggu,
+    }
 }
 
 fn ok_gateway() -> Value {
@@ -132,7 +138,12 @@ fn ok_gateway() -> Value {
 async fn daftar_tool_tepat_sesuai_prd(app: Application) {
     let user = User::factory().create().await.unwrap();
     let token = buat_token(&app, &user, "baca").await;
-    let resp = rpc(&app, &token, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} })).await;
+    let resp = rpc(
+        &app,
+        &token,
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} }),
+    )
+    .await;
     resp.assert_ok();
     let body = resp.json();
     let mut nama: Vec<&str> = body["result"]["tools"]
@@ -143,13 +154,35 @@ async fn daftar_tool_tepat_sesuai_prd(app: Application) {
         .collect();
     nama.sort();
     let mut harap = vec![
-        "baca_percakapan", "baca_report", "cari_bank", "daftar_grup", "daftar_nomor",
-        "daftar_percakapan", "daftar_report", "daftar_usaha", "hasil_latihan", "jeda_bot",
-        "kirim_balasan", "lanjutkan_bot", "mulai_latihan", "ringkasan", "setujui_report",
-        "tambah_bank", "tolak_report", "ubah_bank",
+        "baca_percakapan",
+        "baca_report",
+        "cari_bank",
+        "daftar_grup",
+        "daftar_nomor",
+        "daftar_percakapan",
+        "daftar_report",
+        "daftar_usaha",
+        "hapus_dokumen",
+        "hasil_latihan",
+        "jeda_bot",
+        "kirim_balasan",
+        "lanjutkan_bot",
+        "mulai_latihan",
+        "pengetahuan_cari",
+        "ringkasan",
+        "setujui_report",
+        "sinonim_daftar",
+        "tambah_bank",
+        "tambah_dokumen",
+        "tambah_sinonim",
+        "tolak_report",
+        "ubah_bank",
     ];
     harap.sort();
-    assert_eq!(nama, harap, "tools/list harus TEPAT set §9.5 (tanpa tool rahasia/nomor/mode/auto-reply)");
+    assert_eq!(
+        nama, harap,
+        "tools/list harus TEPAT set §9.5 + tool pengetahuan (tanpa tool rahasia/nomor/mode/auto-reply)"
+    );
 }
 
 #[laravel::test]
@@ -165,7 +198,15 @@ async fn tool_baca_dan_masking(app: Application) {
     let t = teks_hasil(&panggil(&app, &token, "daftar_usaha", json!({})).await);
     assert!(t.contains("Usaha Uji"), "{t}");
 
-    let t = teks_hasil(&panggil(&app, &token, "baca_percakapan", json!({ "percakapan_id": s.percakapan.id })).await);
+    let t = teks_hasil(
+        &panggil(
+            &app,
+            &token,
+            "baca_percakapan",
+            json!({ "percakapan_id": s.percakapan.id }),
+        )
+        .await,
+    );
     assert!(t.contains("62815****930"), "kontak harus tersamar gaya §10: {t}");
     assert!(!t.contains(KONTAK), "kontak tidak boleh utuh: {t}");
     assert!(t.contains("berapa harga cuci mobil?"), "{t}");
@@ -176,7 +217,15 @@ async fn tool_baca_dan_masking(app: Application) {
     let t = teks_hasil(&panggil(&app, &token, "daftar_grup", json!({})).await);
     assert!(t.contains("Grup Uji"), "{t}");
 
-    let t = teks_hasil(&panggil(&app, &token, "baca_report", json!({ "report_id": s.report_menunggu.id })).await);
+    let t = teks_hasil(
+        &panggil(
+            &app,
+            &token,
+            "baca_report",
+            json!({ "report_id": s.report_menunggu.id }),
+        )
+        .await,
+    );
     assert!(t.contains("menunggu"), "{t}");
 
     let t = teks_hasil(&panggil(&app, &token, "ringkasan", json!({})).await);
@@ -193,7 +242,10 @@ async fn token_baca_ditolak_ubah_dan_tercatat(app: Application) {
     let body = panggil(&app, &token, "jeda_bot", json!({ "percakapan_id": s.percakapan.id })).await;
     assert_eq!(body["error"]["code"], json!(-32001));
     let jejak = JejakMcp::query().get().await.unwrap();
-    assert!(jejak.iter().any(|j| j.tool == "jeda_bot" && j.hasil == "gagal"), "penolakan cakupan harus tercatat");
+    assert!(
+        jejak.iter().any(|j| j.tool == "jeda_bot" && j.hasil == "gagal"),
+        "penolakan cakupan harus tercatat"
+    );
 }
 
 #[laravel::test]
@@ -201,9 +253,21 @@ async fn alasan_wajib_untuk_kirim_dan_setujui(app: Application) {
     let user = User::factory().create().await.unwrap();
     let token = buat_token(&app, &user, "baca+ubah").await;
     let s = seed().await;
-    let body = panggil(&app, &token, "kirim_balasan", json!({ "percakapan_id": s.percakapan.id, "isi": "halo" })).await;
+    let body = panggil(
+        &app,
+        &token,
+        "kirim_balasan",
+        json!({ "percakapan_id": s.percakapan.id, "isi": "halo" }),
+    )
+    .await;
     assert_eq!(body["error"]["code"], json!(-32602), "{body}");
-    let body = panggil(&app, &token, "setujui_report", json!({ "report_id": s.report_menunggu.id })).await;
+    let body = panggil(
+        &app,
+        &token,
+        "setujui_report",
+        json!({ "report_id": s.report_menunggu.id }),
+    )
+    .await;
     assert_eq!(body["error"]["code"], json!(-32602), "{body}");
     // Report tidak terposting.
     let r = ReportGrup::find(s.report_menunggu.id).await.unwrap().unwrap();
@@ -216,9 +280,17 @@ async fn kirim_balasan_lewat_jalur_dan_jendela_official(app: Application) {
     let token = buat_token(&app, &user, "baca+ubah").await;
     let s = seed().await;
     let http = client::fake().with(URL_KIRIM, client::response().json(ok_gateway()));
-    let t = teks_hasil(&panggil(&app, &token, "kirim_balasan", json!({
-        "percakapan_id": s.percakapan.id, "isi": "Harganya Rp50.000 kak", "alasan": "menjawab pertanyaan harga"
-    })).await);
+    let t = teks_hasil(
+        &panggil(
+            &app,
+            &token,
+            "kirim_balasan",
+            json!({
+                "percakapan_id": s.percakapan.id, "isi": "Harganya Rp50.000 kak", "alasan": "menjawab pertanyaan harga"
+            }),
+        )
+        .await,
+    );
     assert!(t.contains("\"terkirim\":true"), "{t}");
     http.assert_sent(|req| req.url().contains("/kirim"));
     let pesan = Pesan::query()
@@ -249,9 +321,15 @@ async fn kirim_balasan_lewat_jalur_dan_jendela_official(app: Application) {
     })
     .await
     .unwrap();
-    let body = panggil(&app, &token, "kirim_balasan", json!({
-        "percakapan_id": p_off.id, "isi": "halo", "alasan": "uji jendela"
-    })).await;
+    let body = panggil(
+        &app,
+        &token,
+        "kirim_balasan",
+        json!({
+            "percakapan_id": p_off.id, "isi": "halo", "alasan": "uji jendela"
+        }),
+    )
+    .await;
     assert!(body["error"].is_object(), "jendela tertutup harus gagal: {body}");
     let _ = s.nomor;
 }
@@ -265,13 +343,27 @@ async fn jeda_lanjutkan_dan_bank_roundtrip(app: Application) {
     panggil(&app, &token, "jeda_bot", json!({ "percakapan_id": s.percakapan.id })).await;
     let p = Percakapan::find(s.percakapan.id).await.unwrap().unwrap();
     assert_eq!(p.status_bot, "jeda");
-    panggil(&app, &token, "lanjutkan_bot", json!({ "percakapan_id": s.percakapan.id })).await;
+    panggil(
+        &app,
+        &token,
+        "lanjutkan_bot",
+        json!({ "percakapan_id": s.percakapan.id }),
+    )
+    .await;
     let p = Percakapan::find(s.percakapan.id).await.unwrap().unwrap();
     assert_eq!(p.status_bot, "aktif");
 
-    let t = teks_hasil(&panggil(&app, &token, "tambah_bank", json!({
-        "usaha_id": s.usaha.id, "pemicu": "jam buka", "jawaban": "Buka 08.00-17.00"
-    })).await);
+    let t = teks_hasil(
+        &panggil(
+            &app,
+            &token,
+            "tambah_bank",
+            json!({
+                "usaha_id": s.usaha.id, "pemicu": "jam buka", "jawaban": "Buka 08.00-17.00"
+            }),
+        )
+        .await,
+    );
     assert!(t.contains("jam buka"), "{t}");
     let baru = BankJawaban::query()
         .filter(BankJawaban::pemicu.eq("jam buka"))
@@ -279,15 +371,31 @@ async fn jeda_lanjutkan_dan_bank_roundtrip(app: Application) {
         .await
         .unwrap()
         .unwrap();
-    let t = teks_hasil(&panggil(&app, &token, "ubah_bank", json!({
-        "bank_id": baru.id, "jawaban": "Buka 08.00-20.00"
-    })).await);
+    let t = teks_hasil(
+        &panggil(
+            &app,
+            &token,
+            "ubah_bank",
+            json!({
+                "bank_id": baru.id, "jawaban": "Buka 08.00-20.00"
+            }),
+        )
+        .await,
+    );
     assert!(t.contains("08.00-20.00"), "{t}");
 
     // Jejak: panggilan ubah ok tercatat atas nama token.
     let jejak = JejakMcp::query().get().await.unwrap();
-    assert!(jejak.iter().any(|j| j.tool == "tambah_bank" && j.hasil == "ok" && j.nama_token == "uji-lengkap"));
-    assert!(jejak.iter().all(|j| !j.argumen.clone().unwrap_or_default().contains(KONTAK)));
+    assert!(
+        jejak
+            .iter()
+            .any(|j| j.tool == "tambah_bank" && j.hasil == "ok" && j.nama_token == "uji-lengkap")
+    );
+    assert!(
+        jejak
+            .iter()
+            .all(|j| !j.argumen.clone().unwrap_or_default().contains(KONTAK))
+    );
 }
 
 #[laravel::test]
@@ -297,9 +405,17 @@ async fn setujui_report_posting_sekali_tolak_tidak(app: Application) {
     let s = seed().await;
     let http = client::fake().with(URL_KIRIM_GRUP, client::response().json(ok_gateway()));
 
-    let t = teks_hasil(&panggil(&app, &token, "setujui_report", json!({
-        "report_id": s.report_menunggu.id, "alasan": "isi report sudah benar"
-    })).await);
+    let t = teks_hasil(
+        &panggil(
+            &app,
+            &token,
+            "setujui_report",
+            json!({
+                "report_id": s.report_menunggu.id, "alasan": "isi report sudah benar"
+            }),
+        )
+        .await,
+    );
     assert!(t.contains("terkirim"), "{t}");
     http.assert_sent(|req| req.url().contains("kirim-grup"));
     let terkirim = Pesan::query().get().await.unwrap();
@@ -331,9 +447,17 @@ async fn mulai_latihan_dan_hasil(app: Application) {
     let user = User::factory().create().await.unwrap();
     let token = buat_token(&app, &user, "baca+ubah").await;
     let s = seed().await;
-    let t = teks_hasil(&panggil(&app, &token, "mulai_latihan", json!({
-        "usaha_id": s.usaha.id, "mode": "latihan", "topik": "harga"
-    })).await);
+    let t = teks_hasil(
+        &panggil(
+            &app,
+            &token,
+            "mulai_latihan",
+            json!({
+                "usaha_id": s.usaha.id, "mode": "latihan", "topik": "harga"
+            }),
+        )
+        .await,
+    );
     assert!(t.contains("\"status\":\"berjalan\""), "{t}");
     let sesi = SesiLatihan::query().get().await.unwrap();
     assert_eq!(sesi.len(), 1);

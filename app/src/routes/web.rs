@@ -2,8 +2,9 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    autoreply, bank, fungsi_ai, gateway_internal, grup, kirim, latihan, masuk, mcp, nomor, pengaturan, percakapan,
-    provider_ai, report, ringkasan, sumber_data, tautan, template, token_mcp, usaha, webhook_kirim,
+    autoreply, bank, dokumen, fungsi_ai, gateway_internal, grup, kirim, latihan, masuk, mcp, nomor, pengaturan,
+    percakapan, provider_ai, report, ringkasan, sinonim, sumber_data, tautan, template, token_mcp, usaha,
+    webhook_kirim,
 };
 
 async fn spa_index() -> Response {
@@ -49,6 +50,27 @@ pub fn routes(route: &mut Router) {
     route.post("/api/sumber-data", sumber_data::store);
     route.patch("/api/sumber-data/{id}", sumber_data::update);
     route.delete("/api/sumber-data/{id}", sumber_data::destroy);
+    route.get("/api/dokumen", dokumen::index);
+    route.post("/api/dokumen", dokumen::store);
+    route.get("/api/dokumen/{id}", dokumen::show);
+    route.get("/api/dokumen/{id}/potongan", dokumen::potongan);
+    route.patch("/api/dokumen/{id}", dokumen::update);
+    route.post("/api/dokumen/{id}/ganti-berkas", dokumen::ganti_berkas);
+    route.delete("/api/dokumen/{id}", dokumen::destroy);
+    route.get("/api/sinonim", sinonim::index);
+    route.post("/api/sinonim", sinonim::store);
+    route.patch("/api/sinonim/{id}", sinonim::update);
+    route.delete("/api/sinonim/{id}", sinonim::destroy);
+    route.post("/api/sinonim/cari", sinonim::cari);
+    route.post("/api/sinonim/varian", sinonim::varian);
+    route.post("/api/sinonim/sapu", sinonim::sapu);
+    route.get("/api/sinonim/kata", sinonim::kata);
+    route.post("/api/sinonim/tambang", sinonim::tambang);
+    route.get("/api/sinonim/tak-terjawab", sinonim::tak_terjawab);
+    route.post("/api/sinonim/tak-terjawab/{id}/aksi", sinonim::aksi_tak_terjawab);
+    route.get("/api/sinonim/usulan", sinonim::usulan);
+    route.post("/api/sinonim/usulan/{id}/setujui", sinonim::setujui_usulan);
+    route.post("/api/sinonim/usulan/{id}/tolak", sinonim::tolak_usulan);
     route.get("/api/log-autoreply", autoreply::log_index);
     route.get("/api/latihan", latihan::index);
     route.post("/api/latihan", latihan::store);

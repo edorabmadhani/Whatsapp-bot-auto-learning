@@ -11,7 +11,9 @@ use laravel::model::{create, update};
 use laravel::queue::{Queueable, job};
 
 use crate::autoreply::SumberJawaban;
-use crate::models::{FungsiAi, Pengaturan, PesanLatihan, ProviderAi, SesiLatihan, Usaha, UsulanBank};
+use crate::models::{
+    FungsiAi, Pengaturan, PesanLatihan, PotonganDokumen, ProviderAi, SesiLatihan, Usaha, UsulanBank, UsulanSinonim,
+};
 
 pub const AMBANG_LULUS_BAWAAN: f64 = 70.0;
 
@@ -38,13 +40,12 @@ impl JalankanLatihan {
 
 /// Resolusi (provider, model) satu fungsi AI; Err = pesan galat siap tampil.
 async fn fungsi_provider(nama: &str) -> Result<(ProviderAi, String), String> {
-    let fungsi = FungsiAi::first_where(FungsiAi::fungsi.eq(nama))
-        .await
-        .ok()
-        .flatten();
+    let fungsi = FungsiAi::first_where(FungsiAi::fungsi.eq(nama)).await.ok().flatten();
     let (Some(provider_id), Some(model)) = (
         fungsi.as_ref().and_then(|f| f.provider_ai_id),
-        fungsi.as_ref().and_then(|f| f.model.clone().filter(|m| !m.trim().is_empty())),
+        fungsi
+            .as_ref()
+            .and_then(|f| f.model.clone().filter(|m| !m.trim().is_empty())),
     ) else {
         return Err(format!("fungsi {nama} belum diatur"));
     };
@@ -106,7 +107,10 @@ pub async fn jalankan_sesi(sesi_id: u64) {
         _ => return,
     };
     let usaha = Usaha::find(sesi.usaha_id).await.ok().flatten();
-    let nama_usaha = usaha.as_ref().map(|u| u.nama.clone()).unwrap_or_else(|| "usaha ini".to_owned());
+    let nama_usaha = usaha
+        .as_ref()
+        .map(|u| u.nama.clone())
+        .unwrap_or_else(|| "usaha ini".to_owned());
     let gaya = usaha
         .as_ref()
         .and_then(|u| u.gaya_bahasa.clone())
@@ -121,11 +125,21 @@ pub async fn jalankan_sesi(sesi_id: u64) {
         }
     };
     let topik = sesi.topik.clone().filter(|t| !t.trim().is_empty());
+    // Materi dari dokumen resmi usaha: siswa bertanya seperti pelanggan
+    // yang membaca katalog/dokumen usaha (bila usaha punya dokumen siap).
+    let materi = materi_dokumen(sesi.usaha_id, sesi.id).await;
     let sistem_siswa = format!(
         "Kamu berperan sebagai pelanggan dari usaha \"{nama_usaha}\" yang menghubungi customer service lewat WhatsApp. \
          Tulis SATU pesan pelanggan berikutnya saja: singkat, wajar, dalam Bahasa Indonesia, seperti orang sungguhan. \
-         Jangan memakai awalan nama, jangan menjelaskan bahwa ini latihan.{}",
-        topik.as_ref().map(|t| format!(" Topik kebutuhanmu kali ini: {t}.")).unwrap_or_default()
+         Jangan memakai awalan nama, jangan menjelaskan bahwa ini latihan.{}{}",
+        topik
+            .as_ref()
+            .map(|t| format!(" Topik kebutuhanmu kali ini: {t}."))
+            .unwrap_or_default(),
+        materi
+            .as_ref()
+            .map(|m| format!("\n\nMateri usaha yang mungkin kamu tanyakan (dari dokumen resminya):\n{m}"))
+            .unwrap_or_default()
     );
 
     let jumlah = sesi.jumlah_giliran.clamp(1, 10);
@@ -144,17 +158,18 @@ pub async fn jalankan_sesi(sesi_id: u64) {
                 transkrip(&riwayat)
             )
         };
-        let pesan_siswa = match crate::ai::pemanggil::panggil(&siswa_provider, &siswa_model, &sistem_siswa, &user_siswa).await {
-            Ok(t) if !t.trim().is_empty() => t.trim().to_owned(),
-            Ok(_) => {
-                tutup_sesi(sesi_id, "AI siswa membalas kosong", None, None).await;
-                return;
-            }
-            Err(e) => {
-                tutup_sesi(sesi_id, &format!("AI siswa gagal: {}", e.pesan), None, None).await;
-                return;
-            }
-        };
+        let pesan_siswa =
+            match crate::ai::pemanggil::panggil(&siswa_provider, &siswa_model, &sistem_siswa, &user_siswa).await {
+                Ok(t) if !t.trim().is_empty() => t.trim().to_owned(),
+                Ok(_) => {
+                    tutup_sesi(sesi_id, "AI siswa membalas kosong", None, None).await;
+                    return;
+                }
+                Err(e) => {
+                    tutup_sesi(sesi_id, &format!("AI siswa gagal: {}", e.pesan), None, None).await;
+                    return;
+                }
+            };
         if simpan_pesan(sesi_id, "siswa", &pesan_siswa).await.is_none() {
             tutup_sesi(sesi_id, "pesan latihan tidak bisa disimpan", None, None).await;
             return;
@@ -172,7 +187,7 @@ pub async fn jalankan_sesi(sesi_id: u64) {
             .filter(|p| p.peran != "juri")
             .map(|p| (p.peran == "siswa", p.isi.clone()))
             .collect();
-        let keputusan = crate::autoreply::putuskan_jawaban(sesi.usaha_id, &pesan_siswa, &konteks).await;
+        let keputusan = crate::autoreply::putuskan_jawaban(sesi.usaha_id, &pesan_siswa, &konteks, "latihan").await;
         if keputusan.sumber == SumberJawaban::Gagal {
             tutup_sesi(sesi_id, &keputusan.alasan, None, None).await;
             return;
@@ -202,12 +217,34 @@ pub async fn jalankan_sesi(sesi_id: u64) {
         "Kamu adalah juri yang menilai kualitas jawaban customer service (CS) usaha \"{nama_usaha}\" dalam sesi {} ini. \
          Nilai ketepatan, kelengkapan, dan kesopanan jawaban CS.{} \
          Bila ada jawaban CS yang salah atau kurang lengkap, usulkan koreksi sebagai entri bank jawaban (pemicu = contoh pertanyaan pelanggan, jawaban = jawaban yang benar). \
-         Balas HANYA dengan JSON persis berbentuk: {{\"skor\": <0-100 atau null>, \"ringkasan\": \"<penilaian umum>\", \"skor_giliran\": [<skor per jawaban CS, urut>], \"usulan\": [{{\"pemicu\": \"...\", \"jawaban\": \"...\", \"kata_unit\": \"<satu kata unit atau null>\"}}]}} \
+         Bila pelanggan memakai kata/frasa lain yang setara dengan istilah resmi usaha, kamu boleh melampirkan usulan grup sinonim. \
+         Balas HANYA dengan JSON persis berbentuk: {{\"skor\": <0-100 atau null>, \"ringkasan\": \"<penilaian umum>\", \"skor_giliran\": [<skor per jawaban CS, urut>], \"usulan\": [{{\"pemicu\": \"...\", \"jawaban\": \"...\", \"kata_unit\": \"<satu kata unit atau null>\"}}], \"usulan_sinonim\": [{{\"label\": \"...\", \"kata\": [\"...\", \"...\"]}}]}} \
          Untuk mode latihan, \"skor\" boleh null dan penilaian ditulis kualitatif di \"ringkasan\".",
         sesi.mode,
-        gaya.as_ref().map(|g| format!(" Gaya bahasa usaha: {g}")).unwrap_or_default()
+        gaya.as_ref()
+            .map(|g| format!(" Gaya bahasa usaha: {g}"))
+            .unwrap_or_default()
     );
-    let user_juri = format!("Transkrip sesi:\n{}", transkrip(&riwayat));
+    // Rujukan dokumen: nilai ketepatan CS terhadap dokumen resmi usaha.
+    let pertanyaan_siswa: Vec<String> = riwayat
+        .iter()
+        .filter(|p| p.peran == "siswa")
+        .take(3)
+        .map(|p| p.isi.clone())
+        .collect();
+    let rujukan = if pertanyaan_siswa.is_empty() {
+        None
+    } else {
+        crate::pengetahuan::konteks(sesi.usaha_id, &pertanyaan_siswa.join(" ")).await
+    };
+    let user_juri = format!(
+        "Transkrip sesi:\n{}{}",
+        transkrip(&riwayat),
+        rujukan
+            .as_ref()
+            .map(|r| format!("\n\nRujukan dokumen resmi usaha (nilai ketepatan jawaban CS terhadap rujukan ini):\n{r}"))
+            .unwrap_or_default()
+    );
     let teks_juri = match crate::ai::pemanggil::panggil(&juri_provider, &juri_model, &sistem_juri, &user_juri).await {
         Ok(t) => t,
         Err(e) => {
@@ -241,6 +278,19 @@ pub async fn jalankan_sesi(sesi_id: u64) {
                 })
                 .await;
             }
+            for (label, kata) in &verdict.usulan_sinonim {
+                let kata_json = serde_json::to_string(kata).unwrap_or_else(|_| "[]".to_owned());
+                let _ = create!(UsulanSinonim {
+                    usaha_id: sesi.usaha_id,
+                    label: label.as_str(),
+                    kata: kata_json.as_str(),
+                    sumber: "juri",
+                    sesi_id: Some(sesi_id),
+                    status: "menunggu",
+                    dibuat_pada: laravel::now(),
+                })
+                .await;
+            }
             let (skor, lulus) = if sesi.mode == "ujian" {
                 match verdict.skor {
                     Some(s) => (Some(s), Some(s >= ambang_lulus().await)),
@@ -269,6 +319,7 @@ pub struct VerdictJuri {
     pub ringkasan: String,
     pub skor_giliran: Vec<f64>,
     pub usulan: Vec<UsulanMentah>,
+    pub usulan_sinonim: Vec<(String, Vec<String>)>,
 }
 
 /// Parse output juri berbentuk JSON terdokumentasi. Mengembalikan None bila
@@ -291,7 +342,11 @@ pub fn parse_juri(teks: &str) -> Option<VerdictJuri> {
     }
     let skor_giliran = nilai["skor_giliran"]
         .as_array()
-        .map(|arr| arr.iter().filter_map(|v| v.as_f64().map(|s| s.clamp(0.0, 100.0))).collect())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_f64().map(|s| s.clamp(0.0, 100.0)))
+                .collect()
+        })
         .unwrap_or_default();
     let usulan = nilai["usulan"]
         .as_array()
@@ -308,12 +363,65 @@ pub fn parse_juri(teks: &str) -> Option<VerdictJuri> {
                         .map(str::trim)
                         .filter(|s| !s.is_empty())
                         .map(str::to_owned);
-                    Some(UsulanMentah { pemicu, jawaban, kata_unit })
+                    Some(UsulanMentah {
+                        pemicu,
+                        jawaban,
+                        kata_unit,
+                    })
                 })
                 .collect()
         })
         .unwrap_or_default();
-    Some(VerdictJuri { skor, ringkasan, skor_giliran, usulan })
+    let usulan_sinonim = nilai["usulan_sinonim"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|u| {
+                    let label = u["label"].as_str()?.trim().to_owned();
+                    let kata: Vec<String> = u["kata"]
+                        .as_array()?
+                        .iter()
+                        .filter_map(|k| k.as_str().map(str::trim).map(str::to_owned))
+                        .filter(|k| !k.is_empty())
+                        .collect();
+                    if label.is_empty() || kata.len() < 2 {
+                        return None;
+                    }
+                    Some((label, kata))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(VerdictJuri {
+        skor,
+        ringkasan,
+        skor_giliran,
+        usulan,
+        usulan_sinonim,
+    })
+}
+
+/// Sampel materi dokumen usaha untuk prompt siswa: sampai 3 cuplikan
+/// potongan (diputar menurut id sesi agar bervariasi antar sesi).
+async fn materi_dokumen(usaha_id: u64, sesi_id: u64) -> Option<String> {
+    let potongan = PotonganDokumen::query()
+        .filter(PotonganDokumen::usaha_id.eq(usaha_id))
+        .order_by(PotonganDokumen::id.asc())
+        .limit(50)
+        .get()
+        .await
+        .unwrap_or_default();
+    if potongan.is_empty() {
+        return None;
+    }
+    let mulai = (sesi_id as usize) % potongan.len();
+    let mut baris: Vec<String> = Vec::new();
+    for i in 0..potongan.len().min(3) {
+        let p = &potongan[(mulai + i) % potongan.len()];
+        let cuplikan: String = p.isi.chars().take(300).collect();
+        baris.push(format!("- {cuplikan}"));
+    }
+    Some(baris.join("\n"))
 }
 
 #[cfg(test)]
@@ -335,7 +443,8 @@ mod tests {
 
     #[test]
     fn parse_json_berbalut() {
-        let v = parse_juri("Baik, ini penilaian saya:\n```json\n{\"skor\": 120, \"ringkasan\": \"Cukup\"}\n```").unwrap();
+        let v =
+            parse_juri("Baik, ini penilaian saya:\n```json\n{\"skor\": 120, \"ringkasan\": \"Cukup\"}\n```").unwrap();
         assert_eq!(v.skor, Some(100.0)); // di-clamp
         assert_eq!(v.ringkasan, "Cukup");
         assert!(v.usulan.is_empty());

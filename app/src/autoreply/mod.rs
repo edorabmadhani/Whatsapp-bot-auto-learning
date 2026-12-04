@@ -8,8 +8,7 @@ use laravel::model::{create, update};
 use crate::jalur::GalatKirimPesan;
 use crate::models::percakapan::epoch;
 use crate::models::{
-    BankJawaban, FungsiAi, LogAutoreply, Nomor, Pengaturan, Percakapan, Pesan, ProviderAi,
-    SerahTerima, Usaha,
+    BankJawaban, FungsiAi, LogAutoreply, Nomor, Pengaturan, Percakapan, Pesan, ProviderAi, SerahTerima, Usaha,
 };
 
 pub const KATA_HANDOFF_BAWAAN: [&str; 6] = ["admin", "manusia", "cs", "orang", "diskon", "nego"];
@@ -44,7 +43,10 @@ async fn catat(percakapan_id: u64, pesan_id: Option<u64>, keputusan: &str, alasa
 
 async fn tandai_dibalas(percakapan: &Percakapan) {
     if let Ok(Some(mut p)) = Percakapan::find(percakapan.id).await {
-        let _ = update!(p { terakhir_dibalas_pada: Some(laravel::now()) }).await;
+        let _ = update!(p {
+            terakhir_dibalas_pada: Some(laravel::now())
+        })
+        .await;
     }
 }
 
@@ -57,7 +59,14 @@ pub async fn proses(nomor: &Nomor, percakapan: &Percakapan, pesan: &Pesan) {
         return;
     }
     if nomor.dipakai_sistem_lama {
-        catat(percakapan.id, pid, "lewat", "nomor dipakai sistem lama (anti-goal)", None).await;
+        catat(
+            percakapan.id,
+            pid,
+            "lewat",
+            "nomor dipakai sistem lama (anti-goal)",
+            None,
+        )
+        .await;
         return;
     }
     if percakapan.status_bot == "jeda" {
@@ -102,9 +111,15 @@ pub async fn proses(nomor: &Nomor, percakapan: &Percakapan, pesan: &Pesan) {
                         percakapan.kontak, nomor.nomor, kata
                     );
                     let idem = laravel::str::random(32);
-                    if crate::jalur::kirim_pesan(nomor, pemilik, &isi, terbuka, &idem).await.is_ok() {
+                    if crate::jalur::kirim_pesan(nomor, pemilik, &isi, terbuka, &idem)
+                        .await
+                        .is_ok()
+                    {
                         if let Ok(mut s) = serah {
-                            let _ = update!(s { diberitahu_pada: Some(laravel::now()) }).await;
+                            let _ = update!(s {
+                                diberitahu_pada: Some(laravel::now())
+                            })
+                            .await;
                         }
                     }
                 }
@@ -133,7 +148,7 @@ pub async fn proses(nomor: &Nomor, percakapan: &Percakapan, pesan: &Pesan) {
         .iter()
         .filter_map(|p| p.isi.clone().map(|isi| (p.arah == "masuk", isi)))
         .collect();
-    let keputusan = putuskan_jawaban(usaha_id, &teks, &konteks).await;
+    let keputusan = putuskan_jawaban(usaha_id, &teks, &konteks, "live").await;
     match keputusan.sumber {
         SumberJawaban::Gagal => {
             catat(percakapan.id, pid, "lewat", &keputusan.alasan, keputusan.skor_bank).await;
@@ -156,7 +171,14 @@ pub async fn proses(nomor: &Nomor, percakapan: &Percakapan, pesan: &Pesan) {
                     catat(percakapan.id, pid, keputusan_log, &alasan, keputusan.skor_bank).await;
                 }
                 Err(e) => {
-                    catat(percakapan.id, pid, "lewat", &alasan_gagal_kirim(&e), keputusan.skor_bank).await
+                    catat(
+                        percakapan.id,
+                        pid,
+                        "lewat",
+                        &alasan_gagal_kirim(&e),
+                        keputusan.skor_bank,
+                    )
+                    .await
                 }
             }
         }
@@ -183,12 +205,21 @@ pub struct KeputusanJawaban {
 }
 
 /// Inti keputusan penjawab ULTIWA: bank (≥80% + unit, placeholder dirender)
-/// lalu AI fungsi `balas`. MURNI keputusan — tidak mengirim pesan, tidak
-/// mencatat log, tidak menyentuh percakapan/jalur. Dipakai auto-reply
-/// (sesudah guard + handoff) dan latihan/ujian (Rencana 5).
+/// → dokumen pengetahuan sebagai rujukan AI → AI fungsi `balas`. MURNI
+/// keputusan — tidak mengirim pesan, tidak mencatat log, tidak menyentuh
+/// percakapan/jalur. Dipakai auto-reply (sesudah guard + handoff) dan
+/// latihan/ujian (Rencana 5).
 /// `konteks` = riwayat (masuk = pesan pelanggan, isi) urut kronologis,
-/// pesan terakhir adalah `teks` yang harus dijawab.
-pub async fn putuskan_jawaban(usaha_id: u64, teks: &str, konteks: &[(bool, String)]) -> KeputusanJawaban {
+/// pesan terakhir adalah `teks` yang harus dijawab. `sumber_tanya`
+/// ("live"|"latihan") menandai asal pertanyaan untuk lingkaran belajar:
+/// pertanyaan yang tidak menemukan bank maupun dokumen dicatat sebagai
+/// tak terjawab.
+pub async fn putuskan_jawaban(
+    usaha_id: u64,
+    teks: &str,
+    konteks: &[(bool, String)],
+    sumber_tanya: &str,
+) -> KeputusanJawaban {
     let mut catatan_ai = String::new();
     // BANK
     let entri = BankJawaban::query()
@@ -210,6 +241,12 @@ pub async fn putuskan_jawaban(usaha_id: u64, teks: &str, konteks: &[(bool, Strin
                 catatan_ai = format!("placeholder bank tidak teratasi: {}", gagal.join(", "));
             }
         }
+    }
+
+    // DOKUMEN: rujukan untuk AI; zero-hit masuk lingkaran belajar.
+    let konteks_dok = crate::pengetahuan::konteks(usaha_id, teks).await;
+    if konteks_dok.is_none() {
+        crate::pengetahuan::catat_tak_terjawab(usaha_id, teks, sumber_tanya).await;
     }
 
     // AI
@@ -246,7 +283,18 @@ pub async fn putuskan_jawaban(usaha_id: u64, teks: &str, konteks: &[(bool, Strin
         .iter()
         .map(|(masuk, isi)| format!("{}: {}", if *masuk { "Pelanggan" } else { "Asisten" }, isi))
         .collect();
-    let user = format!("Percakapan terakhir:\n{}\n\nBalas pesan terakhir pelanggan.", konteks_teks.join("\n"));
+    let mut user = format!(
+        "Percakapan terakhir:\n{}\n\nBalas pesan terakhir pelanggan.",
+        konteks_teks.join("\n")
+    );
+    if let Some(dok) = &konteks_dok {
+        user.push_str(&format!(
+            "\n\nRujukan dokumen resmi usaha (jawab berdasarkan rujukan ini bila relevan; jangan mengarang fakta di luar rujukan):\n{dok}"
+        ));
+        if catatan_ai.is_empty() {
+            catatan_ai = "jawaban AI memakai dokumen pengetahuan".to_owned();
+        }
+    }
     match crate::ai::pemanggil::panggil(&provider, &model, &sistem, &user).await {
         Ok(balasan) => KeputusanJawaban {
             sumber: SumberJawaban::Ai,

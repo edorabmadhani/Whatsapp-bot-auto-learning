@@ -40,7 +40,7 @@ pub async fn update(auth: Auth<User>, Valid(input): Valid<SimpanFungsi>) -> Resp
         return r;
     }
     if !FUNGSI.contains(&input.fungsi.as_str()) {
-        return balasan::galat(422, "fungsi harus salah satu dari: balas, siswa, juri, report");
+        return balasan::galat(422, "fungsi harus salah satu dari: balas, siswa, juri, report, sinonim");
     }
     if let Some(pid) = input.provider_ai_id {
         match ProviderAi::find(pid).await {
@@ -58,16 +58,14 @@ pub async fn update(auth: Auth<User>, Valid(input): Valid<SimpanFungsi>) -> Resp
             })
             .await
         }
-        Ok(None) => {
-            create!(FungsiAi {
-                fungsi: input.fungsi.as_str(),
-                provider_ai_id: input.provider_ai_id,
-                model: input.model.as_deref().filter(|s| !s.is_empty()),
-                dibuat_pada: laravel::now(),
-            })
-            .await
-            .map(|_| ())
-        }
+        Ok(None) => create!(FungsiAi {
+            fungsi: input.fungsi.as_str(),
+            provider_ai_id: input.provider_ai_id,
+            model: input.model.as_deref().filter(|s| !s.is_empty()),
+            dibuat_pada: laravel::now(),
+        })
+        .await
+        .map(|_| ()),
         Err(_) => return balasan::galat(500, "Fungsi AI tidak bisa disimpan"),
     };
     match hasil {
