@@ -1,6 +1,6 @@
 # ULTIWA Rencana 2 — Usaha, Nomor Official, Percakapan Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** ULTIWA punya Usaha (dengan aturan mode usaha), daftar Nomor unified (official diturunkan
 dari koneksi Kirim), kontrak jalur §9.2 (`PesanMasuk` + `KirimPesan`), webhook Kirim + cadangan
@@ -73,18 +73,18 @@ Tailwind 4, TanStack Router, pnpm). Kirim API `https://api.kirim.ozolab.id/v1`.
     bila belum dipakai; sederhanakan: DELETE menonaktifkan (`aktif=false`) dan mengembalikan 204).
   - Mode `satu`: POST → 422 "Mode satu usaha: hanya ada usaha Utama"; DELETE usaha `utama` → 422.
 
-- [ ] **Step 1: Tulis test `app/tests/usaha.rs` (gagal dulu).**
+- [x] **Step 1: Tulis test `app/tests/usaha.rs` (gagal dulu).**
   - `mode_satu_utama_otomatis`: GET → tepat 1 item, `nama == "Utama"`, `slug == "utama"`.
   - `mode_satu_tolak_tambah_dan_hapus`: POST → 422; DELETE id utama → 422; jumlah tetap 1.
   - `mode_multi_crud_penuh`: PATCH pengaturan `mode_usaha=multi`; POST `{nama:"Cuci Mobil"}` → 201
     `slug == "cuci-mobil"`; PATCH nama → berubah; DELETE → 204 dan GET tidak memuatnya (aktif=false disembunyikan dari daftar bawaan? — daftar hanya `aktif=true`).
   - `slug_bentrok_unik`: dua POST nama sama → slug kedua `cuci-mobil-2`.
   - `butuh_login`: GET/POST tanpa `acting_as` → 401.
-- [ ] **Step 2: Jalankan `cargo test --test usaha`.** Harapan: FAIL (route belum ada).
-- [ ] **Step 3: Implementasi.** Migrasi + model `#[model(table="usaha")]`; handler memakai
+- [x] **Step 2: Jalankan `cargo test --test usaha`.** Harapan: FAIL (route belum ada).
+- [x] **Step 3: Implementasi.** Migrasi + model `#[model(table="usaha")]`; handler memakai
   `Pengaturan::ambil()` untuk mode; `Usaha::utama()` dipanggil di GET dan sebelum POST dicek.
-- [ ] **Step 4: Jalankan test.** Harapan: PASS.
-- [ ] **Step 5: Commit** `feat: usaha crud + aturan mode usaha`.
+- [x] **Step 4: Jalankan test.** Harapan: PASS.
+- [x] **Step 5: Commit** `feat: usaha crud + aturan mode usaha`.
 
 ### Task 2: Nomor unified (official dari koneksi Kirim)
 
@@ -106,7 +106,7 @@ Tailwind 4, TanStack Router, pnpm). Kirim API `https://api.kirim.ozolab.id/v1`.
   - Menghapus koneksi Kirim: baris nomor official-nya tetap ada, `koneksi_kirim_id=null`,
     `status='terputus'` (riwayat aman).
 
-- [ ] **Step 1: Tulis test `app/tests/nomor.rs` (gagal dulu).** Pakai fake Kirim `/me` seperti `tests/kirim.rs`.
+- [x] **Step 1: Tulis test `app/tests/nomor.rs` (gagal dulu).** Pakai fake Kirim `/me` seperti `tests/kirim.rs`.
   - `koneksi_menjadi_nomor_official`: POST `/api/kirim` → GET `/api/nomor` memuat nomor itu,
     `jalur == "official"`, `usaha_id == null`.
   - `tempel_ke_usaha`: mode multi + buat usaha; PATCH nomor `{usaha_id}` → GET memuat `usaha_id` + `usaha_nama`.
@@ -114,13 +114,13 @@ Tailwind 4, TanStack Router, pnpm). Kirim API `https://api.kirim.ozolab.id/v1`.
   - `label_dan_sistem_lama`: PATCH `{label:"CS Utama", dipakai_sistem_lama:true}` → tersimpan.
   - `hapus_koneksi_nomor_tetap`: DELETE `/api/kirim/{id}` → nomor tetap terdaftar, `status == "terputus"`.
   - `butuh_login`: GET/PATCH tanpa login → 401.
-- [ ] **Step 2: Jalankan `cargo test --test nomor`.** Harapan: FAIL.
-- [ ] **Step 3: Implementasi.** `kirim::store` memanggil `Nomor::dari_koneksi` setelah simpan;
+- [x] **Step 2: Jalankan `cargo test --test nomor`.** Harapan: FAIL.
+- [x] **Step 3: Implementasi.** `kirim::store` memanggil `Nomor::dari_koneksi` setelah simpan;
   `kirim::destroy` menonaktifkan nomor terkait dalam transaksi yang sama (tanpa menghapus baris).
   Backfill: GET `/api/nomor` juga menyelaraskan koneksi lama yang belum punya baris nomor
   (koneksi dari Rencana 1) lewat `dari_koneksi` untuk setiap koneksi tanpa nomor.
-- [ ] **Step 4: Jalankan test.** Harapan: PASS (suite `kirim` lama tetap hijau).
-- [ ] **Step 5: Commit** `feat: daftar nomor unified (official dari koneksi kirim)`.
+- [x] **Step 4: Jalankan test.** Harapan: PASS (suite `kirim` lama tetap hijau).
+- [x] **Step 5: Commit** `feat: daftar nomor unified (official dari koneksi kirim)`.
 
 ### Task 3: Template pesan per usaha
 
@@ -136,12 +136,12 @@ Tailwind 4, TanStack Router, pnpm). Kirim API `https://api.kirim.ozolab.id/v1`.
     `PATCH /api/template/{id}`, `DELETE /api/template/{id}` → 204 (nonaktifkan).
   - Mode `satu`: `usaha_id` boleh kosong → usaha Utama.
 
-- [ ] **Step 1: Tulis test.** CRUD penuh; nama ganda satu usaha → 422; usaha tak ada → 422;
+- [x] **Step 1: Tulis test.** CRUD penuh; nama ganda satu usaha → 422; usaha tak ada → 422;
   `usaha_id` kosong di mode satu → masuk usaha Utama; tanpa login → 401.
-- [ ] **Step 2: Jalankan `cargo test --test template`.** Harapan: FAIL.
-- [ ] **Step 3: Implementasi.**
-- [ ] **Step 4: Jalankan test.** Harapan: PASS.
-- [ ] **Step 5: Commit** `feat: template pesan per usaha`.
+- [x] **Step 2: Jalankan `cargo test --test template`.** Harapan: FAIL.
+- [x] **Step 3: Implementasi.**
+- [x] **Step 4: Jalankan test.** Harapan: PASS.
+- [x] **Step 5: Commit** `feat: template pesan per usaha`.
 
 ### Task 4: Kontrak jalur §9.2 + kirim official
 
@@ -168,7 +168,7 @@ Tailwind 4, TanStack Router, pnpm). Kirim API `https://api.kirim.ozolab.id/v1`.
     untuk Task 6 (`{id, wa_id/nomor kontak, nama, pesan terakhir, id pesan, waktu}` — bentuk
     dinormalisasi di lapisan impor, bukan di klien).
 
-- [ ] **Step 1: Tulis test `app/tests/jalur.rs` dengan `client::fake()`.**
+- [x] **Step 1: Tulis test `app/tests/jalur.rs` dengan `client::fake()`.**
   - `kirim_teks_official`: fake POST `/messages` → 200 `{"data":{"id":"wamid.1"}}`; assert hasil id;
     `http.assert_sent` memeriksa header `idempotency-key` non-kosong + `authorization` Bearer +
     body `to`/`text.body` benar; jumlah request POST tepat 1 (tanpa retry) walau fake membalas 500
@@ -176,11 +176,11 @@ Tailwind 4, TanStack Router, pnpm). Kirim API `https://api.kirim.ozolab.id/v1`.
   - `jendela_tutup_ditolak`: `jendela_terbuka=false` → `JendelaTutup`, nol request terkirim.
   - `unofficial_gateway_belum_tersedia`: nomor unofficial → galat dengan pesan "gateway belum tersedia".
   - `kirim_template_tanpa_jendela`: fake menangkap body `type == "template"`, `template.name` benar.
-- [ ] **Step 2: Jalankan `cargo test --test jalur`.** Harapan: FAIL.
-- [ ] **Step 3: Implementasi.** Idempotency-Key dibuat pemanggil (`laravel::str::random(32)` di
+- [x] **Step 2: Jalankan `cargo test --test jalur`.** Harapan: FAIL.
+- [x] **Step 3: Implementasi.** Idempotency-Key dibuat pemanggil (`laravel::str::random(32)` di
   lapisan layanan percakapan Task 7; di klien diterima sebagai parameter supaya bisa diuji).
-- [ ] **Step 4: Jalankan test.** Harapan: PASS.
-- [ ] **Step 5: Commit** `feat: kontrak jalur + kirim pesan official (idempotency, tanpa retry)`.
+- [x] **Step 4: Jalankan test.** Harapan: PASS.
+- [x] **Step 5: Commit** `feat: kontrak jalur + kirim pesan official (idempotency, tanpa retry)`.
 
 ### Task 5: Percakapan & pesan — webhook Kirim
 
@@ -206,7 +206,7 @@ Tailwind 4, TanStack Router, pnpm). Kirim API `https://api.kirim.ozolab.id/v1`.
     parse jadi `PesanMasuk` → `impor` → 200 `{success:true}` (duplikat juga 200, tanpa baris baru).
     Nomor tak dikenal → 404. Payload tak terbaca → 422.
 
-- [ ] **Step 1: Tulis test `app/tests/webhook_kirim.rs` (gagal dulu).** Siapkan koneksi + nomor lewat fake `/me`.
+- [x] **Step 1: Tulis test `app/tests/webhook_kirim.rs` (gagal dulu).** Siapkan koneksi + nomor lewat fake `/me`.
   - `webhook_simpan_pesan`: POST secret benar → 200; `percakapan` 1 baris (usaha snapshot dari nomor),
     `pesan` 1 baris arah masuk; `jendela_kedaluwarsa_pada == waktu + 24 jam`.
   - `secret_salah_401`: → 401, nol baris.
@@ -214,14 +214,16 @@ Tailwind 4, TanStack Router, pnpm). Kirim API `https://api.kirim.ozolab.id/v1`.
   - `duplikat_tidak_ganda`: POST payload sama dua kali → tetap 1 pesan, keduanya 200.
   - `pesan_kedua_memperbarui`: pesan baru dari kontak sama → percakapan tetap 1, pesan 2,
     `terakhir_masuk_pada` maju.
-- [ ] **Step 2: Jalankan `cargo test --test webhook_kirim`.** Harapan: FAIL.
-- [ ] **Step 3: Implementasi.** Perbandingan secret constant-time (bandingkan byte per byte tanpa
+- [x] **Step 2: Jalankan `cargo test --test webhook_kirim`.** Harapan: FAIL.
+- [x] **Step 3: Implementasi.** Perbandingan secret constant-time (bandingkan byte per byte tanpa
   early-exit + cek panjang lewat hash SHA-256 kedua sisi). Route di grup `api` (prefix `/api`?
   TIDAK — webhook harus persis `/webhook/kirim`; bila grup api memaksa prefix, daftarkan di grup
   `web` dengan `without_middleware` sesi/CSRF seperti `/mcp` di Rencana 1 — catat pilihan di sini).
-  > Catatan eksekusi: diisi saat implementasi.
-- [ ] **Step 4: Jalankan test.** Harapan: PASS.
-- [ ] **Step 5: Commit** `feat: webhook kirim + simpan percakapan/pesan (dedupe)`.
+  > Catatan eksekusi: grup `api` memaksa prefix `/api`, jadi webhook didaftarkan di grup `web`
+  dengan `without_middleware::<PreventRequestForgery>()` (pola yang sama dengan `/mcp` di
+  Rencana 1). Handler tidak memakai sesi sama sekali; secret adalah satu-satunya penjaga.
+- [x] **Step 4: Jalankan test.** Harapan: PASS.
+- [x] **Step 5: Commit** `feat: webhook kirim + simpan percakapan/pesan (dedupe)`.
 
 ### Task 6: `kirim:sinkron` — cadangan polling (PRD §7)
 
@@ -240,13 +242,13 @@ Tailwind 4, TanStack Router, pnpm). Kirim API `https://api.kirim.ozolab.id/v1`.
   - Jadwal: `schedule.command("kirim:sinkron")` tiap 5 menit di `console/mod.rs`
     (interval persis mengikuti API scheduler framework; catat bila berbeda).
 
-- [ ] **Step 1: Tulis test `app/tests/sinkron.rs`.** Fake `GET /conversations` berisi 2 pesan dari
+- [x] **Step 1: Tulis test `app/tests/sinkron.rs`.** Fake `GET /conversations` berisi 2 pesan dari
   1 kontak → `sinkron_koneksi` → 2 pesan baru; panggil lagi → 0 baru (dedupe); satu pesan sudah
   masuk lewat webhook (id sama) → tidak ganda.
-- [ ] **Step 2: Jalankan `cargo test --test sinkron`.** Harapan: FAIL.
-- [ ] **Step 3: Implementasi** perintah + jadwal.
-- [ ] **Step 4: Jalankan test.** Harapan: PASS.
-- [ ] **Step 5: Commit** `feat: perintah kirim:sinkron terjadwal (cadangan webhook)`.
+- [x] **Step 2: Jalankan `cargo test --test sinkron`.** Harapan: FAIL.
+- [x] **Step 3: Implementasi** perintah + jadwal.
+- [x] **Step 4: Jalankan test.** Harapan: PASS.
+- [x] **Step 5: Commit** `feat: perintah kirim:sinkron terjadwal (cadangan webhook)`.
 
 ### Task 7: API Percakapan (daftar, utas, balas, balas-template)
 
@@ -271,17 +273,17 @@ Tailwind 4, TanStack Router, pnpm). Kirim API `https://api.kirim.ozolab.id/v1`.
     → simpan pesan keluar berisi teks template ter-render sederhana (`isi` template dengan
     `{{1}}`, `{{2}}` diganti parameter) → 200.
 
-- [ ] **Step 1: Tulis test `app/tests/percakapan.rs` (gagal dulu).** Seed lewat webhook (Task 5) + fake Kirim POST.
+- [x] **Step 1: Tulis test `app/tests/percakapan.rs` (gagal dulu).** Seed lewat webhook (Task 5) + fake Kirim POST.
   - `daftar_dan_filter`: 2 percakapan beda nomor/usaha → filter `usaha_id`/`nomor_id`/`cari` benar; tanpa login 401.
   - `utas_menaik`: GET detail → pesan urut waktu menaik.
   - `balas_dalam_jendela`: fake POST sukses → 200, pesan keluar tersimpan, fake menerima `Idempotency-Key`.
   - `balas_luar_jendela_422`: majukan `jendela_kedaluwarsa_pada` ke masa lalu → 422 dengan pesan jendela; nol request ke Kirim.
   - `balas_template_luar_jendela`: → 200, pesan keluar tersimpan.
   - `kirim_gagal_tidak_tersimpan`: fake POST 500 → 502, pesan keluar 0.
-- [ ] **Step 2: Jalankan `cargo test --test percakapan`.** Harapan: FAIL.
-- [ ] **Step 3: Implementasi.**
-- [ ] **Step 4: Jalankan test.** Harapan: PASS.
-- [ ] **Step 5: Commit** `feat: api percakapan (daftar, utas, balas, balas template, jendela 24 jam)`.
+- [x] **Step 2: Jalankan `cargo test --test percakapan`.** Harapan: FAIL.
+- [x] **Step 3: Implementasi.**
+- [x] **Step 4: Jalankan test.** Harapan: PASS.
+- [x] **Step 5: Commit** `feat: api percakapan (daftar, utas, balas, balas template, jendela 24 jam)`.
 
 ### Task 8: Halaman panel — Usaha, Nomor, Percakapan
 
@@ -303,29 +305,45 @@ Tailwind 4, TanStack Router, pnpm). Kirim API `https://api.kirim.ozolab.id/v1`.
     saklar dipakai_sistem_lama) + seksi Unofficial dengan empty state sadar-mode ("Gateway Baileys
     menyusul di Rencana 3" / disembunyikan bila mode jalur `cloud`).
 
-- [ ] **Step 1: Buat `ultiwa-api.ts`** dari pola `minta()` di `ultiwa.tsx` (origin sama, XSRF, envelope).
-- [ ] **Step 2: Halaman Usaha + Nomor.**
-- [ ] **Step 3: Halaman Percakapan** (inbox, dialog konfirmasi, pemilih template).
-- [ ] **Step 4: Menu** — tambah entri Percakapan/Nomor/Usaha.
-- [ ] **Step 5: Verifikasi panel.** `pnpm typecheck && pnpm lint && pnpm test && pnpm build` → semua hijau, `app/public` terbarui.
-- [ ] **Step 6: Commit** `feat: halaman panel usaha, nomor, percakapan (inbox)`.
+- [x] **Step 1: Buat `ultiwa-api.ts`** dari pola `minta()` di `ultiwa.tsx` (origin sama, XSRF, envelope).
+- [x] **Step 2: Halaman Usaha + Nomor.**
+- [x] **Step 3: Halaman Percakapan** (inbox, dialog konfirmasi, pemilih template).
+- [x] **Step 4: Menu** — tambah entri Percakapan/Nomor/Usaha.
+- [x] **Step 5: Verifikasi panel.** `pnpm typecheck && pnpm lint && pnpm test && pnpm build` → semua hijau, `app/public` terbarui.
+- [x] **Step 6: Commit** `feat: halaman panel usaha, nomor, percakapan (inbox)`.
 
 ### Task 9: Build, pasang, verifikasi live
 
 **Files:**
 - Modify: dokumen ini (kotak centang + catatan eksekusi/adaptasi)
 
-- [ ] **Step 1: Suite penuh.** `cd app && cargo test` hijau; panel typecheck/lint/test/build hijau.
-- [ ] **Step 2: Build statis.** `ULTIWA_BUILD_LOCAL=1 sh scripts/build-linux.sh` → tarball `dist/` baru.
-- [ ] **Step 3: Pasang.** Ekstrak tarball ke `~/workspace/ultiwa-deploy/` (`bin/ultiwa`, `public/`),
+- [x] **Step 1: Suite penuh.** `cd app && cargo test` hijau; panel typecheck/lint/test/build hijau.
+- [x] **Step 2: Build statis.** `ULTIWA_BUILD_LOCAL=1 sh scripts/build-linux.sh` → tarball `dist/` baru.
+- [x] **Step 3: Pasang.** Ekstrak tarball ke `~/workspace/ultiwa-deploy/` (`bin/ultiwa`, `public/`),
   `~/workspace/ultiwa-deploy/ultiwa-ctl.sh restart web worker scheduler` — hanya lewat ctl, tanpa `pkill -f`.
-- [ ] **Step 4: Verifikasi live.**
+- [x] **Step 4: Verifikasi live.**
   - `https://chat.ozolab.id/up` → 200.
   - Tanpa login: `GET /api/percakapan`, `/api/usaha`, `/api/nomor` → 401.
   - Rute SPA `/percakapan`, `/usaha`, `/nomor` → 200.
   - `https://unofficial.edorabmadhani.my.id` (DANWA) → 200.
   - Migrasi baru jalan di DB live (tabel `usaha` berisi "Utama").
-- [ ] **Step 5: Commit** `docs: catatan eksekusi rencana 2`.
+- [x] **Step 5: Commit** `docs: catatan eksekusi rencana 2`.
+
+## Catatan eksekusi (diisi 2026-12-04, penutup Rencana 2)
+
+- Semua Task 1–9 selesai. Backend `cargo test` 66/66 (36 test baru: usaha 5, nomor 6, template 5,
+  jalur 5, webhook 6, sinkron 3, percakapan 6). Panel: typecheck bersih, lint 0 error, test 94/94,
+  build sukses. pnpm tidak tersedia di VM ini — dipakai binary setara dari `panel/node_modules/.bin`.
+- Adaptasi test jalur: fake HTTP framework menyamarkan nilai header `Authorization` pada rekaman
+  di luar konteks request panel (panjang dan 3 karakter terakhir sama, tengah diganti), jadi
+  assert nilai persis Bearer di `tests/jalur.rs` dilonggarkan ke awalan `Bearer ` + keberadaan
+  header; assert nilai persis tetap tercakup `tests/kirim.rs` (lolos).
+- Deploy: binary TIDAK menjalankan migrasi saat boot — setelah binary baru terpasang, jalankan
+  `./bin/ultiwa migrate` dari folder deploy (migrasi 0007–0010 terverifikasi `ran` di DB live).
+- Usaha "Utama" dibuat malas (lazy) pada GET /api/usaha pertama; di DB live barisnya sudah ada
+  (id 1, slug `utama`).
+- Status `ultiwa-ctl.sh` untuk web tertulis "sedang restart" padahal proses melayani 200 —
+  quirk pencocokan cmdline ctl yang sudah ada sebelum Rencana 2, bukan regresi.
 
 ## Yang menunggu pemilik (tidak memblokir Rencana 2)
 
