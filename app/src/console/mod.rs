@@ -1,4 +1,5 @@
 mod inspire;
+pub mod masuk_tautan;
 
 use laravel::schedule::{self, Schedule};
 

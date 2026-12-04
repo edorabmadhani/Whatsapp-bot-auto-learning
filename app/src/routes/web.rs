@@ -1,7 +1,7 @@
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::{masuk, welcome};
+use crate::http::handlers::{masuk, tautan, welcome};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
@@ -9,6 +9,7 @@ pub fn routes(route: &mut Router) {
     route.get("/auth/google/callback", masuk::callback);
     route.get("/api/auth/saya", masuk::saya);
     route.post("/api/auth/keluar", masuk::keluar);
+    route.get("/masuk/tautan/{nonce}", tautan::buka);
 
     route
         .fallback(async || laravel::abort(404))
