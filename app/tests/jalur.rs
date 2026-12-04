@@ -76,14 +76,36 @@ async fn jendela_tutup_ditolak(app: Application) {
 }
 
 #[laravel::test]
-async fn unofficial_gateway_belum_tersedia(app: Application) {
+async fn unofficial_lewat_gateway(app: Application) {
     let _ = &app;
     let n = nomor_unofficial().await;
-    let hasil = kirim_pesan(&n, "628111222333", "Halo", true, "idem-uji-4").await;
+    let http = client::fake().with(
+        "127.0.0.1:13716/nomor/6289876543210/kirim",
+        client::response().json(serde_json::json!({"success":true,"data":{"id":"wa.1"},"message":null})),
+    );
+    let id = kirim_pesan(&n, "628111222333", "Halo", true, "idem-uji-4").await.unwrap();
+    assert_eq!(id, "wa.1");
+    http.assert_sent(|req| {
+        req.header("x-gateway-token") == Some("token-uji-gateway")
+    });
+    http.assert_sent(|req| {
+        let body: serde_json::Value = req.json().unwrap();
+        body["tujuan"] == "628111222333" && body["isi"] == "Halo" && body["idempotency_key"] == "idem-uji-4"
+    });
+    http.assert_sent_count(1);
+}
+
+#[laravel::test]
+async fn unofficial_gateway_mati(app: Application) {
+    let _ = &app;
+    let n = nomor_unofficial().await;
+    let http = client::fake().with("127.0.0.1:13716/nomor/6289876543210/kirim", 500);
+    let hasil = kirim_pesan(&n, "628111222333", "Halo", true, "idem-uji-6").await;
     match hasil {
-        Err(e) => assert!(e.pesan().contains("gateway belum tersedia")),
-        Ok(_) => panic!("unofficial tidak boleh terkirim"),
+        Err(e) => assert!(e.pesan().contains("tidak bisa dihubungi"), "pesan: {}", e.pesan()),
+        Ok(_) => panic!("gateway mati tidak boleh terkirim"),
     }
+    http.assert_sent_count(1);
 }
 
 #[laravel::test]

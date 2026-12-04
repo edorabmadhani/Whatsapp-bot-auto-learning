@@ -24,6 +24,7 @@ pub struct PesanMasuk {
 pub enum GalatKirimPesan {
     JendelaTutup,
     GatewayBelumTersedia,
+    GatewayTakTerjangkau,
     TakTerhubung,
     KeyDitolak,
     TakTerjangkau,
@@ -35,6 +36,7 @@ impl GalatKirimPesan {
         match self {
             Self::JendelaTutup => "Di luar jendela 24 jam — gunakan template".into(),
             Self::GatewayBelumTersedia => "gateway belum tersedia".into(),
+            Self::GatewayTakTerjangkau => "Gateway tidak bisa dihubungi".into(),
             Self::TakTerhubung => "Nomor tidak terhubung ke Kirim".into(),
             Self::KeyDitolak => "API key Kirim ditolak".into(),
             Self::TakTerjangkau => "Kirim tidak bisa dihubungi".into(),
@@ -46,6 +48,16 @@ impl GalatKirimPesan {
         match self {
             Self::JendelaTutup | Self::GatewayBelumTersedia | Self::TakTerhubung => 422,
             _ => 502,
+        }
+    }
+}
+
+impl From<crate::gateway::GalatGateway> for GalatKirimPesan {
+    fn from(g: crate::gateway::GalatGateway) -> Self {
+        match g {
+            crate::gateway::GalatGateway::TakTerjangkau => Self::GatewayTakTerjangkau,
+            crate::gateway::GalatGateway::Ditolak(s) => Self::Lain(s),
+            crate::gateway::GalatGateway::Lain(s) => Self::Lain(s),
         }
     }
 }
@@ -80,7 +92,9 @@ pub async fn kirim_pesan(
     idempotensi: &str,
 ) -> Result<String, GalatKirimPesan> {
     if !nomor.official() {
-        return Err(GalatKirimPesan::GatewayBelumTersedia);
+        // Jalur unofficial: kirim lewat gateway Baileys milik ULTIWA.
+        let klien = crate::gateway::KlienGateway::baru();
+        return Ok(klien.kirim(&nomor.nomor, tujuan, isi, idempotensi).await?);
     }
     if !jendela_terbuka {
         return Err(GalatKirimPesan::JendelaTutup);
@@ -98,7 +112,10 @@ pub async fn kirim_template(
     idempotensi: &str,
 ) -> Result<String, GalatKirimPesan> {
     if !nomor.official() {
-        return Err(GalatKirimPesan::GatewayBelumTersedia);
+        // Template adalah konsep Cloud API; jalur unofficial mengirim teks biasa.
+        return Err(GalatKirimPesan::Lain(
+            "Template tidak didukung jalur unofficial — kirim teks biasa".into(),
+        ));
     }
     let klien = klien_untuk(nomor).await?;
     Ok(klien

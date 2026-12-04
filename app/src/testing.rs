@@ -24,6 +24,7 @@ pub fn configure() -> ApplicationBuilder {
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
             ("ULTIWA_SUPERADMIN_EMAIL", "pemilik@contoh.id"),
+            ("GATEWAY_TOKEN", "token-uji-gateway"),
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()

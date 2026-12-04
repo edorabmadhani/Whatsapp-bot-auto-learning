@@ -2,6 +2,7 @@ mod app;
 pub mod config;
 mod console;
 pub mod events;
+pub mod gateway;
 pub mod http;
 pub mod jalur;
 pub mod kirim;
