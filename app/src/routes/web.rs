@@ -1,7 +1,7 @@
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::{kirim, masuk, pengaturan, tautan, welcome};
+use crate::http::handlers::{kirim, masuk, mcp, pengaturan, tautan, token_mcp, welcome};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
@@ -15,8 +15,29 @@ pub fn routes(route: &mut Router) {
     route.post("/api/kirim", kirim::store);
     route.get("/api/kirim", kirim::index);
     route.delete("/api/kirim/{id}", kirim::destroy);
+    route.post("/api/mcp/token", token_mcp::store);
+    route.get("/api/mcp/token", token_mcp::index);
+    route.delete("/api/mcp/token/{id}", token_mcp::destroy);
+    route
+        .post("/mcp", mcp::tangani)
+        .without_middleware::<PreventRequestForgery>();
 
     route
-        .fallback(async || laravel::abort(404))
+        .fallback(|request: Request| async move {
+            let path = request.uri().path().to_owned();
+            let berkas = path.rsplit('/').next().unwrap_or("").contains('.');
+            if path.starts_with("/api/") || berkas {
+                return crate::http::balasan::galat(404, "Tidak ditemukan");
+            }
+            match tokio::fs::read("public/index.html").await {
+                Ok(bytes) => (
+                    laravel::http::StatusCode::OK,
+                    [(laravel::http::header::CONTENT_TYPE, "text/html; charset=utf-8")],
+                    bytes,
+                )
+                    .into_response(),
+                Err(_) => crate::http::balasan::galat(404, "Tidak ditemukan"),
+            }
+        })
         .without_middleware::<PreventRequestForgery>();
 }
