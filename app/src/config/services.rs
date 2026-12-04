@@ -18,9 +18,12 @@ pub struct Ultiwa {
     pub gateway_token: Option<String>,
 }
 
-/// Slot kredensial OAuth preset langganan (Rencana 4). Semua kosong secara
-/// bawaan: diisi pemilik lewat `.env` deploy. TIDAK ada nilai bawaan yang
-/// dikarang — preset tanpa client_id/authorize/token = belum dikonfigurasi.
+/// Konfigurasi OAuth preset langganan. Nilai bawaan publik per vendor
+/// (client_id/authorize/token/scopes/redirect) hidup di `ai::preset`
+/// (lihat docs/OAUTH-PRESETS.md); slot env di sini adalah OVERRIDE.
+/// `client_secret` TIDAK PERNAH punya bawaan di kode/repo — hanya dari
+/// env deploy (dipakai Antigravity, yang token endpoint-nya mewajibkan
+/// secret client desktop Google).
 #[derive(Debug, Clone, Section)]
 pub struct OAuth {
     #[env("ULTIWA_OAUTH_CLAUDE_CLIENT_ID")]
@@ -35,6 +38,10 @@ pub struct OAuth {
     pub claude_scopes: Option<String>,
     #[env("ULTIWA_OAUTH_CLAUDE_PKCE")]
     pub claude_pkce: Option<String>,
+    #[env("ULTIWA_OAUTH_CLAUDE_CLIENT_SECRET")]
+    pub claude_client_secret: Option<String>,
+    #[env("ULTIWA_OAUTH_CLAUDE_REDIRECT_URI")]
+    pub claude_redirect_uri: Option<String>,
     #[env("ULTIWA_OAUTH_CODEX_CLIENT_ID")]
     pub codex_client_id: Option<String>,
     #[env("ULTIWA_OAUTH_CODEX_AUTHORIZE_URL")]
@@ -47,6 +54,10 @@ pub struct OAuth {
     pub codex_scopes: Option<String>,
     #[env("ULTIWA_OAUTH_CODEX_PKCE")]
     pub codex_pkce: Option<String>,
+    #[env("ULTIWA_OAUTH_CODEX_CLIENT_SECRET")]
+    pub codex_client_secret: Option<String>,
+    #[env("ULTIWA_OAUTH_CODEX_REDIRECT_URI")]
+    pub codex_redirect_uri: Option<String>,
     #[env("ULTIWA_OAUTH_ANTIGRAVITY_CLIENT_ID")]
     pub antigravity_client_id: Option<String>,
     #[env("ULTIWA_OAUTH_ANTIGRAVITY_AUTHORIZE_URL")]
@@ -59,6 +70,10 @@ pub struct OAuth {
     pub antigravity_scopes: Option<String>,
     #[env("ULTIWA_OAUTH_ANTIGRAVITY_PKCE")]
     pub antigravity_pkce: Option<String>,
+    #[env("ULTIWA_OAUTH_ANTIGRAVITY_CLIENT_SECRET")]
+    pub antigravity_client_secret: Option<String>,
+    #[env("ULTIWA_OAUTH_ANTIGRAVITY_REDIRECT_URI")]
+    pub antigravity_redirect_uri: Option<String>,
     #[env("ULTIWA_OAUTH_GROK_CLIENT_ID")]
     pub grok_client_id: Option<String>,
     #[env("ULTIWA_OAUTH_GROK_AUTHORIZE_URL")]
@@ -71,6 +86,10 @@ pub struct OAuth {
     pub grok_scopes: Option<String>,
     #[env("ULTIWA_OAUTH_GROK_PKCE")]
     pub grok_pkce: Option<String>,
+    #[env("ULTIWA_OAUTH_GROK_CLIENT_SECRET")]
+    pub grok_client_secret: Option<String>,
+    #[env("ULTIWA_OAUTH_GROK_REDIRECT_URI")]
+    pub grok_redirect_uri: Option<String>,
     #[env("APP_URL", default = "https://chat.ozolab.id")]
     pub app_url: String,
 }

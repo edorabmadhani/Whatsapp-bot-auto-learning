@@ -1,5 +1,7 @@
 //! Alur OAuth preset langganan: mulai (authorize URL + PKCE), callback
-//! (tukar kode → token terenkripsi), dan refresh sebelum panggilan AI.
+//! server, penukaran KODE MANUAL (varian resmi vendor yang client-nya
+//! hanya menerima redirect halaman-tampil-kode/localhost), dan refresh
+//! sebelum panggilan AI. Parameter per preset: docs/OAUTH-PRESETS.md.
 
 use laravel::http::client;
 use laravel::model::update;
@@ -11,8 +13,6 @@ use crate::models::ProviderAi;
 use crate::models::percakapan::dari_epoch;
 
 fn base64url(data: &[u8]) -> String {
-    // Tanpa dependensi base64: pakai hex untuk state; challenge PKCE butuh
-    // base64url — implementasi ringkas di bawah.
     let tabel = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let mut out = String::new();
     for chunk in data.chunks(3) {
@@ -41,19 +41,57 @@ pub fn url_encode(s: &str) -> String {
     out
 }
 
+fn url_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'%' if i + 2 < b.len() => {
+                let hex = std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or("");
+                if let Ok(v) = u8::from_str_radix(hex, 16) {
+                    out.push(v);
+                    i += 3;
+                    continue;
+                }
+                out.push(b[i]);
+                i += 1;
+            }
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            c => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Redirect efektif preset: URI terdaftar vendor (varian manual) atau
+/// callback server ULTIWA.
+pub fn redirect_efektif(cfg: &super::PresetOAuth, jenis: &str) -> String {
+    cfg.redirect_uri
+        .clone()
+        .unwrap_or_else(|| format!("{}/auth/provider/{}/callback", super::app_url(), jenis))
+}
+
 /// Bangun URL authorize untuk provider oauth. Galat jelas bila preset
-/// belum dikonfigurasi (menunggu pemilik) — tidak ada redirect rusak.
+/// belum dikonfigurasi — tidak ada redirect rusak.
 pub async fn url_mulai(provider: &mut ProviderAi) -> Result<String, GalatAi> {
     let jenis = provider.jenis_preset.clone().unwrap_or_default();
     let cfg = preset(&jenis);
     if !cfg.terkonfigurasi() {
         return Err(GalatAi::baru(
-            "Preset OAuth belum dikonfigurasi — menunggu pemilik mengisi kredensial client di server",
+            cfg.alasan_belum()
+                .unwrap_or_else(|| "Preset OAuth belum dikonfigurasi".into()),
         ));
     }
     let state = laravel::str::random(32);
     let verifier = laravel::str::random(48);
-    let redirect = format!("{}/auth/provider/{}/callback", super::app_url(), jenis);
+    let redirect = redirect_efektif(&cfg, &jenis);
     let mut url = format!(
         "{}?response_type=code&client_id={}&redirect_uri={}&state={}",
         cfg.authorize_url.as_deref().unwrap_or_default(),
@@ -70,6 +108,9 @@ pub async fn url_mulai(provider: &mut ProviderAi) -> Result<String, GalatAi> {
             "&code_challenge={}&code_challenge_method=S256",
             url_encode(&challenge)
         ));
+    }
+    for (k, v) in &cfg.param_tambahan {
+        url.push_str(&format!("&{}={}", url_encode(k), url_encode(v)));
     }
     update!(provider {
         oauth_state: Some(state.as_str()),
@@ -91,12 +132,14 @@ async fn tukar_token(cfg: &super::PresetOAuth, form: serde_json::Value) -> Resul
         .token_url
         .clone()
         .ok_or_else(|| GalatAi::baru("Preset OAuth belum dikonfigurasi — menunggu pemilik"))?;
-    let response = client::post(token_url)
-        .form(form)
-        .accept_json()
-        .timeout(20.seconds())
-        .await
-        .map_err(|_| GalatAi::baru("Server OAuth preset tidak bisa dihubungi"))?;
+    let minta = client::post(token_url).accept_json().timeout(20.seconds());
+    // Anthropic meminta body JSON; vendor lain form-urlencoded (standar OAuth2).
+    let response = if cfg.token_json {
+        minta.json(form).await
+    } else {
+        minta.form(form).await
+    }
+    .map_err(|_| GalatAi::baru("Server OAuth preset tidak bisa dihubungi"))?;
     let status = response.status().as_u16();
     let body: serde_json::Value = response.json().unwrap_or(serde_json::Value::Null);
     if !(200..300).contains(&status) {
@@ -132,12 +175,37 @@ async fn simpan_token(provider: &mut ProviderAi, t: BalasanToken) -> Result<(), 
     Ok(())
 }
 
-/// Selesaikan callback: verifikasi state lalu tukar kode.
-pub async fn selesaikan_callback(
+/// Inti penukaran kode → token (dipakai callback server + kode manual).
+async fn tukar_kode(
     provider: &mut ProviderAi,
+    cfg: &super::PresetOAuth,
     kode: &str,
-    state: &str,
+    state_untuk_token: Option<&str>,
 ) -> Result<(), GalatAi> {
+    let jenis = provider.jenis_preset.clone().unwrap_or_default();
+    let verifier: String = provider.oauth_verifier.as_deref().cloned().unwrap_or_default();
+    let mut form = serde_json::json!({
+        "grant_type": "authorization_code",
+        "code": kode,
+        "redirect_uri": redirect_efektif(cfg, &jenis),
+        "client_id": cfg.client_id.clone().unwrap_or_default(),
+    });
+    if cfg.pkce && !verifier.is_empty() {
+        form["code_verifier"] = serde_json::Value::String(verifier);
+    }
+    if let Some(secret) = &cfg.client_secret {
+        form["client_secret"] = serde_json::Value::String(secret.clone());
+    }
+    // Anthropic mewajibkan `state` ikut pada penukaran varian manual.
+    if let Some(s) = state_untuk_token {
+        form["state"] = serde_json::Value::String(s.to_owned());
+    }
+    let token = tukar_token(cfg, form).await?;
+    simpan_token(provider, token).await
+}
+
+/// Selesaikan callback server: state wajib cocok, lalu tukar kode.
+pub async fn selesaikan_callback(provider: &mut ProviderAi, kode: &str, state: &str) -> Result<(), GalatAi> {
     if provider.oauth_state.as_deref() != Some(state) {
         return Err(GalatAi::baru("State OAuth tidak cocok"));
     }
@@ -145,22 +213,90 @@ pub async fn selesaikan_callback(
     let cfg = preset(&jenis);
     if !cfg.terkonfigurasi() {
         return Err(GalatAi::baru(
-            "Preset OAuth belum dikonfigurasi — menunggu pemilik",
+            cfg.alasan_belum()
+                .unwrap_or_else(|| "Preset OAuth belum dikonfigurasi".into()),
         ));
     }
-    let verifier: String = provider.oauth_verifier.as_deref().cloned().unwrap_or_default();
-    let redirect = format!("{}/auth/provider/{}/callback", super::app_url(), jenis);
-    let mut form = serde_json::json!({
-        "grant_type": "authorization_code",
-        "code": kode,
-        "redirect_uri": redirect,
-        "client_id": cfg.client_id.clone().unwrap_or_default(),
-    });
-    if cfg.pkce && !verifier.is_empty() {
-        form["code_verifier"] = serde_json::Value::String(verifier);
+    tukar_kode(provider, &cfg, kode, None).await
+}
+
+/// Uraikan tempelan pemilik menjadi (kode, state?):
+/// - URL callback penuh (`http://localhost:1455/auth/callback?code=..&state=..`)
+/// - format Anthropic `kode#state` dari halaman tampil-kode
+/// - kode polos
+pub fn uraikan_kode(masukan: &str) -> (String, Option<String>) {
+    let s = masukan.trim();
+    if let Some(pos) = s.find('?') {
+        let mut kode = String::new();
+        let mut state = None;
+        for pasang in s[pos + 1..].split('&') {
+            let (k, v) = pasang.split_once('=').unwrap_or((pasang, ""));
+            match k {
+                "code" => kode = url_decode(v),
+                "state" => state = Some(url_decode(v)),
+                _ => {}
+            }
+        }
+        return (kode, state);
     }
-    let token = tukar_token(&cfg, form).await?;
-    simpan_token(provider, token).await
+    if let Some((kode, state)) = s.split_once('#') {
+        return (kode.trim().to_owned(), Some(state.trim().to_owned()));
+    }
+    (s.to_owned(), None)
+}
+
+/// Selesaikan penukaran KODE MANUAL: pemilik menempel kode (bukan token)
+/// dari halaman persetujuan vendor. State — bila ikut terbawa tempelan —
+/// wajib cocok dengan state tersimpan; kode terikat PKCE verifier
+/// tersimpan, jadi tempelan tanpa state tetap aman.
+pub async fn selesaikan_kode_manual(provider: &mut ProviderAi, masukan: &str) -> Result<(), GalatAi> {
+    let jenis = provider.jenis_preset.clone().unwrap_or_default();
+    let cfg = preset(&jenis);
+    if !cfg.terkonfigurasi() {
+        return Err(GalatAi::baru(
+            cfg.alasan_belum()
+                .unwrap_or_else(|| "Preset OAuth belum dikonfigurasi".into()),
+        ));
+    }
+    if provider.oauth_state.is_none() || provider.oauth_verifier.is_none() {
+        return Err(GalatAi::baru(
+            "Belum ada sesi hubungkan yang aktif — klik Hubungkan dulu, selesaikan persetujuan di vendor, lalu tempel kodenya",
+        ));
+    }
+    let (kode, state) = uraikan_kode(masukan);
+    if kode.is_empty() {
+        return Err(GalatAi::baru("Kode otorisasi kosong — tempel kode dari halaman vendor"));
+    }
+    if let Some(s) = &state
+        && provider.oauth_state.as_deref() != Some(s.as_str())
+    {
+        return Err(GalatAi::baru("State OAuth tidak cocok — ulangi dari klik Hubungkan"));
+    }
+    let state_token = if jenis == "claude" {
+        Some(
+            state
+                .clone()
+                .unwrap_or_else(|| provider.oauth_state.clone().unwrap_or_default()),
+        )
+    } else {
+        None
+    };
+    tukar_kode(provider, &cfg, &kode, state_token.as_deref()).await
+}
+
+/// Putuskan koneksi OAuth: hapus token + status kembali `belum`.
+pub async fn putuskan(provider: &mut ProviderAi) -> Result<(), GalatAi> {
+    update!(provider {
+        oauth_access: None::<&str>,
+        oauth_refresh: None::<&str>,
+        oauth_kedaluwarsa_pada: None::<laravel::time::Timestamp>,
+        oauth_state: None::<String>,
+        oauth_verifier: None::<&str>,
+        status_koneksi: "belum",
+    })
+    .await
+    .map_err(|_| GalatAi::baru("Koneksi OAuth tidak bisa diputuskan"))?;
+    Ok(())
 }
 
 /// Segarkan access token bila kedaluwarsa / <60 detik lagi. Kegagalan
@@ -183,11 +319,14 @@ pub async fn access_token_segresh(provider: &mut ProviderAi) -> Result<String, G
     }
     let jenis = provider.jenis_preset.clone().unwrap_or_default();
     let cfg = preset(&jenis);
-    let form = serde_json::json!({
+    let mut form = serde_json::json!({
         "grant_type": "refresh_token",
         "refresh_token": refresh,
         "client_id": cfg.client_id.clone().unwrap_or_default(),
     });
+    if let Some(secret) = &cfg.client_secret {
+        form["client_secret"] = serde_json::Value::String(secret.clone());
+    }
     match tukar_token(&cfg, form).await {
         Ok(token) => {
             let access_baru = token.access.clone();

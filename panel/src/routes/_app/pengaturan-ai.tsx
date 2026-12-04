@@ -14,6 +14,12 @@ export const Route = createFileRoute('/_app/pengaturan-ai')({
 })
 
 const PRESET = ['claude', 'codex', 'antigravity', 'grok'] as const
+const LABEL_PRESET: Record<string, string> = {
+  claude: 'Claude',
+  codex: 'ChatGPT',
+  grok: 'X (Grok)',
+  antigravity: 'Antigravity',
+}
 const FUNGSI = ['balas', 'siswa', 'juri', 'report'] as const
 
 function HalamanPengaturanAi() {
@@ -26,6 +32,7 @@ function HalamanPengaturanAi() {
   const [apiKey, setApiKey] = useState('')
   const [sibuk, setSibuk] = useState(false)
   const [modelTes, setModelTes] = useState<Record<number, string>>({})
+  const [kodeManual, setKodeManual] = useState<Record<number, string>>({})
   const [pilihan, setPilihan] = useState<Record<string, { provider: string; model: string }>>({})
 
   const muat = useCallback(async () => {
@@ -91,6 +98,38 @@ function HalamanPengaturanAi() {
     }
   }
 
+  async function tukarKode(p: ProviderAi) {
+    const kode = (kodeManual[p.id] ?? '').trim()
+    if (!kode) return
+    setSibuk(true)
+    try {
+      await minta(`/api/provider-ai/${p.id}/oauth/kode`, {
+        method: 'POST',
+        body: JSON.stringify({ kode }),
+      })
+      setKodeManual({ ...kodeManual, [p.id]: '' })
+      toast.success(`${p.preset_label ?? p.nama} terhubung.`)
+      await muat()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Penukaran kode gagal')
+    } finally {
+      setSibuk(false)
+    }
+  }
+
+  async function putuskan(p: ProviderAi) {
+    setSibuk(true)
+    try {
+      await minta(`/api/provider-ai/${p.id}/oauth/putuskan`, { method: 'POST', body: JSON.stringify({}) })
+      toast.success('Koneksi OAuth diputuskan; token tersimpan dihapus.')
+      await muat()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Gagal memutuskan koneksi')
+    } finally {
+      setSibuk(false)
+    }
+  }
+
   async function hapus(p: ProviderAi) {
     setSibuk(true)
     try {
@@ -144,7 +183,8 @@ function HalamanPengaturanAi() {
                 <div className="flex items-center justify-between">
                   <strong>{p.nama}</strong>
                   <span className="text-sm text-muted-foreground">
-                    {p.metode_auth === 'oauth' ? `OAuth · ${p.jenis_preset ?? ''}` : 'API key'} — status: {p.status_koneksi}
+                    {p.metode_auth === 'oauth' ? `OAuth · ${p.preset_label ?? p.jenis_preset ?? ''}` : 'API key'} — status:{' '}
+                    {p.status_koneksi}
                     {p.aktif ? '' : ' (nonaktif)'}
                   </span>
                 </div>
@@ -157,7 +197,16 @@ function HalamanPengaturanAi() {
                       {formatWaktu(p.oauth_kedaluwarsa_pada)}
                       {!p.oauth_terkonfigurasi && (
                         <span className="block text-amber-600">
-                          Preset belum dikonfigurasi di server — menunggu pemilik mengisi kredensial client OAuth.
+                          {p.oauth_alasan_belum ??
+                            'Preset belum dikonfigurasi di server — menunggu pemilik mengisi kredensial client OAuth.'}
+                        </span>
+                      )}
+                      {p.oauth_terkonfigurasi && p.oauth_varian === 'manual' && p.status_koneksi !== 'terhubung' && (
+                        <span className="block">
+                          Cara menghubungkan: klik Hubungkan (tab baru terbuka ke halaman persetujuan{' '}
+                          {p.preset_label ?? 'vendor'}), setujui akses, lalu salin KODE otorisasi yang tampil — untuk
+                          ChatGPT dan X (Grok), salin nilai <code>code=…</code> dari bilah alamat halaman localhost yang
+                          gagal dimuat. Tempel kode itu (bukan token) di kolom di bawah, lalu klik Tukar kode.
                         </span>
                       )}
                     </>
@@ -177,11 +226,35 @@ function HalamanPengaturanAi() {
                     <Zap className="mr-1 h-4 w-4" /> Tes
                   </Tombol>
                   {p.metode_auth === 'oauth' && (
-                    <a href={`/api/provider-ai/${p.id}/oauth/mulai`}>
-                      <Tombol ukuran="sm" varian="garis" disabled={!p.oauth_terkonfigurasi}>
-                        <Link2 className="mr-1 h-4 w-4" /> {p.status_koneksi === 'terhubung' ? 'Hubungkan ulang' : 'Hubungkan'}
-                      </Tombol>
-                    </a>
+                    <>
+                      <a
+                        href={`/api/provider-ai/${p.id}/oauth/mulai`}
+                        target={p.oauth_varian === 'manual' ? '_blank' : undefined}
+                        rel="noreferrer"
+                      >
+                        <Tombol ukuran="sm" varian="garis" disabled={!p.oauth_terkonfigurasi}>
+                          <Link2 className="mr-1 h-4 w-4" /> {p.status_koneksi === 'terhubung' ? 'Hubungkan ulang' : 'Hubungkan'}
+                        </Tombol>
+                      </a>
+                      {p.oauth_varian === 'manual' && p.oauth_terkonfigurasi && (
+                        <>
+                          <Masukan
+                            placeholder="tempel kode otorisasi di sini"
+                            value={kodeManual[p.id] ?? ''}
+                            onChange={(e) => setKodeManual({ ...kodeManual, [p.id]: e.target.value })}
+                            className="w-64"
+                          />
+                          <Tombol ukuran="sm" varian="garis" onClick={() => void tukarKode(p)} disabled={sibuk || !(kodeManual[p.id] ?? '').trim()}>
+                            <Zap className="mr-1 h-4 w-4" /> Tukar kode
+                          </Tombol>
+                        </>
+                      )}
+                      {(p.status_koneksi === 'terhubung' || p.oauth_access) && (
+                        <Tombol ukuran="sm" varian="garis" onClick={() => void putuskan(p)} disabled={sibuk}>
+                          <Trash2 className="mr-1 h-4 w-4" /> Putuskan
+                        </Tombol>
+                      )}
+                    </>
                   )}
                   <Tombol ukuran="sm" varian="garis" onClick={() => void hapus(p)} disabled={sibuk}>
                     <Trash2 className="mr-1 h-4 w-4" /> Nonaktifkan
@@ -222,7 +295,7 @@ function HalamanPengaturanAi() {
                 >
                   {PRESET.map((x) => (
                     <option key={x} value={x}>
-                      {x}
+                      {LABEL_PRESET[x]}
                     </option>
                   ))}
                 </select>

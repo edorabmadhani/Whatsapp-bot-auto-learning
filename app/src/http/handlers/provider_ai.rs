@@ -11,11 +11,17 @@ use crate::models::{ProviderAi, User, samarkan};
 
 pub fn ringkasan(p: &ProviderAi) -> serde_json::Value {
     let preset = p.jenis_preset.as_deref().unwrap_or("");
+    let cfg = if p.oauth() {
+        Some(crate::ai::preset(preset))
+    } else {
+        None
+    };
     json!({
         "id": p.id,
         "nama": p.nama,
         "metode_auth": p.metode_auth,
         "jenis_preset": p.jenis_preset,
+        "preset_label": p.jenis_preset.as_deref().map(crate::ai::label_preset),
         "base_url": p.base_url,
         "api_key": p.api_key.as_deref().map(|k| samarkan(k)),
         "oauth_access": p.oauth_access.as_deref().map(|k| samarkan(k)),
@@ -23,7 +29,9 @@ pub fn ringkasan(p: &ProviderAi) -> serde_json::Value {
         "oauth_kedaluwarsa_pada": p.oauth_kedaluwarsa_pada.map(|t| t.as_second()),
         "status_koneksi": p.status_koneksi,
         "aktif": p.aktif,
-        "oauth_terkonfigurasi": if p.oauth() { crate::ai::preset(preset).terkonfigurasi() } else { false },
+        "oauth_terkonfigurasi": cfg.as_ref().map(|c| c.terkonfigurasi()).unwrap_or(false),
+        "oauth_varian": cfg.as_ref().map(|c| if c.varian_manual() { "manual" } else { "server" }),
+        "oauth_alasan_belum": cfg.as_ref().and_then(|c| c.alasan_belum()),
     })
 }
 
@@ -39,7 +47,13 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamDaftar>) -> Respon
         Ok(t) => t,
         Err(_) => return balasan::galat(500, "Provider AI tidak bisa dibaca"),
     };
-    match q.order_by(ProviderAi::id.asc()).limit(param.per_halaman()).offset(param.offset()).get().await {
+    match q
+        .order_by(ProviderAi::id.asc())
+        .limit(param.per_halaman())
+        .offset(param.offset())
+        .get()
+        .await
+    {
         Ok(semua) => {
             let items: Vec<_> = semua.iter().map(ringkasan).collect();
             bungkus(items, total, &param).into_response()
@@ -88,7 +102,10 @@ fn validasi(input: &SimpanProvider) -> Result<(String, Option<String>), Response
             return Err(balasan::galat(422, "Provider oauth wajib memilih jenis_preset"));
         };
         if !crate::ai::PRESET_OAUTH.contains(&p.as_str()) {
-            return Err(balasan::galat(422, "jenis_preset oauth harus claude, codex, antigravity, atau grok"));
+            return Err(balasan::galat(
+                422,
+                "jenis_preset oauth harus claude, codex, antigravity, atau grok",
+            ));
         }
     }
     Ok((metode, preset))
@@ -154,7 +171,12 @@ pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Val
         }
     }
     if let Some(preset) = input.jenis_preset.as_deref().filter(|s| !s.is_empty()) {
-        if update!(p { jenis_preset: Some(preset) }).await.is_err() {
+        if update!(p {
+            jenis_preset: Some(preset)
+        })
+        .await
+        .is_err()
+        {
             return balasan::galat(500, "Provider AI tidak bisa disimpan");
         }
     }
@@ -249,7 +271,14 @@ pub async fn tes(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<
         }))
         .into_response();
     }
-    match crate::ai::pemanggil::panggil(&p, &input.model, "Kamu asisten yang ringkas.", "Balas dengan satu kata: siap").await {
+    match crate::ai::pemanggil::panggil(
+        &p,
+        &input.model,
+        "Kamu asisten yang ringkas.",
+        "Balas dengan satu kata: siap",
+    )
+    .await
+    {
         Ok(teks) => {
             crate::ai::tandai_status(p.id, "terhubung").await;
             balasan::ok(json!({ "terhubung": true, "status_koneksi": "terhubung", "balasan": teks })).into_response()
@@ -301,4 +330,51 @@ pub async fn oauth_callback(Params(preset): Params<String>, Query(param): Query<
 pub struct ParamCallback {
     pub code: Option<String>,
     pub state: Option<String>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct TukarKode {
+    #[validate(required)]
+    pub kode: String,
+}
+
+/// POST /api/provider-ai/{id}/oauth/kode — varian KODE MANUAL: pemilik
+/// menempel kode otorisasi (BUKAN token) dari halaman vendor.
+pub async fn oauth_kode(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<TukarKode>) -> Response {
+    let mut p = match cari(&auth, id).await {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if !p.oauth() {
+        return balasan::galat(422, "Provider ini bukan metode oauth");
+    }
+    match crate::ai::oauth::selesaikan_kode_manual(&mut p, &input.kode).await {
+        Ok(()) => {
+            let segar = ProviderAi::find(p.id).await.ok().flatten().unwrap_or(p);
+            balasan::ok(ringkasan(&segar)).into_response()
+        }
+        Err(e) => {
+            crate::ai::tandai_status(p.id, "gagal").await;
+            balasan::galat(422, &e.pesan)
+        }
+    }
+}
+
+/// POST /api/provider-ai/{id}/oauth/putuskan — hapus token tersimpan.
+pub async fn oauth_putuskan(auth: Auth<User>, Params(id): Params<u64>) -> Response {
+    let mut p = match cari(&auth, id).await {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if !p.oauth() {
+        return balasan::galat(422, "Provider ini bukan metode oauth");
+    }
+    match crate::ai::oauth::putuskan(&mut p).await {
+        Ok(()) => {
+            let segar = ProviderAi::find(p.id).await.ok().flatten().unwrap_or(p);
+            balasan::ok(ringkasan(&segar)).into_response()
+        }
+        Err(e) => balasan::galat(422, &e.pesan),
+    }
 }

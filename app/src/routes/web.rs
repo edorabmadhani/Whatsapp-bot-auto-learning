@@ -1,8 +1,10 @@
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::{autoreply, bank, fungsi_ai, gateway_internal, grup, kirim, latihan, masuk, mcp, pengaturan, provider_ai, report, ringkasan, sumber_data, tautan, token_mcp, usaha, nomor, template, webhook_kirim, percakapan};
-
+use crate::http::handlers::{
+    autoreply, bank, fungsi_ai, gateway_internal, grup, kirim, latihan, masuk, mcp, nomor, pengaturan, percakapan,
+    provider_ai, report, ringkasan, sumber_data, tautan, template, token_mcp, usaha, webhook_kirim,
+};
 
 async fn spa_index() -> Response {
     match tokio::fs::read("public/index.html").await {
@@ -32,6 +34,8 @@ pub fn routes(route: &mut Router) {
     route.post("/api/provider-ai/{id}/deteksi-model", provider_ai::deteksi_model);
     route.post("/api/provider-ai/{id}/tes", provider_ai::tes);
     route.get("/api/provider-ai/{id}/oauth/mulai", provider_ai::oauth_mulai);
+    route.post("/api/provider-ai/{id}/oauth/kode", provider_ai::oauth_kode);
+    route.post("/api/provider-ai/{id}/oauth/putuskan", provider_ai::oauth_putuskan);
     route.get("/auth/provider/{preset}/callback", provider_ai::oauth_callback);
     route.get("/api/fungsi-ai", fungsi_ai::index);
     route.put("/api/fungsi-ai", fungsi_ai::update);

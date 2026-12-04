@@ -1,5 +1,6 @@
-//! Provider AI: konfigurasi preset OAuth (slot env — TIDAK ada kredensial
-//! karangan di kode), pemanggil chat completion, dan alur OAuth.
+//! Provider AI: konfigurasi preset OAuth (bawaan publik terverifikasi per
+//! vendor — docs/OAUTH-PRESETS.md — dengan override env), pemanggil chat
+//! completion, dan alur OAuth.
 
 pub mod oauth;
 pub mod pemanggil;
@@ -11,6 +12,17 @@ use crate::models::ProviderAi;
 /// Preset OAuth yang dikenal ULTIWA (sama dengan preset OSC pemilik).
 pub const PRESET_OAUTH: [&str; 4] = ["claude", "codex", "antigravity", "grok"];
 
+/// Label tampil per preset di panel.
+pub fn label_preset(jenis: &str) -> &'static str {
+    match jenis {
+        "claude" => "Claude",
+        "codex" => "ChatGPT",
+        "grok" => "X (Grok)",
+        "antigravity" => "Antigravity",
+        _ => "Custom",
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct PresetOAuth {
     pub client_id: Option<String>,
@@ -19,6 +31,19 @@ pub struct PresetOAuth {
     pub chat_url: Option<String>,
     pub scopes: Option<String>,
     pub pkce: bool,
+    /// Redirect URI yang terdaftar untuk client publik vendor. Bila terisi,
+    /// alurnya varian KODE MANUAL: vendor hanya menerima redirect ini
+    /// (halaman tampil-kode Anthropic / localhost CLI), jadi pemilik
+    /// menempel kode ke panel. Kosong = callback server ULTIWA.
+    pub redirect_uri: Option<String>,
+    /// Secret client — HANYA dari env deploy, tidak pernah bawaan kode.
+    pub client_secret: Option<String>,
+    /// Vendor mewajibkan client_secret di token endpoint (Google).
+    pub butuh_secret: bool,
+    /// Token endpoint meminta body JSON, bukan form (Anthropic).
+    pub token_json: bool,
+    /// Parameter tambahan authorize URL (mis. code=true, access_type=offline).
+    pub param_tambahan: Vec<(String, String)>,
 }
 
 impl PresetOAuth {
@@ -26,8 +51,29 @@ impl PresetOAuth {
         self.chat_url.is_some()
     }
 
+    pub fn varian_manual(&self) -> bool {
+        self.redirect_uri.is_some()
+    }
+
     pub fn terkonfigurasi(&self) -> bool {
-        self.client_id.is_some() && self.authorize_url.is_some() && self.token_url.is_some()
+        self.client_id.is_some()
+            && self.authorize_url.is_some()
+            && self.token_url.is_some()
+            && (!self.butuh_secret || self.client_secret.is_some())
+    }
+
+    /// Alasan jujur bila preset belum bisa dipakai (untuk UI).
+    pub fn alasan_belum(&self) -> Option<String> {
+        if self.terkonfigurasi() {
+            return None;
+        }
+        if self.client_id.is_some() && self.butuh_secret && self.client_secret.is_none() {
+            return Some(
+                "Menunggu kredensial client dari pemilik: client_secret preset ini belum diisi di server (env deploy)."
+                    .to_owned(),
+            );
+        }
+        Some("Preset OAuth belum dikonfigurasi — menunggu pemilik mengisi kredensial client di server".to_owned())
     }
 }
 
@@ -35,39 +81,157 @@ fn bersih(v: &Option<String>) -> Option<String> {
     v.clone().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
 }
 
-/// Slot konfigurasi preset dibaca dari section konfigurasi (env deploy:
-/// ULTIWA_OAUTH_<PRESET>_CLIENT_ID / _AUTHORIZE_URL / _TOKEN_URL /
-/// _CHAT_URL / _SCOPES / _PKCE). Kosong = belum dikonfigurasi.
+/// Bawaan publik per preset, diverifikasi dari perilaku CLI resmi vendor
+/// dan sumber publik tepercaya — rincian + sitasi: docs/OAUTH-PRESETS.md.
+/// TIDAK ada secret di sini: client_id di bawah adalah client PUBLIK
+/// (PKCE, tanpa secret) milik aplikasi CLI masing-masing vendor.
+fn bawaan(jenis: &str) -> PresetOAuth {
+    let mut p = PresetOAuth {
+        pkce: true,
+        ..Default::default()
+    };
+    match jenis {
+        // Claude Code: halaman console menampilkan kode `code#state`
+        // untuk ditempel (varian manual resmi Anthropic).
+        "claude" => {
+            p.client_id = Some("9d1c250a-e61b-44d9-88ed-5944d1962f5e".into());
+            p.authorize_url = Some("https://claude.ai/oauth/authorize".into());
+            p.token_url = Some("https://console.anthropic.com/v1/oauth/token".into());
+            p.scopes = Some("user:profile user:inference".into());
+            p.redirect_uri = Some("https://console.anthropic.com/oauth/code/callback".into());
+            p.token_json = true;
+            p.param_tambahan = vec![("code".into(), "true".into())];
+        }
+        // Codex CLI (ChatGPT): client hanya menerima redirect localhost:1455;
+        // pemilik menyalin kode dari bilah alamat (varian manual).
+        "codex" => {
+            p.client_id = Some("app_EMoamEEZ73f0CkXaXp7hrann".into());
+            p.authorize_url = Some("https://auth.openai.com/oauth/authorize".into());
+            p.token_url = Some("https://auth.openai.com/oauth/token".into());
+            p.scopes = Some("openid profile email offline_access".into());
+            p.redirect_uri = Some("http://localhost:1455/auth/callback".into());
+            p.param_tambahan = vec![
+                ("id_token_add_organizations".into(), "true".into()),
+                ("codex_cli_simplified_flow".into(), "true".into()),
+                ("originator".into(), "ultiwa".into()),
+            ];
+        }
+        // Antigravity (Google): client desktop Google yang sama dengan
+        // Gemini CLI/Code Assist; token endpoint Google MEWAJIBKAN
+        // client_secret → hanya dari env deploy, tidak ada di kode.
+        "antigravity" => {
+            p.client_id = Some("1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com".into());
+            p.authorize_url = Some("https://accounts.google.com/o/oauth2/v2/auth".into());
+            p.token_url = Some("https://oauth2.googleapis.com/token".into());
+            p.scopes = Some(
+                "openid email profile https://www.googleapis.com/auth/cloud-platform \
+                 https://www.googleapis.com/auth/userinfo.email \
+                 https://www.googleapis.com/auth/userinfo.profile \
+                 https://www.googleapis.com/auth/cclog \
+                 https://www.googleapis.com/auth/experimentsandconfigs"
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            );
+            p.redirect_uri = Some("http://localhost:51121/callback".into());
+            p.butuh_secret = true;
+            p.param_tambahan = vec![
+                ("access_type".into(), "offline".into()),
+                ("prompt".into(), "consent".into()),
+            ];
+        }
+        // Grok CLI (xAI): endpoint dari dokumen discovery resmi auth.x.ai;
+        // client hanya menerima redirect 127.0.0.1:56121 (varian manual).
+        // Chat lewat proxy CLI resmi yang OpenAI-compatible.
+        "grok" => {
+            p.client_id = Some("b1a00492-073a-47ea-816f-4c329264a828".into());
+            p.authorize_url = Some("https://auth.x.ai/oauth2/authorize".into());
+            p.token_url = Some("https://auth.x.ai/oauth2/token".into());
+            p.chat_url = Some("https://cli-chat-proxy.grok.com/v1/chat/completions".into());
+            p.scopes = Some("openid profile email offline_access grok-cli:access api:access".into());
+            p.redirect_uri = Some("http://127.0.0.1:56121/callback".into());
+        }
+        _ => {}
+    }
+    p
+}
+
+/// Konfigurasi preset efektif: bawaan terverifikasi, ditimpa slot env
+/// `ULTIWA_OAUTH_<PRESET>_*` bila pemilik mengisinya di `.env` deploy.
 pub fn preset(jenis: &str) -> PresetOAuth {
+    if !PRESET_OAUTH.contains(&jenis) {
+        return PresetOAuth::default();
+    }
     let ikatan = laravel::config();
     let cfg = ikatan.section::<crate::config::services::OAuth>();
-    let (cid, auth, token, chat, scopes, pkce) = match jenis {
+    let (cid, auth, token, chat, scopes, pkce, secret, redirect) = match jenis {
         "claude" => (
-            &cfg.claude_client_id, &cfg.claude_authorize_url, &cfg.claude_token_url,
-            &cfg.claude_chat_url, &cfg.claude_scopes, &cfg.claude_pkce,
+            &cfg.claude_client_id,
+            &cfg.claude_authorize_url,
+            &cfg.claude_token_url,
+            &cfg.claude_chat_url,
+            &cfg.claude_scopes,
+            &cfg.claude_pkce,
+            &cfg.claude_client_secret,
+            &cfg.claude_redirect_uri,
         ),
         "codex" => (
-            &cfg.codex_client_id, &cfg.codex_authorize_url, &cfg.codex_token_url,
-            &cfg.codex_chat_url, &cfg.codex_scopes, &cfg.codex_pkce,
+            &cfg.codex_client_id,
+            &cfg.codex_authorize_url,
+            &cfg.codex_token_url,
+            &cfg.codex_chat_url,
+            &cfg.codex_scopes,
+            &cfg.codex_pkce,
+            &cfg.codex_client_secret,
+            &cfg.codex_redirect_uri,
         ),
         "antigravity" => (
-            &cfg.antigravity_client_id, &cfg.antigravity_authorize_url, &cfg.antigravity_token_url,
-            &cfg.antigravity_chat_url, &cfg.antigravity_scopes, &cfg.antigravity_pkce,
+            &cfg.antigravity_client_id,
+            &cfg.antigravity_authorize_url,
+            &cfg.antigravity_token_url,
+            &cfg.antigravity_chat_url,
+            &cfg.antigravity_scopes,
+            &cfg.antigravity_pkce,
+            &cfg.antigravity_client_secret,
+            &cfg.antigravity_redirect_uri,
         ),
-        "grok" => (
-            &cfg.grok_client_id, &cfg.grok_authorize_url, &cfg.grok_token_url,
-            &cfg.grok_chat_url, &cfg.grok_scopes, &cfg.grok_pkce,
+        _ => (
+            &cfg.grok_client_id,
+            &cfg.grok_authorize_url,
+            &cfg.grok_token_url,
+            &cfg.grok_chat_url,
+            &cfg.grok_scopes,
+            &cfg.grok_pkce,
+            &cfg.grok_client_secret,
+            &cfg.grok_redirect_uri,
         ),
-        _ => return PresetOAuth::default(),
     };
-    PresetOAuth {
-        client_id: bersih(cid),
-        authorize_url: bersih(auth),
-        token_url: bersih(token),
-        chat_url: bersih(chat),
-        scopes: bersih(scopes),
-        pkce: bersih(pkce).map(|v| v != "0").unwrap_or(true),
+    let mut p = bawaan(jenis);
+    if let Some(v) = bersih(cid) {
+        p.client_id = Some(v);
     }
+    if let Some(v) = bersih(auth) {
+        p.authorize_url = Some(v);
+    }
+    if let Some(v) = bersih(token) {
+        p.token_url = Some(v);
+    }
+    if let Some(v) = bersih(chat) {
+        p.chat_url = Some(v);
+    }
+    if let Some(v) = bersih(scopes) {
+        p.scopes = Some(v);
+    }
+    if let Some(v) = bersih(pkce) {
+        p.pkce = v != "0";
+    }
+    if let Some(v) = bersih(secret) {
+        p.client_secret = Some(v);
+    }
+    if let Some(v) = bersih(redirect) {
+        p.redirect_uri = Some(v);
+    }
+    p
 }
 
 pub fn app_url() -> String {
@@ -94,6 +258,64 @@ impl GalatAi {
 pub async fn tandai_status(provider_id: u64, status: &str) {
     if let Ok(Some(mut p)) = ProviderAi::find(provider_id).await {
         let s = status.to_owned();
-        let _ = update!(p { status_koneksi: s.as_str() }).await;
+        let _ = update!(p {
+            status_koneksi: s.as_str()
+        })
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bawaan;
+
+    /// Kunci parameter bawaan terverifikasi (docs/OAUTH-PRESETS.md) agar
+    /// tidak berubah diam-diam. Client_id di sini PUBLIK (PKCE).
+    #[test]
+    fn bawaan_preset_terverifikasi() {
+        let c = bawaan("claude");
+        assert_eq!(c.client_id.as_deref(), Some("9d1c250a-e61b-44d9-88ed-5944d1962f5e"));
+        assert_eq!(c.authorize_url.as_deref(), Some("https://claude.ai/oauth/authorize"));
+        assert_eq!(
+            c.token_url.as_deref(),
+            Some("https://console.anthropic.com/v1/oauth/token")
+        );
+        assert_eq!(
+            c.redirect_uri.as_deref(),
+            Some("https://console.anthropic.com/oauth/code/callback")
+        );
+        assert!(c.terkonfigurasi() && c.varian_manual() && c.token_json);
+
+        let x = bawaan("codex");
+        assert_eq!(x.client_id.as_deref(), Some("app_EMoamEEZ73f0CkXaXp7hrann"));
+        assert_eq!(
+            x.authorize_url.as_deref(),
+            Some("https://auth.openai.com/oauth/authorize")
+        );
+        assert_eq!(x.token_url.as_deref(), Some("https://auth.openai.com/oauth/token"));
+        assert_eq!(x.redirect_uri.as_deref(), Some("http://localhost:1455/auth/callback"));
+        assert!(x.terkonfigurasi() && x.varian_manual());
+
+        let g = bawaan("grok");
+        assert_eq!(g.client_id.as_deref(), Some("b1a00492-073a-47ea-816f-4c329264a828"));
+        assert_eq!(g.authorize_url.as_deref(), Some("https://auth.x.ai/oauth2/authorize"));
+        assert_eq!(g.token_url.as_deref(), Some("https://auth.x.ai/oauth2/token"));
+        assert_eq!(g.redirect_uri.as_deref(), Some("http://127.0.0.1:56121/callback"));
+        assert_eq!(
+            g.chat_url.as_deref(),
+            Some("https://cli-chat-proxy.grok.com/v1/chat/completions")
+        );
+        assert!(g.terkonfigurasi() && g.varian_manual());
+
+        let a = bawaan("antigravity");
+        assert_eq!(
+            a.client_id.as_deref(),
+            Some("1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com")
+        );
+        assert_eq!(a.token_url.as_deref(), Some("https://oauth2.googleapis.com/token"));
+        assert!(a.butuh_secret);
+        // Tanpa secret env: belum terkonfigurasi (alasan jujur di UI).
+        assert!(!a.terkonfigurasi());
+        assert!(a.alasan_belum().unwrap().contains("kredensial client dari pemilik"));
     }
 }

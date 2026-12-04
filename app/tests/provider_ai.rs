@@ -23,7 +23,10 @@ async fn crud_dan_masking(app: Application) {
     // DB mentah terenkripsi: nilai kolom != plaintext (dibaca via query mentah model terdekripsi,
     // jadi cek lewat respons saja + panjang samaran).
     let p = ProviderAi::query().first().await.unwrap().unwrap();
-    assert_eq!(p.api_key.as_ref().map(|v| v.as_str()), Some("kunci-sangat-rahasia-4321"));
+    assert_eq!(
+        p.api_key.as_ref().map(|v| v.as_str()),
+        Some("kunci-sangat-rahasia-4321")
+    );
     app.get("/api/provider-ai").await.assert_status(401);
 }
 
@@ -57,13 +60,20 @@ struct BarisMentah {
 async fn deteksi_dan_tes_api_key(app: Application) {
     let user = User::factory().create().await.unwrap();
     let p = create!(ProviderAi {
-        nama: "Uji", metode_auth: "api_key", base_url: Some("https://ai.contoh.id/v1"),
-        api_key: Some("kunci-1234"), status_koneksi: "belum", dibuat_pada: laravel::now(),
+        nama: "Uji",
+        metode_auth: "api_key",
+        base_url: Some("https://ai.contoh.id/v1"),
+        api_key: Some("kunci-1234"),
+        status_koneksi: "belum",
+        dibuat_pada: laravel::now(),
     })
     .await
     .unwrap();
     let _http = client::fake()
-        .with("ai.contoh.id/v1/models", client::response().json(serde_json::json!({ "data": [{ "id": "m1" }] })))
+        .with(
+            "ai.contoh.id/v1/models",
+            client::response().json(serde_json::json!({ "data": [{ "id": "m1" }] })),
+        )
         .with(
             "ai.contoh.id/v1/chat/completions",
             client::response().json(serde_json::json!({ "choices": [{ "message": { "content": "siap" } }] })),
@@ -86,8 +96,11 @@ async fn deteksi_dan_tes_api_key(app: Application) {
 async fn oauth_mulai_redirect_dan_belum_konfigurasi(app: Application) {
     let user = User::factory().create().await.unwrap();
     let pc = create!(ProviderAi {
-        nama: "Claude Langganan", metode_auth: "oauth", jenis_preset: Some("claude"),
-        status_koneksi: "belum", dibuat_pada: laravel::now(),
+        nama: "Claude Langganan",
+        metode_auth: "oauth",
+        jenis_preset: Some("claude"),
+        status_koneksi: "belum",
+        dibuat_pada: laravel::now(),
     })
     .await
     .unwrap();
@@ -100,30 +113,211 @@ async fn oauth_mulai_redirect_dan_belum_konfigurasi(app: Application) {
     assert!(segar.oauth_state.is_some());
     assert!(segar.oauth_verifier.is_some());
 
-    let grok = create!(ProviderAi {
-        nama: "Grok Langganan", metode_auth: "oauth", jenis_preset: Some("grok"),
-        status_koneksi: "belum", dibuat_pada: laravel::now(),
+    // Antigravity belum terkonfigurasi di test: client_id bawaan ada,
+    // tetapi client_secret (wajib untuk Google) hanya dari env deploy.
+    let ag = create!(ProviderAi {
+        nama: "Antigravity Langganan",
+        metode_auth: "oauth",
+        jenis_preset: Some("antigravity"),
+        status_koneksi: "belum",
+        dibuat_pada: laravel::now(),
     })
     .await
     .unwrap();
-    app.get(&format!("/api/provider-ai/{}/oauth/mulai", grok.id))
+    app.get(&format!("/api/provider-ai/{}/oauth/mulai", ag.id))
         .acting_as(&user)
         .await
         .assert_status(422)
-        .assert_json_path("message", "Preset OAuth belum dikonfigurasi — menunggu pemilik mengisi kredensial client di server");
+        .assert_json_path(
+            "message",
+            "Menunggu kredensial client dari pemilik: client_secret preset ini belum diisi di server (env deploy).",
+        );
+    // API menampilkan label + alasan jujur.
+    app.get(&format!("/api/provider-ai/{}", ag.id))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("data.preset_label", "Antigravity")
+        .assert_json_path("data.oauth_terkonfigurasi", false);
+}
+
+#[laravel::test]
+async fn oauth_mulai_preset_asli_codex_dan_grok(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    // Codex memakai bawaan terverifikasi (tanpa override env di test):
+    // client_id Codex CLI asli + redirect localhost:1455 + PKCE.
+    let codex = create!(ProviderAi {
+        nama: "ChatGPT Langganan",
+        metode_auth: "oauth",
+        jenis_preset: Some("codex"),
+        status_koneksi: "belum",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    let resp = app
+        .get(&format!("/api/provider-ai/{}/oauth/mulai", codex.id))
+        .acting_as(&user)
+        .await;
+    resp.assert_status(302);
+    resp.assert_header_contains("location", "https://auth.openai.com/oauth/authorize?");
+    resp.assert_header_contains("location", "client_id=app_EMoamEEZ73f0CkXaXp7hrann");
+    resp.assert_header_contains(
+        "location",
+        "redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback",
+    );
+    resp.assert_header_contains("location", "code_challenge_method=S256");
+    resp.assert_header_contains("location", "scope=openid%20profile%20email%20offline_access");
+    // Tanpa sesi → 401, tidak ada URL yang bocor.
+    app.get(&format!("/api/provider-ai/{}/oauth/mulai", codex.id))
+        .await
+        .assert_status(401);
+
+    let grok = create!(ProviderAi {
+        nama: "Grok Langganan",
+        metode_auth: "oauth",
+        jenis_preset: Some("grok"),
+        status_koneksi: "belum",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    let resp = app
+        .get(&format!("/api/provider-ai/{}/oauth/mulai", grok.id))
+        .acting_as(&user)
+        .await;
+    resp.assert_status(302);
+    resp.assert_header_contains("location", "https://auth.x.ai/oauth2/authorize?");
+    resp.assert_header_contains("location", "client_id=b1a00492-073a-47ea-816f-4c329264a828");
+    resp.assert_header_contains("location", "redirect_uri=http%3A%2F%2F127.0.0.1%3A56121%2Fcallback");
+    app.get(&format!("/api/provider-ai/{}", grok.id))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("data.preset_label", "X (Grok)")
+        .assert_json_path("data.oauth_varian", "manual")
+        .assert_json_path("data.oauth_terkonfigurasi", true);
+}
+
+#[laravel::test]
+async fn oauth_kode_manual_claude_format_kode_state(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let p = create!(ProviderAi {
+        nama: "Claude Langganan",
+        metode_auth: "oauth",
+        jenis_preset: Some("claude"),
+        status_koneksi: "belum",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    app.get(&format!("/api/provider-ai/{}/oauth/mulai", p.id))
+        .acting_as(&user)
+        .await
+        .assert_status(302);
+    let segar = ProviderAi::find(p.id).await.unwrap().unwrap();
+    let state = segar.oauth_state.clone().unwrap();
+    let _http = client::fake().with(
+        "oauth.contoh.id/claude/token",
+        client::response().json(serde_json::json!({
+            "access_token": "token-manual-akses-7878", "refresh_token": "token-manual-refresh-9090", "expires_in": 3600
+        })),
+    );
+    // State salah pada tempelan kode#state → 422.
+    app.post(&format!("/api/provider-ai/{}/oauth/kode", p.id))
+        .acting_as(&user)
+        .json(serde_json::json!({ "kode": "kode-uji#state-ngawur" }))
+        .await
+        .assert_status(422);
+    // Format halaman tampil-kode Anthropic: `kode#state`.
+    app.post(&format!("/api/provider-ai/{}/oauth/kode", p.id))
+        .acting_as(&user)
+        .json(serde_json::json!({ "kode": format!("kode-uji#{state}") }))
+        .await
+        .assert_ok()
+        .assert_json_path("data.status_koneksi", "terhubung")
+        .assert_json_path("data.oauth_access", "****7878");
+    // Token tersimpan terenkripsi di DB mentah.
+    let mentah: Vec<BarisMentahOauth> = laravel::db::table("provider_ai").get().await.unwrap();
+    assert!(!mentah[0].oauth_access.contains("token-manual-akses"));
+    // Putuskan: token hilang, status kembali belum.
+    app.post(&format!("/api/provider-ai/{}/oauth/putuskan", p.id))
+        .acting_as(&user)
+        .json(serde_json::json!({}))
+        .await
+        .assert_ok()
+        .assert_json_path("data.status_koneksi", "belum")
+        .assert_json_path("data.oauth_access", serde_json::Value::Null);
+    // Endpoint kode manual wajib login.
+    app.post(&format!("/api/provider-ai/{}/oauth/kode", p.id))
+        .json(serde_json::json!({ "kode": "x" }))
+        .await
+        .assert_status(401);
+}
+
+#[derive(laravel::db::FromRow)]
+struct BarisMentahOauth {
+    oauth_access: String,
+}
+
+#[laravel::test]
+async fn oauth_kode_manual_codex_dari_url_callback(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let p = create!(ProviderAi {
+        nama: "ChatGPT Langganan",
+        metode_auth: "oauth",
+        jenis_preset: Some("codex"),
+        status_koneksi: "belum",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    app.get(&format!("/api/provider-ai/{}/oauth/mulai", p.id))
+        .acting_as(&user)
+        .await
+        .assert_status(302);
+    let segar = ProviderAi::find(p.id).await.unwrap().unwrap();
+    let state = segar.oauth_state.clone().unwrap();
+    let _http = client::fake().with(
+        "auth.openai.com/oauth/token",
+        client::response().json(serde_json::json!({
+            "access_token": "token-codex-akses-1212", "refresh_token": "token-codex-refresh-3434", "expires_in": 3600
+        })),
+    );
+    // Pemilik menempel URL callback localhost utuh dari bilah alamat.
+    app.post(&format!("/api/provider-ai/{}/oauth/kode", p.id))
+        .acting_as(&user)
+        .json(serde_json::json!({
+            "kode": format!("http://localhost:1455/auth/callback?code=kode-codex&state={state}")
+        }))
+        .await
+        .assert_ok()
+        .assert_json_path("data.status_koneksi", "terhubung")
+        .assert_json_path("data.preset_label", "ChatGPT");
+    let segar = ProviderAi::find(p.id).await.unwrap().unwrap();
+    assert_eq!(
+        segar.oauth_access.as_ref().map(|v| v.as_str()),
+        Some("token-codex-akses-1212")
+    );
 }
 
 #[laravel::test]
 async fn oauth_callback_simpan_token_terenkripsi(app: Application) {
     let user = User::factory().create().await.unwrap();
     let mut p = create!(ProviderAi {
-        nama: "Claude Langganan", metode_auth: "oauth", jenis_preset: Some("claude"),
-        status_koneksi: "belum", dibuat_pada: laravel::now(),
+        nama: "Claude Langganan",
+        metode_auth: "oauth",
+        jenis_preset: Some("claude"),
+        status_koneksi: "belum",
+        dibuat_pada: laravel::now(),
     })
     .await
     .unwrap();
     // Bangun state lewat mulai.
-    app.get(&format!("/api/provider-ai/{}/oauth/mulai", p.id)).acting_as(&user).await.assert_status(302);
+    app.get(&format!("/api/provider-ai/{}/oauth/mulai", p.id))
+        .acting_as(&user)
+        .await
+        .assert_status(302);
     p = ProviderAi::find(p.id).await.unwrap().unwrap();
     let state = p.oauth_state.clone().unwrap();
     let _http = client::fake().with(
@@ -137,8 +331,14 @@ async fn oauth_callback_simpan_token_terenkripsi(app: Application) {
         .assert_status(302);
     let segar = ProviderAi::find(p.id).await.unwrap().unwrap();
     assert_eq!(segar.status_koneksi, "terhubung");
-    assert_eq!(segar.oauth_access.as_ref().map(|v| v.as_str()), Some("token-akses-rahasia-1212"));
-    assert_eq!(segar.oauth_refresh.as_ref().map(|v| v.as_str()), Some("token-refresh-rahasia-3434"));
+    assert_eq!(
+        segar.oauth_access.as_ref().map(|v| v.as_str()),
+        Some("token-akses-rahasia-1212")
+    );
+    assert_eq!(
+        segar.oauth_refresh.as_ref().map(|v| v.as_str()),
+        Some("token-refresh-rahasia-3434")
+    );
     // Respons API hanya menampilkan samaran.
     app.get(&format!("/api/provider-ai/{}", p.id))
         .acting_as(&user)
@@ -155,8 +355,11 @@ async fn oauth_callback_simpan_token_terenkripsi(app: Application) {
 async fn fungsi_ai_put_validasi_dan_oauth(app: Application) {
     let user = User::factory().create().await.unwrap();
     let p = create!(ProviderAi {
-        nama: "Claude Langganan", metode_auth: "oauth", jenis_preset: Some("claude"),
-        status_koneksi: "terhubung", dibuat_pada: laravel::now(),
+        nama: "Claude Langganan",
+        metode_auth: "oauth",
+        jenis_preset: Some("claude"),
+        status_koneksi: "terhubung",
+        dibuat_pada: laravel::now(),
     })
     .await
     .unwrap();

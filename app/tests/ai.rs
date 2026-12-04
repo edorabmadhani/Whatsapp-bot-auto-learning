@@ -45,7 +45,9 @@ async fn panggil_api_key(app: Application) {
         "ai.contoh.id/v1/chat/completions",
         client::response().json(balasan_chat("Siap membantu")),
     );
-    let hasil = app::ai::pemanggil::panggil(&p, "model-x", "sistem", "halo").await.unwrap();
+    let hasil = app::ai::pemanggil::panggil(&p, "model-x", "sistem", "halo")
+        .await
+        .unwrap();
     assert_eq!(hasil, "Siap membantu");
     http.assert_sent(|req| req.header("authorization") == Some("Bearer kunci-rahasia-1234"));
 }
@@ -70,7 +72,9 @@ async fn oauth_token_segresh_tidak_refresh(app: Application) {
         "oauth.contoh.id/claude/chat/completions",
         client::response().json(balasan_chat("Halo dari claude")),
     );
-    let hasil = app::ai::pemanggil::panggil(&p, "claude-x", "sistem", "halo").await.unwrap();
+    let hasil = app::ai::pemanggil::panggil(&p, "claude-x", "sistem", "halo")
+        .await
+        .unwrap();
     assert_eq!(hasil, "Halo dari claude");
     http.assert_sent(|req| req.header("authorization") == Some("Bearer akses-lama-9999"));
     http.assert_sent_count(1);
@@ -91,7 +95,9 @@ async fn oauth_kedaluwarsa_refresh_lalu_panggil(app: Application) {
             "oauth.contoh.id/claude/chat/completions",
             client::response().json(balasan_chat("Segar")),
         );
-    let hasil = app::ai::pemanggil::panggil(&p, "claude-x", "sistem", "halo").await.unwrap();
+    let hasil = app::ai::pemanggil::panggil(&p, "claude-x", "sistem", "halo")
+        .await
+        .unwrap();
     assert_eq!(hasil, "Segar");
     http.assert_sent(|req| req.header("authorization") == Some("Bearer akses-baru-5555"));
     let segar = ProviderAi::find(p.id).await.unwrap().unwrap();
@@ -113,11 +119,25 @@ async fn oauth_refresh_gagal_status_gagal(app: Application) {
 #[laravel::test]
 async fn preset_belum_dikonfigurasi(app: Application) {
     let _ = &app;
-    // grok tidak punya slot env di testing → belum dikonfigurasi.
-    assert!(!app::ai::preset("grok").terkonfigurasi());
+    // Antigravity: client_id bawaan ada, tetapi client_secret wajib hanya
+    // dari env deploy (kosong di testing) → belum terkonfigurasi.
+    assert!(!app::ai::preset("antigravity").terkonfigurasi());
+    assert!(
+        app::ai::preset("antigravity")
+            .alasan_belum()
+            .unwrap()
+            .contains("kredensial client dari pemilik")
+    );
+    // Preset lain kini punya bawaan publik terverifikasi.
     assert!(app::ai::preset("claude").terkonfigurasi());
+    assert!(app::ai::preset("codex").terkonfigurasi());
+    assert!(app::ai::preset("grok").terkonfigurasi());
     let mut p = provider_oauth(3600, "refresh-abc-7777").await;
-    update!(p { jenis_preset: Some("grok") }).await.unwrap();
+    update!(p {
+        jenis_preset: Some("antigravity")
+    })
+    .await
+    .unwrap();
     let mulai = app::ai::oauth::url_mulai(&mut p).await;
-    assert!(mulai.unwrap_err().pesan.contains("menunggu pemilik"));
+    assert!(mulai.unwrap_err().pesan.contains("kredensial client dari pemilik"));
 }

@@ -28,6 +28,9 @@ export interface ProviderAi {
   status_koneksi: string
   aktif: boolean
   oauth_terkonfigurasi: boolean
+  preset_label: string | null
+  oauth_varian: 'manual' | 'server' | null
+  oauth_alasan_belum: string | null
 }
 
 export interface FungsiAi {
