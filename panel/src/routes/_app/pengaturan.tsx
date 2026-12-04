@@ -1,7 +1,5 @@
 import { createFileRoute, Link, Outlet, useRouterState } from '@tanstack/react-router'
-import {
-  Bell, Building2, Globe, Mail, Palette, Send, Sparkles, MessageCircle,
-} from 'lucide-react'
+import { MessageCircle } from 'lucide-react'
 import { KepalaHalaman } from '@/components/layout/kepala-halaman'
 import { Kartu } from '@/components/ui/kartu'
 import { HalamanTanpaAkses } from '@/components/layout/halaman-galat'
@@ -9,14 +7,7 @@ import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 
 const MENU = [
-  { href: '/pengaturan', label: 'Umum', ket: 'Identitas & lokalisasi', ikon: Building2 },
-  { href: '/pengaturan/ultiwa', label: 'ULTIWA', ket: 'Mode jalur, mode usaha, Kirim', ikon: MessageCircle },
-  { href: '/pengaturan/merek', label: 'Merek', ket: 'Logo, favicon, warna', ikon: Sparkles },
-  { href: '/pengaturan/seo', label: 'SEO & analitik', ket: 'Meta, GA4, Search Console', ikon: Globe },
-  { href: '/pengaturan/surel', label: 'Surel (SMTP)', ket: 'Server pengiriman surel', ikon: Mail },
-  { href: '/pengaturan/telegram', label: 'Telegram', ket: 'Bot notifikasi', ikon: Send },
-  { href: '/pengaturan/tampilan', label: 'Tampilan', ket: 'Tema terang & gelap', ikon: Palette },
-  { href: '/pengaturan/notifikasi', label: 'Notifikasi', ket: 'Peristiwa yang dikabarkan', ikon: Bell },
+  { href: '/pengaturan/ultiwa', label: 'ULTIWA', ket: 'Mode jalur, mode usaha, Kirim, token MCP', ikon: MessageCircle },
 ] as const
 
 function TataLetakPengaturan() {
@@ -31,8 +22,8 @@ function TataLetakPengaturan() {
     <>
       <KepalaHalaman
         judul="Pengaturan"
-        deskripsi={aktifSekarang?.ket ?? 'Konfigurasi aplikasi dan integrasi pihak ketiga.'}
-        remah={[{ label: 'Halaman' }, { label: 'Pengaturan' }, ...(aktifSekarang && aktifSekarang.href !== '/pengaturan' ? [{ label: aktifSekarang.label }] : [])]}
+        deskripsi={aktifSekarang?.ket ?? 'Pengaturan ULTIWA.'}
+        remah={[{ label: 'Halaman' }, { label: 'Pengaturan' }, ...(aktifSekarang ? [{ label: aktifSekarang.label }] : [])]}
       />
 
       <div className="grid gap-4 lg:grid-cols-[260px_1fr]">

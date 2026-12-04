@@ -1,168 +1,183 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { Copy, Eye, EyeOff, KeyRound, Plus, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { Copy, KeyRound, Plus, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { KepalaHalaman } from '@/components/layout/kepala-halaman'
 import { DeskripsiKartu, IsiKartu, JudulKartu, Kartu, KepalaKartu } from '@/components/ui/kartu'
-import { BadanTabel, BarisTabel, BingkaiTabel, KepalaTabel, Sel, SelKepala, Tabel } from '@/components/ui/tabel'
+import { Masukan } from '@/components/ui/masukan'
 import { Tombol } from '@/components/ui/tombol'
 import { Lencana } from '@/components/ui/lencana'
-import { Peringatan, Konfirmasi, IsiKonfirmasi, PemicuKonfirmasi } from '@/components/ui/keadaan'
+import { IsiKonfirmasi, Konfirmasi, PemicuKonfirmasi } from '@/components/ui/keadaan'
 import { HalamanTanpaAkses } from '@/components/layout/halaman-galat'
 import { useAuth } from '@/lib/auth'
-import { formatTanggal, formatWaktuRelatif } from '@/lib/format'
-import { idAcak } from '@/lib/utils'
+import { formatWaktu, minta, type TokenMcp } from '@/lib/ultiwa-api'
 
-type Kunci = {
-  id: string
-  nama: string
-  prefiks: string
-  rahasia: string
-  lingkungan: 'produksi' | 'uji'
-  dibuat: string
-  dipakai: string | null
+export const Route = createFileRoute('/_app/kunci-api')({
+  component: HalamanKunciApi,
+})
+
+function tampilWaktu(v: number | string | null): string {
+  if (v === null) return 'belum pernah'
+  if (typeof v === 'number') return formatWaktu(v)
+  const d = new Date(v)
+  return Number.isNaN(d.getTime()) ? v : d.toLocaleString('id-ID')
 }
-
-const AWAL: Kunci[] = [
-  { id: '1', nama: 'Integrasi kasir', prefiks: 'ozp_live_8f2a', rahasia: 'ozp_live_8f2a4c19d7be5310', lingkungan: 'produksi', dibuat: '2026-05-14', dipakai: '2026-08-29T10:12:00Z' },
-  { id: '2', nama: 'Aplikasi kurir', prefiks: 'ozp_live_31cd', rahasia: 'ozp_live_31cd90ab77f21456', lingkungan: 'produksi', dibuat: '2026-06-30', dipakai: '2026-08-27T04:40:00Z' },
-  { id: '3', nama: 'Sandbox pengembangan', prefiks: 'ozp_test_a09f', rahasia: 'ozp_test_a09f22b1cc830d47', lingkungan: 'uji', dibuat: '2026-08-02', dipakai: null },
-]
 
 function HalamanKunciApi() {
   const { boleh } = useAuth()
-  const [kunci, setKunci] = useState(AWAL)
-  const [terlihat, setTerlihat] = useState<string | null>(null)
+  const [token, setToken] = useState<TokenMcp[]>([])
+  const [nama, setNama] = useState('')
+  const [cakupan, setCakupan] = useState<'baca' | 'baca+ubah'>('baca')
+  const [baru, setBaru] = useState<string | null>(null)
+  const [sibuk, setSibuk] = useState(false)
+
+  const muat = useCallback(async () => {
+    try {
+      setToken(await minta<TokenMcp[]>('/api/mcp/token'))
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Token MCP tidak bisa dimuat')
+    }
+  }, [])
+
+  useEffect(() => {
+    void muat()
+  }, [muat])
 
   if (!boleh('pengaturan.lihat')) return <HalamanTanpaAkses />
 
-  async function salin(nilai: string) {
+  async function buat() {
+    if (!nama.trim()) {
+      toast.error('Nama token wajib diisi')
+      return
+    }
+    setSibuk(true)
     try {
-      await navigator.clipboard.writeText(nilai)
-      toast.success('Kunci disalin ke papan klip.')
-    } catch {
-      toast.error('Peramban menolak akses papan klip.')
+      const hasil = await minta<{ id: number; token: string }>('/api/mcp/token', {
+        method: 'POST',
+        body: JSON.stringify({ nama: nama.trim(), cakupan }),
+      })
+      setBaru(hasil.token)
+      setNama('')
+      await muat()
+      toast.success('Token dibuat. Salin sekarang — token utuh hanya tampil sekali.')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Token gagal dibuat')
+    } finally {
+      setSibuk(false)
     }
   }
 
-  function buatBaru() {
-    const rahasia = `ozp_test_${idAcak(16)}`
-    setKunci((k) => [
-      {
-        id: idAcak(6),
-        nama: 'Kunci baru',
-        prefiks: rahasia.slice(0, 13),
-        rahasia,
-        lingkungan: 'uji',
-        dibuat: new Date().toISOString(),
-        dipakai: null,
-      },
-      ...k,
-    ])
-    toast.success('Kunci dibuat. Salin sekarang — nilai penuh hanya tampil sekali.')
+  async function cabut(id: number) {
+    try {
+      await minta<void>(`/api/mcp/token/${id}`, { method: 'DELETE' })
+      toast.success('Token dicabut')
+      await muat()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Token gagal dicabut')
+    }
   }
 
   return (
     <>
       <KepalaHalaman
-        judul="Kunci API"
-        deskripsi="Kredensial untuk menghubungkan sistem lain ke panel ini."
+        judul="Kunci API — Token MCP"
+        deskripsi="Token untuk server MCP ULTIWA (POST /mcp). Di server hanya tersimpan hash-nya; token utuh hanya tampil sekali saat dibuat."
         remah={[{ label: 'Halaman' }, { label: 'Kunci API' }]}
-        aksi={
-          <Tombol onClick={buatBaru}>
-            <Plus /> Buat kunci
-          </Tombol>
-        }
       />
 
-      <Peringatan varian="bahaya" judul="Perlakukan kunci seperti kata sandi">
-        Jangan pernah menaruh kunci produksi di kode frontend, repositori Git, atau pesan
-        obrolan. Kunci yang bocor harus segera dicabut dan dibuat ulang.
-      </Peringatan>
+      <div className="space-y-4">
+        <Kartu>
+          <KepalaKartu>
+            <div>
+              <JudulKartu>Buat Token MCP</JudulKartu>
+              <DeskripsiKartu>
+                Cakupan baca = hanya tool baca. Baca+ubah = termasuk kirim balasan, bank, latihan, dan persetujuan report.
+              </DeskripsiKartu>
+            </div>
+          </KepalaKartu>
+          <IsiKartu className="flex flex-wrap items-end gap-3">
+            <label className="min-w-52 flex-1 space-y-1">
+              <span className="text-sm font-medium">Nama token</span>
+              <Masukan value={nama} onChange={(e) => setNama(e.target.value)} placeholder="mis. Claude Code di laptop" />
+            </label>
+            <label className="space-y-1">
+              <span className="text-sm font-medium">Cakupan</span>
+              <select
+                value={cakupan}
+                onChange={(e) => setCakupan(e.target.value as 'baca' | 'baca+ubah')}
+                className="block h-10 rounded-control border bg-background px-3 text-sm"
+              >
+                <option value="baca">baca</option>
+                <option value="baca+ubah">baca+ubah</option>
+              </select>
+            </label>
+            <Tombol onClick={() => void buat()} disabled={sibuk}>
+              <Plus className="size-4" /> Buat Token
+            </Tombol>
+          </IsiKartu>
+          {baru && (
+            <IsiKartu className="border-t">
+              <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                <KeyRound className="size-4" /> Token baru — salin sekarang, tidak akan tampil lagi:
+              </p>
+              <div className="flex items-center gap-2">
+                <code className="min-w-0 flex-1 truncate rounded-control bg-muted px-3 py-2 text-sm">{baru}</code>
+                <Tombol
+                  varian="garis"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(baru)
+                    toast.success('Token disalin')
+                  }}
+                >
+                  <Copy className="size-4" /> Salin
+                </Tombol>
+              </div>
+            </IsiKartu>
+          )}
+        </Kartu>
 
-      <Kartu>
-        <KepalaKartu>
-          <div>
-            <JudulKartu>Kunci aktif</JudulKartu>
-            <DeskripsiKartu>{kunci.length} kunci terdaftar</DeskripsiKartu>
-          </div>
-        </KepalaKartu>
-        <IsiKartu className="px-0 pt-3">
-          <BingkaiTabel>
-            <Tabel>
-              <KepalaTabel>
-                <tr>
-                  <SelKepala>Nama</SelKepala>
-                  <SelKepala>Kunci</SelKepala>
-                  <SelKepala>Lingkungan</SelKepala>
-                  <SelKepala className="hidden md:table-cell">Dibuat</SelKepala>
-                  <SelKepala className="hidden md:table-cell">Terakhir dipakai</SelKepala>
-                  <SelKepala className="text-right">Aksi</SelKepala>
-                </tr>
-              </KepalaTabel>
-              <BadanTabel>
-                {kunci.map((k) => (
-                  <BarisTabel key={k.id}>
-                    <Sel className="font-semibold">{k.nama}</Sel>
-                    <Sel>
-                      <div className="flex items-center gap-1.5">
-                        <code className="rounded bg-muted px-2 py-1 font-mono text-xs">
-                          {terlihat === k.id ? k.rahasia : `${k.prefiks}${'•'.repeat(12)}`}
-                        </code>
-                        <Tombol
-                          varian="hantu"
-                          ukuran="ikon-sm"
-                          onClick={() => setTerlihat((t) => (t === k.id ? null : k.id))}
-                          aria-label={terlihat === k.id ? 'Sembunyikan kunci' : 'Tampilkan kunci'}
-                        >
-                          {terlihat === k.id ? <EyeOff /> : <Eye />}
+        <Kartu>
+          <KepalaKartu>
+            <div>
+              <JudulKartu>Token yang Ada</JudulKartu>
+              <DeskripsiKartu>Setiap panggilan tool MCP tercatat di jejak audit atas nama token.</DeskripsiKartu>
+            </div>
+          </KepalaKartu>
+          <IsiKartu className="space-y-2">
+            {token.length === 0 && <p className="text-sm text-muted-foreground">Belum ada token MCP.</p>}
+            {token.map((t) => (
+              <div key={t.id} className="flex items-center justify-between gap-3 rounded-control border px-3 py-2">
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{t.nama}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Terakhir dipakai: {tampilWaktu(t.terakhir_dipakai_pada)}
+                  </span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <Lencana warna={t.cakupan === 'baca+ubah' ? 'warning' : 'info'}>{t.cakupan}</Lencana>
+                  {t.dicabut_pada ? (
+                    <Lencana warna="danger">dicabut</Lencana>
+                  ) : (
+                    <Konfirmasi>
+                      <PemicuKonfirmasi asChild>
+                        <Tombol varian="garis" ukuran="sm">
+                          <Trash2 className="size-4" /> Cabut
                         </Tombol>
-                        <Tombol varian="hantu" ukuran="ikon-sm" onClick={() => void salin(k.rahasia)} aria-label="Salin kunci">
-                          <Copy />
-                        </Tombol>
-                      </div>
-                    </Sel>
-                    <Sel>
-                      <Lencana warna={k.lingkungan === 'produksi' ? 'danger' : 'info'}>
-                        {k.lingkungan}
-                      </Lencana>
-                    </Sel>
-                    <Sel className="hidden text-muted-foreground md:table-cell">{formatTanggal(k.dibuat)}</Sel>
-                    <Sel className="hidden text-muted-foreground md:table-cell">
-                      {k.dipakai ? formatWaktuRelatif(k.dipakai) : 'Belum pernah'}
-                    </Sel>
-                    <Sel className="text-right">
-                      <Konfirmasi>
-                        <PemicuKonfirmasi asChild>
-                          <Tombol varian="hantu" ukuran="ikon-sm" aria-label={`Cabut ${k.nama}`}>
-                            <Trash2 className="text-danger-kuat" />
-                          </Tombol>
-                        </PemicuKonfirmasi>
-                        <IsiKonfirmasi
-                          judul={`Cabut kunci "${k.nama}"?`}
-                          deskripsi="Sistem yang masih memakai kunci ini akan langsung kehilangan akses. Tindakan ini tidak bisa dibatalkan."
-                          labelLanjut="Ya, cabut kunci"
-                          onLanjut={() => {
-                            setKunci((s) => s.filter((x) => x.id !== k.id))
-                            toast.success('Kunci dicabut.')
-                          }}
-                        />
-                      </Konfirmasi>
-                    </Sel>
-                  </BarisTabel>
-                ))}
-              </BadanTabel>
-            </Tabel>
-          </BingkaiTabel>
-        </IsiKartu>
-      </Kartu>
-
-      <p className="flex items-center gap-2 text-xs text-muted-foreground">
-        <KeyRound className="size-3.5" />
-        Kunci uji hanya berlaku di lingkungan sandbox dan tidak menyentuh data produksi.
-      </p>
+                      </PemicuKonfirmasi>
+                      <IsiKonfirmasi
+                        judul={`Cabut token "${t.nama}"?`}
+                        deskripsi="Token ini langsung berhenti bekerja untuk semua klien MCP yang memakainya."
+                        labelLanjut="Cabut Token"
+                        onLanjut={() => void cabut(t.id)}
+                      />
+                    </Konfirmasi>
+                  )}
+                </span>
+              </div>
+            ))}
+          </IsiKartu>
+        </Kartu>
+      </div>
     </>
   )
 }
-
-export const Route = createFileRoute('/_app/kunci-api')({ component: HalamanKunciApi })

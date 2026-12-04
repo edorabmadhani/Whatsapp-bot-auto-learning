@@ -45,5 +45,14 @@ cp "$BIN" dist/stage/ultiwa
 cp -r app/public dist/stage/public
 cp -r app/resources dist/stage/resources 2>/dev/null || mkdir -p dist/stage/resources
 mkdir -p dist/stage/storage/app dist/stage/storage/logs
+# Gateway Baileys (source saja, tanpa node_modules — dipasang di target).
+mkdir -p dist/stage/gateway
+cp gateway/package.json gateway/package-lock.json gateway/server.js dist/stage/gateway/
+cp -r gateway/lib dist/stage/gateway/lib
+# Skrip pasang: VM MUSE (deploy/muse) + VPS compose (deploy/vps) + Dockerfile.
+mkdir -p dist/stage/deploy
+cp -r deploy/muse dist/stage/deploy/muse
+cp -r deploy/vps dist/stage/deploy/vps
+cp deploy/Dockerfile dist/stage/deploy/Dockerfile
 tar -czf dist/ultiwa-linux-x86_64.tar.gz -C dist/stage .
 echo "OK: dist/ultiwa-linux-x86_64.tar.gz"
