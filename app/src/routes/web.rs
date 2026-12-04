@@ -1,7 +1,7 @@
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::{masuk, pengaturan, tautan, welcome};
+use crate::http::handlers::{kirim, masuk, pengaturan, tautan, welcome};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
@@ -12,6 +12,9 @@ pub fn routes(route: &mut Router) {
     route.get("/masuk/tautan/{nonce}", tautan::buka);
     route.get("/api/pengaturan", pengaturan::index);
     route.patch("/api/pengaturan", pengaturan::update);
+    route.post("/api/kirim", kirim::store);
+    route.get("/api/kirim", kirim::index);
+    route.delete("/api/kirim/{id}", kirim::destroy);
 
     route
         .fallback(async || laravel::abort(404))
