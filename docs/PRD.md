@@ -113,6 +113,9 @@ V1 gagal walaupun "jalan" kalau salah satu hal berikut terjadi:
   hanya tampil tersamar.
 - Nomor unofficial dipakai dengan pola yang memancing ban, misalnya reconnect paksa berulang pada
   penolakan 405, atau kirim beruntun tanpa jeda.
+- Dua gateway memegang nomor unofficial yang sama, misalnya DANWA dan ULTIWA. WhatsApp akan
+  memutus keduanya bergantian dengan kode 428 (connection replaced). Selama DANWA hidup, ULTIWA
+  tidak boleh menautkan nomor yang dipakai DANWA.
 - Memasang ULTIWA mengganggu aplikasi lain di server yang sama.
 
 ## 7. Batasan
@@ -126,8 +129,27 @@ V1 gagal walaupun "jalan" kalau salah satu hal berikut terjadi:
   Pengalaman DANWA dibawa ke sini: status per device, slow-retry tiap 15 menit, fallback versi WA Web
   saat kena 405, dan berhenti menunggu manusia pada 401/403/405/411/440/515 yang berulang.
 - **Database:** SQLite, satu file, cocok untuk kedua target pasang.
-- **VM MUSE:** tidak ada Docker, UDP diblokir, egress lewat CONNECT proxy, dan butuh Cloudflare tunnel
-  untuk akses publik dan webhook Kirim.
+- **VM MUSE** (pelajaran dari `edorabma9304/danwa_muse`, `DEPLOY.md`):
+  - **Lingkungan:** tidak ada Docker. UDP diblokir. DNS SERVFAIL untuk query SRV.
+  - **Restart:** VM sering restart atau diganti platform. Semua proses mati, tapi
+    `~/workspace` tetap ada. Hook dan cron yang didefinisikan di runtime MUSE juga tetap terpasang.
+  - **Egress:**
+    - Semua koneksi keluar wajib lewat CONNECT proxy `hatch-egress-proxy:3128`.
+    - Pakai proxy **tanpa auth**, karena token di env sesi berotasi dan menyebabkan error 407.
+    - Env proxy tidak boleh ditimpa dengan nilai kosong.
+    - TLS keluar dicegat proxy, jadi CA `/run/hatch/egress-tls/ca-bundle.pem` harus dipercaya oleh
+      binary, gateway Node, dan cloudflared.
+  - **Tunnel:** cloudflared (`--protocol http2`) jalan lewat mini-dns TCP (127.0.0.2:53) dan
+    edge-forwarder (127.0.0.1:7844), masing-masing di bawah loop penjaga. Watchdog
+    `ha_connections` me-restart cloudflared kalau tunnel putus.
+  - **Proses:** jangan pernah memakai `pkill -f` atau `pgrep` dengan pola longgar, karena pernah
+    mematikan shell agen sendiri. Identitas layanan memakai flock + pidfile, dan pola `pgrep` ditulis
+    dengan path persis.
+  - **Log:** selalu append, dengan rotasi 5 MB. Log tidak pernah dikosongkan.
+  - **Webhook gateway → panel:** selalu lewat URL lokal 127.0.0.1, jangan URL publik. Webhook
+    publik lewat Cloudflare terbukti hilang-hilang.
+  - **Pesan masuk Kirim:** datang lewat URL publik (tunnel), jadi webhook Kirim wajib dibarengi cek
+    berkala ke `GET /v1/conversations` sebagai cadangan.
 - **Aturan global pemilik:** tidak ada `sudo` di mana pun.
 - **Kirim:** pakai `Idempotency-Key` di setiap kirim, timeout 20 detik, dan tanpa retry otomatis
   untuk POST.
@@ -153,7 +175,11 @@ V1 gagal walaupun "jalan" kalau salah satu hal berikut terjadi:
 - build `dist/` ozorapanel disajikan binary, dan halaman login → Google → `/api/auth/saya` jalan
   dengan driver `rest` di origin yang sama;
 - endpoint `/mcp` dengan satu tool contoh bisa dipanggil dari Claude Code;
-- binary jalan di VM MUSE.
+- binary jalan di VM MUSE, dengan syarat:
+  - build Linux statis (musl), supaya tidak bergantung pada versi glibc VM;
+  - HTTP client keluar lewat proxy tanpa auth dan mempercayai CA egress (login Google dan Kirim
+    `/me` berhasil dari VM);
+  - stack pulih sendiri setelah semua proses dimatikan, untuk meniru VM restart.
 
 Kalau ada syarat yang gagal dan tidak bisa diakali, pembangunan kembali ke pemilik untuk memilih
 pendekatan 2.
@@ -188,10 +214,28 @@ ULTIWA
 ### 9.3 Paket pasang
 - **VPS:** `docker compose` dengan layanan `web`, `worker`, `scheduler`, dan `gateway`, plus volume
   `data/`. Port hanya di 127.0.0.1, dan nginx host yang menangani domain dan TLS.
-- **VM MUSE:** skrip `ultiwa-ctl.sh start|stop|status` menjalankan proses yang sama di bawah loop
-  penjaga (flock + pidfile, bukan `pkill -f`), ditambah tunnel. Scheduler jalan sebagai proses
-  `schedule:work` (atau loop yang memanggil `schedule:run` tiap menit), karena belum pasti ada cron
-  di sana.
+- **VM MUSE:** polanya diambil dari DANWA, tapi lebih sederhana karena inti panel berupa binary
+  statis, sehingga tidak perlu chroot PHP dan MariaDB.
+  - Folder pasang: `~/workspace/ultiwa-deploy/` dengan subfolder `bin/`, `public/`, dan `data/`.
+    Folder `data/` berisi `.env`, `storage/`, `wa-credentials/`, dan token tunnel.
+  - `start-ultiwa.sh` adalah satu-satunya pintu masuk. Skrip ini idempotent: layanan yang sudah
+    hidup dilewati. Urutannya:
+    1. tulis env proxy tanpa auth;
+    2. tunnel (mini-dns, edge-forwarder, cloudflared, watchdog);
+    3. `web`, `worker`, `scheduler`, dan `gateway`, masing-masing di bawah `service-loop.sh`
+       (flock + pidfile, restart 5 detik).
+  - Selama DANWA masih hidup di VM yang sama, mini-dns dan edge-forwarder milik DANWA dipakai
+    bersama, karena port 127.0.0.2:53 dan 127.0.0.1:7844 tidak bisa dipakai dua kali. ULTIWA hanya
+    menjalankan cloudflared sendiri, dengan token tunnel sendiri dan port metrik 20242.
+  - `ultiwa-ctl.sh status|stop|restart [layanan]` memakai pidfile yang diverifikasi.
+  - Scheduler jalan sebagai proses `schedule:work`, bukan cron.
+  - **Bertahan dari restart VM:** hook runtime MUSE `ultiwa-health` (poll 60 detik) mengecek URL
+    publik, `/up`, dan status nomor WA. Saat turun, hook membangunkan agen untuk menjalankan
+    `start-ultiwa.sh`, verifikasi, lalu lapor ke pemilik. Saat sehat, hook diam. Cadangannya cron
+    `ultiwa-watchdog` tiap 20 menit. Definisinya disimpan di repo (`deploy/muse/AUTOMATION.md`),
+    seperti DANWA.
+  - **Nomor WA:** kalau ada nomor yang `qr` atau `needs-manual` terlalu lama, agen cukup lapor dan
+    tidak me-restart apa pun. Restart paksa pada penolakan 405 dilarang.
 - **Konfigurasi:** `.env` berisi pengaturan pasang, seperti `APP_URL`, path data, dan email
   superadmin. Pengaturan produk (mode jalur, mode usaha, key Kirim, provider AI) diatur dari panel
   dan disimpan di DB.
