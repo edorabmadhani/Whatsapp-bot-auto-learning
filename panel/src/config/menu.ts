@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { BookOpenText, Bot, FileText, GraduationCap, Building2, Handshake, KeyRound, LayoutDashboard, MessagesSquare, Phone, ScrollText, Settings, UserCircle, Users } from 'lucide-react'
+import { BookOpenText, Bot, FileText, GraduationCap, Building2, Handshake, KeyRound, LayoutDashboard, MessagesSquare, MessageSquareText, Phone, ScrollText, Settings, UserCircle, Users } from 'lucide-react'
 import type { Izin } from './peran'
 
 export type ItemMenu = {
@@ -42,6 +42,7 @@ export const MENU: GrupMenu[] = [
       { judul: 'Nomor', href: '/nomor', icon: Phone, izin: 'dasbor.lihat' },
       { judul: 'Usaha', href: '/usaha', icon: Building2, izin: 'dasbor.lihat' },
       { judul: 'Bank Jawaban', href: '/bank', icon: BookOpenText, izin: 'dasbor.lihat' },
+      { judul: 'Template Pesan', href: '/template', icon: MessageSquareText, izin: 'dasbor.lihat' },
       { judul: 'Latihan & Ujian', href: '/latihan', icon: GraduationCap, izin: 'dasbor.lihat' },
       { judul: 'Grup', href: '/grup', icon: Users, izin: 'dasbor.lihat' },
       { judul: 'Report', href: '/report', icon: FileText, izin: 'dasbor.lihat' },

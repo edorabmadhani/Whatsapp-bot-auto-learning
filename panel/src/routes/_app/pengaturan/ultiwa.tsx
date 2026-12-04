@@ -11,6 +11,7 @@ import {
   KakiKartu,
   KepalaKartu,
 } from '@/components/ui/kartu'
+import { IsiKonfirmasi, Konfirmasi, PemicuKonfirmasi } from '@/components/ui/keadaan'
 import { Masukan } from '@/components/ui/masukan'
 import { Tombol } from '@/components/ui/tombol'
 
@@ -276,9 +277,19 @@ function PengaturanUltiwa() {
                         {k.cakupan.length > 0 ? ` · ${k.cakupan.join(', ')}` : ''}
                       </p>
                     </div>
-                    <Tombol type="button" varian="bahaya" disabled={sibuk} onClick={() => void hapusKirim(k.id)}>
-                      <Trash2 /> Hapus
-                    </Tombol>
+                    <Konfirmasi>
+                      <PemicuKonfirmasi asChild>
+                        <Tombol type="button" varian="bahaya" disabled={sibuk}>
+                          <Trash2 /> Hapus
+                        </Tombol>
+                      </PemicuKonfirmasi>
+                      <IsiKonfirmasi
+                        judul={`Hapus koneksi Kirim ${k.nomor}?`}
+                        deskripsi="Nomor official yang memakai koneksi ini berhenti menerima dan mengirim pesan sampai koneksi baru ditambahkan."
+                        labelLanjut="Hapus"
+                        onLanjut={() => void hapusKirim(k.id)}
+                      />
+                    </Konfirmasi>
                   </li>
                 ))}
               </ul>

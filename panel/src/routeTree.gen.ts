@@ -24,6 +24,7 @@ import { Route as AppPercakapanRouteImport } from './routes/_app/percakapan'
 import { Route as AppProfilRouteImport } from './routes/_app/profil'
 import { Route as AppReportRouteImport } from './routes/_app/report'
 import { Route as AppSerahTerimaRouteImport } from './routes/_app/serah-terima'
+import { Route as AppTemplateRouteImport } from './routes/_app/template'
 import { Route as AppUsahaRouteImport } from './routes/_app/usaha'
 import { Route as AuthBerhasilRouteImport } from './routes/_auth/berhasil'
 import { Route as AuthDaftarRouteImport } from './routes/_auth/daftar'
@@ -110,6 +111,11 @@ const AppSerahTerimaRoute = AppSerahTerimaRouteImport.update({
   path: '/serah-terima',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTemplateRoute = AppTemplateRouteImport.update({
+  id: '/template',
+  path: '/template',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppUsahaRoute = AppUsahaRouteImport.update({
   id: '/usaha',
   path: '/usaha',
@@ -185,6 +191,7 @@ export interface FileRoutesByFullPath {
   '/profil': typeof AppProfilRoute
   '/report': typeof AppReportRoute
   '/serah-terima': typeof AppSerahTerimaRoute
+  '/template': typeof AppTemplateRoute
   '/usaha': typeof AppUsahaRoute
   '/berhasil': typeof AuthBerhasilRoute
   '/daftar': typeof AuthDaftarRoute
@@ -211,6 +218,7 @@ export interface FileRoutesByTo {
   '/profil': typeof AppProfilRoute
   '/report': typeof AppReportRoute
   '/serah-terima': typeof AppSerahTerimaRoute
+  '/template': typeof AppTemplateRoute
   '/usaha': typeof AppUsahaRoute
   '/berhasil': typeof AuthBerhasilRoute
   '/daftar': typeof AuthDaftarRoute
@@ -240,6 +248,7 @@ export interface FileRoutesById {
   '/_app/profil': typeof AppProfilRoute
   '/_app/report': typeof AppReportRoute
   '/_app/serah-terima': typeof AppSerahTerimaRoute
+  '/_app/template': typeof AppTemplateRoute
   '/_app/usaha': typeof AppUsahaRoute
   '/_auth/berhasil': typeof AuthBerhasilRoute
   '/_auth/daftar': typeof AuthDaftarRoute
@@ -270,6 +279,7 @@ export interface FileRouteTypes {
     | '/profil'
     | '/report'
     | '/serah-terima'
+    | '/template'
     | '/usaha'
     | '/berhasil'
     | '/daftar'
@@ -296,6 +306,7 @@ export interface FileRouteTypes {
     | '/profil'
     | '/report'
     | '/serah-terima'
+    | '/template'
     | '/usaha'
     | '/berhasil'
     | '/daftar'
@@ -324,6 +335,7 @@ export interface FileRouteTypes {
     | '/_app/profil'
     | '/_app/report'
     | '/_app/serah-terima'
+    | '/_app/template'
     | '/_app/usaha'
     | '/_auth/berhasil'
     | '/_auth/daftar'
@@ -451,6 +463,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSerahTerimaRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/template': {
+      id: '/_app/template'
+      path: '/template'
+      fullPath: '/template'
+      preLoaderRoute: typeof AppTemplateRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/usaha': {
       id: '/_app/usaha'
       path: '/usaha'
@@ -565,6 +584,7 @@ interface AppRouteChildren {
   AppProfilRoute: typeof AppProfilRoute
   AppReportRoute: typeof AppReportRoute
   AppSerahTerimaRoute: typeof AppSerahTerimaRoute
+  AppTemplateRoute: typeof AppTemplateRoute
   AppUsahaRoute: typeof AppUsahaRoute
   AppIndexRoute: typeof AppIndexRoute
 }
@@ -582,6 +602,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppProfilRoute: AppProfilRoute,
   AppReportRoute: AppReportRoute,
   AppSerahTerimaRoute: AppSerahTerimaRoute,
+  AppTemplateRoute: AppTemplateRoute,
   AppUsahaRoute: AppUsahaRoute,
   AppIndexRoute: AppIndexRoute,
 }

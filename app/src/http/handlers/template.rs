@@ -98,16 +98,26 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<SimpanTemplate>) -> Res
         Ok(id) => id,
         Err(r) => return r,
     };
-    let bahasa = input.bahasa.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("id").to_owned();
+    let bahasa = input
+        .bahasa
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("id")
+        .to_owned();
     let nama = input.nama.trim().to_owned();
     if nama.is_empty() || input.isi.trim().is_empty() {
         return balasan::galat(422, "nama dan isi wajib diisi");
     }
+    // Hanya baris AKTIF yang dihitung: template yang sudah dinonaktifkan
+    // (soft-delete) tidak boleh memblokir pemakaian ulang nama yang sama
+    // (temuan Audit #3 F-TPL-1).
     let duplikat = TemplatePesan::query()
         .filter(
             TemplatePesan::usaha_id.eq(usaha_id)
                 & TemplatePesan::nama.eq(nama.as_str())
-                & TemplatePesan::bahasa.eq(bahasa.as_str()),
+                & TemplatePesan::bahasa.eq(bahasa.as_str())
+                & TemplatePesan::aktif.eq(true),
         )
         .count()
         .await

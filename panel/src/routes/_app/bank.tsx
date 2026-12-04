@@ -3,7 +3,7 @@ import { BookOpenText, Database, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { KolomForm } from '@/components/form/kolom'
-import { KeadaanKosong } from '@/components/ui/keadaan'
+import { IsiKonfirmasi, KeadaanKosong, Konfirmasi, PemicuKonfirmasi } from '@/components/ui/keadaan'
 import { DeskripsiKartu, IsiKartu, JudulKartu, Kartu, KepalaKartu } from '@/components/ui/kartu'
 import { Masukan } from '@/components/ui/masukan'
 import { Tombol } from '@/components/ui/tombol'
@@ -145,9 +145,19 @@ function HalamanBank() {
                       unit: {b.kata_unit ?? '—'} · {b.aktif ? 'aktif' : 'nonaktif'}
                     </div>
                   </div>
-                  <Tombol ukuran="sm" varian="garis" onClick={() => void hapus(`/api/bank/${b.id}`)} disabled={sibuk}>
-                    <Trash2 className="h-4 w-4" />
-                  </Tombol>
+                  <Konfirmasi>
+                    <PemicuKonfirmasi asChild>
+                      <Tombol ukuran="sm" varian="garis" disabled={sibuk}>
+                        <Trash2 className="h-4 w-4" />
+                      </Tombol>
+                    </PemicuKonfirmasi>
+                    <IsiKonfirmasi
+                      judul={`Nonaktifkan entri "${b.pemicu}"?`}
+                      deskripsi="Entri bank ini tidak lagi dipakai auto-reply."
+                      labelLanjut="Nonaktifkan"
+                      onLanjut={() => void hapus(`/api/bank/${b.id}`)}
+                    />
+                  </Konfirmasi>
                 </div>
               </div>
             ))
@@ -188,9 +198,19 @@ function HalamanBank() {
                   {s.jenis} · {s.url} · token: {s.token ?? '—'} · {s.aktif ? 'aktif' : 'nonaktif'}
                 </div>
               </div>
-              <Tombol ukuran="sm" varian="garis" onClick={() => void hapus(`/api/sumber-data/${s.id}`)} disabled={sibuk}>
-                <Trash2 className="h-4 w-4" />
-              </Tombol>
+              <Konfirmasi>
+                <PemicuKonfirmasi asChild>
+                  <Tombol ukuran="sm" varian="garis" disabled={sibuk}>
+                    <Trash2 className="h-4 w-4" />
+                  </Tombol>
+                </PemicuKonfirmasi>
+                <IsiKonfirmasi
+                  judul={`Nonaktifkan sumber "${s.nama}"?`}
+                  deskripsi="Placeholder yang bergantung pada sumber ini akan gagal diisi dan jawaban bank dilewati ke AI."
+                  labelLanjut="Nonaktifkan"
+                  onLanjut={() => void hapus(`/api/sumber-data/${s.id}`)}
+                />
+              </Konfirmasi>
             </div>
           ))}
           <div className="grid gap-3 md:grid-cols-4">

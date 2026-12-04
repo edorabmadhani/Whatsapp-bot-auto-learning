@@ -3,7 +3,7 @@ import { Building2, Plus, Save, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { KolomForm } from '@/components/form/kolom'
-import { KeadaanKosong } from '@/components/ui/keadaan'
+import { IsiKonfirmasi, KeadaanKosong, Konfirmasi, PemicuKonfirmasi } from '@/components/ui/keadaan'
 import { DeskripsiKartu, IsiKartu, JudulKartu, Kartu, KepalaKartu } from '@/components/ui/kartu'
 import { Masukan } from '@/components/ui/masukan'
 import { Tombol } from '@/components/ui/tombol'
@@ -141,9 +141,19 @@ function HalamanUsaha() {
                       <Save /> Simpan
                     </Tombol>
                   </form>
-                  <Tombol type="button" varian="bahaya" disabled={sibuk} onClick={() => void nonaktifkan(u)}>
-                    <Trash2 /> Nonaktifkan
-                  </Tombol>
+                  <Konfirmasi>
+                    <PemicuKonfirmasi asChild>
+                      <Tombol type="button" varian="bahaya" disabled={sibuk}>
+                        <Trash2 /> Nonaktifkan
+                      </Tombol>
+                    </PemicuKonfirmasi>
+                    <IsiKonfirmasi
+                      judul={`Nonaktifkan usaha "${u.nama}"?`}
+                      deskripsi="Usaha tidak lagi muncul di pemilih. Data nomor, bank, dan percakapan yang menempel tidak dihapus."
+                      labelLanjut="Nonaktifkan"
+                      onLanjut={() => void nonaktifkan(u)}
+                    />
+                  </Konfirmasi>
                 </li>
               ))}
             </ul>

@@ -23,18 +23,61 @@ async fn crud_penuh_mode_satu(app: Application) {
         .assert_ok()
         .assert_json_path("data.isi", "Halo {{1}}!");
 
-    app.get("/api/template").acting_as(&user).await.assert_ok().assert_json_path("data.total", 1);
+    app.get("/api/template")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("data.total", 1);
 
-    app.delete(&format!("/api/template/{}", t.id)).acting_as(&user).await.assert_no_content();
-    app.get("/api/template").acting_as(&user).await.assert_ok().assert_json_path("data.total", 0);
+    app.delete(&format!("/api/template/{}", t.id))
+        .acting_as(&user)
+        .await
+        .assert_no_content();
+    app.get("/api/template")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("data.total", 0);
 }
 
 #[laravel::test]
 async fn nama_ganda_satu_usaha_422(app: Application) {
     let user = User::factory().create().await.unwrap();
     let body = serde_json::json!({ "nama": "promo", "isi": "Isi promo" });
-    app.post("/api/template").acting_as(&user).json(body.clone()).await.assert_created();
-    app.post("/api/template").acting_as(&user).json(body).await.assert_status(422);
+    app.post("/api/template")
+        .acting_as(&user)
+        .json(body.clone())
+        .await
+        .assert_created();
+    app.post("/api/template")
+        .acting_as(&user)
+        .json(body)
+        .await
+        .assert_status(422);
+}
+
+/// Regresi Audit #3 F-TPL-1: nama template yang sudah dinonaktifkan
+/// (soft-delete) boleh dipakai ulang — cek duplikat hanya menghitung
+/// baris aktif.
+#[laravel::test]
+async fn nama_template_nonaktif_boleh_dipakai_ulang(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let body = serde_json::json!({ "nama": "promo", "isi": "Isi promo" });
+    app.post("/api/template")
+        .acting_as(&user)
+        .json(body.clone())
+        .await
+        .assert_created();
+    let t = TemplatePesan::query().get().await.unwrap().into_iter().next().unwrap();
+    app.delete(&format!("/api/template/{}", t.id))
+        .acting_as(&user)
+        .await
+        .assert_no_content();
+    app.post("/api/template")
+        .acting_as(&user)
+        .json(body)
+        .await
+        .assert_created();
 }
 
 #[laravel::test]
@@ -63,5 +106,8 @@ async fn render_parameter(app: Application) {
 #[laravel::test]
 async fn butuh_login(app: Application) {
     app.get("/api/template").await.assert_status(401);
-    app.post("/api/template").json(serde_json::json!({ "nama": "x", "isi": "y" })).await.assert_status(401);
+    app.post("/api/template")
+        .json(serde_json::json!({ "nama": "x", "isi": "y" }))
+        .await
+        .assert_status(401);
 }
