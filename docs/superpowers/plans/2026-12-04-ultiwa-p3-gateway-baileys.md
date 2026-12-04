@@ -1,6 +1,6 @@
 # ULTIWA Rencana 3 — Gateway Unofficial (Node + Baileys) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** ULTIWA punya gateway Node + Baileys milik sendiri (`gateway/`): satu proses untuk banyak
 nomor unofficial, penautan QR/pairing-code dengan penjaga keras nomor DANWA, pesan masuk diteruskan
@@ -111,7 +111,7 @@ Sebelumnya: [`2026-12-04-ultiwa-p2-usaha-percakapan.md`](2026-12-04-ultiwa-p2-us
     `POST /nomor/:nomor/kirim {tujuan, isi, idempotency_key}`, `POST /nomor/:nomor/kode`,
     `DELETE /nomor/:nomor`. Balasan `{ success, data, message }`.
 
-- [ ] **Step 1: Tulis test `gateway/test/*.test.js` (gagal dulu)** dengan socket palsu EventEmitter:
+- [x] **Step 1: Tulis test `gateway/test/*.test.js` (gagal dulu)** dengan socket palsu EventEmitter:
   - tautan mulai → status `qr` membawa string QR dari update;
   - `open` → `connected` + `laporStatus` terpanggil dengan status `connected`;
   - putus kode bisa-coba-lagi (408) → `reconnecting`, socket baru dibuat setelah jeda (jeda disuntik 10 ms);
@@ -122,10 +122,10 @@ Sebelumnya: [`2026-12-04-ultiwa-p2-usaha-percakapan.md`](2026-12-04-ultiwa-p2-us
   - `kirim` dua kali key sama → `sendMessage` terpanggil sekali, hasil sama;
   - nomor DANWA ditolak `mulai()`; start kedua nomor sama ditolak;
   - HTTP: tanpa token → 401; token benar → POST /nomor 200, GET status 200.
-- [ ] **Step 2: Jalankan `node --test gateway/test/`.** Harapan: FAIL (modul belum ada).
-- [ ] **Step 3: Implementasi** `manager.js`, `panel.js`, `http.js`, `package.json` (deps dikunci di Task 2).
-- [ ] **Step 4: Jalankan test.** Harapan: PASS.
-- [ ] **Step 5: Commit** `feat: kerangka gateway baileys (manager, http internal, klien panel) + test socket palsu`.
+- [x] **Step 2: Jalankan `node --test gateway/test/`.** Harapan: FAIL (modul belum ada).
+- [x] **Step 3: Implementasi** `manager.js`, `panel.js`, `http.js`, `package.json` (deps dikunci di Task 2).
+- [x] **Step 4: Jalankan test.** Harapan: PASS.
+- [x] **Step 5: Commit** `feat: kerangka gateway baileys (manager, http internal, klien panel) + test socket palsu`.
 
 ### Task 2: Factory Baileys asli + server.js
 
@@ -148,13 +148,13 @@ Sebelumnya: [`2026-12-04-ultiwa-p2-usaha-percakapan.md`](2026-12-04-ultiwa-p2-us
     `tokenDitolak = { 6285110504778 }`; pulihkan nomor yang punya sesi (`creds.json` ada) saat boot
     (auto-reconnect PRD §4 no.4); dengar 127.0.0.1 saja.
 
-- [ ] **Step 1: Implementasi** mengikuti pola `whatsapp.js` DANWA terpasang (baca-saja) untuk
+- [x] **Step 1: Implementasi** mengikuti pola `whatsapp.js` DANWA terpasang (baca-saja) untuk
   versi/proxy/auth-state — TANPA kode MPWA lain (tidak ada MySQL/socket.io/controllers).
-- [ ] **Step 2: Uji asap lokal:** `node --check` semua berkas; jalankan server dengan token uji +
+- [x] **Step 2: Uji asap lokal:** `node --check` semua berkas; jalankan server dengan token uji +
   direktori sementara → `GET /sehat` 200, `GET /nomor` tanpa token 401, dengan token 200 `[]`;
   matikan. TIDAK menautkan nomor apa pun.
-- [ ] **Step 3: Jalankan `node --test gateway/test/`** — tetap PASS (factory asli tidak dipakai test).
-- [ ] **Step 4: Commit** `feat: factory baileys asli (proxy egress + pin versi) dan server gateway`.
+- [x] **Step 3: Jalankan `node --test gateway/test/`** — tetap PASS (factory asli tidak dipakai test).
+- [x] **Step 4: Commit** `feat: factory baileys asli (proxy egress + pin versi) dan server gateway`.
 
 ### Task 3: Panel — klien gateway + wiring jalur unofficial
 
@@ -174,15 +174,15 @@ Sebelumnya: [`2026-12-04-ultiwa-p2-usaha-percakapan.md`](2026-12-04-ultiwa-p2-us
     gateway menolak (nomor tak terhubung dsb.) → `Lain(pesan gateway)`.
   - `jalur::kirim_template` unofficial → `Lain("Template tidak didukung jalur unofficial — kirim teks biasa")`.
 
-- [ ] **Step 1: Perbarui test jalur (gagal dulu):**
+- [x] **Step 1: Perbarui test jalur (gagal dulu):**
   - `unofficial_lewat_gateway`: fake HTTP `127.0.0.1:13716/nomor/<n>/kirim` → 200 `{success:true,data:{id:"wa.1"}}`;
     assert id + header `x-gateway-token` ada + body memuat `idempotency_key`.
   - `unofficial_gateway_mati`: tanpa fake sukses (balasan 500 dari fake) → galat `TakTerjangkau`/502-ish, BUKAN terkirim.
   - Ganti `unofficial_gateway_belum_tersedia` lama: perilaku baru = memanggil gateway (test di atas menggantikannya).
-- [ ] **Step 2: Jalankan `cargo test --test jalur`.** Harapan: FAIL.
-- [ ] **Step 3: Implementasi** klien + wiring.
-- [ ] **Step 4: Jalankan test.** Harapan: PASS (termasuk test official lama).
-- [ ] **Step 5: Commit** `feat: klien gateway panel + jalur unofficial berkirim lewat gateway`.
+- [x] **Step 2: Jalankan `cargo test --test jalur`.** Harapan: FAIL.
+- [x] **Step 3: Implementasi** klien + wiring.
+- [x] **Step 4: Jalankan test.** Harapan: PASS (termasuk test official lama).
+- [x] **Step 5: Commit** `feat: klien gateway panel + jalur unofficial berkirim lewat gateway`.
 
 ### Task 4: Panel — endpoint internal gateway + API unofficial (penjaga DANWA)
 
@@ -213,17 +213,17 @@ Sebelumnya: [`2026-12-04-ultiwa-p2-usaha-percakapan.md`](2026-12-04-ultiwa-p2-us
       hapus baris nomor → 204. (Percakapan lama: baris percakapan menunjuk nomor_id — penghapusan
       baris nomor hanya untuk nomor tanpa percakapan; bila ada percakapan → status `terputus` saja.)
 
-- [ ] **Step 1: Tulis test `app/tests/gateway.rs` (gagal dulu):**
+- [x] **Step 1: Tulis test `app/tests/gateway.rs` (gagal dulu):**
   - internal pesan: token salah → 401; tanpa token → 401; token benar 1-on-1 → 200 + `percakapan`/`pesan` tersimpan; duplikat `id_eksternal` → tetap 1 pesan; grup → 200 `disimpan:false` + nol pesan; nomor tak dikenal → 404.
   - internal status: token benar → `nomor.status == "connected"` + `status_pada` terisi.
   - penjaga DANWA: POST `/api/nomor/unofficial {nomor:"6285110504778"}` (login) → 422, nol panggilan ke gateway (fake mencatat 0 request).
   - mulai tautan: fake gateway POST `/nomor` → `{status:"qr", qr:"QR-UJI"}` → API balas qr sama + baris nomor unofficial ada; mulai kedua saat connected → 422.
   - status API mem-proxy + menyimpan status gateway; DELETE → gateway terpanggil + baris hilang.
   - tanpa login: semua API unofficial → 401.
-- [ ] **Step 2: Jalankan `cargo test --test gateway`.** Harapan: FAIL.
-- [ ] **Step 3: Implementasi** migrasi + handler internal + handler API + rute.
-- [ ] **Step 4: Jalankan test + suite penuh `cargo test`.** Harapan: PASS.
-- [ ] **Step 5: Commit** `feat: endpoint internal gateway + api nomor unofficial (penjaga nomor danwa)`.
+- [x] **Step 2: Jalankan `cargo test --test gateway`.** Harapan: FAIL.
+- [x] **Step 3: Implementasi** migrasi + handler internal + handler API + rute.
+- [x] **Step 4: Jalankan test + suite penuh `cargo test`.** Harapan: PASS.
+- [x] **Step 5: Commit** `feat: endpoint internal gateway + api nomor unofficial (penjaga nomor danwa)`.
 
 ### Task 5: Panel UI — seksi unofficial di halaman Nomor
 
@@ -243,10 +243,10 @@ Sebelumnya: [`2026-12-04-ultiwa-p2-usaha-percakapan.md`](2026-12-04-ultiwa-p2-us
     dengan konfirmasi).
   - Nomor DANWA yang ditolak tampil sebagai pesan galat dari API (422) — tanpa penanganan khusus.
 
-- [ ] **Step 1: Tambah dependensi `qrcode`** ke panel (install lewat proxy egress).
-- [ ] **Step 2: Implementasi seksi unofficial** di `nomor.tsx` menggantikan empty state Rencana 2.
-- [ ] **Step 3: Verifikasi panel.** typecheck + lint + test + build hijau; `app/public` terbarui dari build.
-- [ ] **Step 4: Commit** `feat: halaman nomor — tautan unofficial (qr/pairing), status live, putuskan`.
+- [x] **Step 1: Tambah dependensi `qrcode`** ke panel (install lewat proxy egress).
+- [x] **Step 2: Implementasi seksi unofficial** di `nomor.tsx` menggantikan empty state Rencana 2.
+- [x] **Step 3: Verifikasi panel.** typecheck + lint + test + build hijau; `app/public` terbarui dari build.
+- [x] **Step 4: Commit** `feat: halaman nomor — tautan unofficial (qr/pairing), status live, putuskan`.
 
 ### Task 6: Deploy — layanan gateway, health, verifikasi live
 
@@ -266,22 +266,55 @@ Sebelumnya: [`2026-12-04-ultiwa-p2-usaha-percakapan.md`](2026-12-04-ultiwa-p2-us
   `data/wa-status/*.json`: nomor `qr`/`needs-manual` lebih dari 30 menit → baris `PERHATIAN: ...`
   (hanya lapor — TIDAK me-restart, TIDAK mengubah exit code kesehatan layanan).
 
-- [ ] **Step 1: Perbarui skrip deploy** (repo + salinan deploy, jaga tetap identik).
-- [ ] **Step 2: Suite penuh:** `cargo test` hijau; panel hijau; `node --test` gateway hijau.
-- [ ] **Step 3: Build statis** `ULTIWA_BUILD_LOCAL=1 sh scripts/build-linux.sh`; pasang tarball;
+- [x] **Step 1: Perbarui skrip deploy** (repo + salinan deploy, jaga tetap identik).
+- [x] **Step 2: Suite penuh:** `cargo test` hijau; panel hijau; `node --test` gateway hijau.
+- [x] **Step 3: Build statis** `ULTIWA_BUILD_LOCAL=1 sh scripts/build-linux.sh`; pasang tarball;
   salin gateway ke deploy + `npm install`; `./bin/ultiwa migrate` (migrasi 0011 jalan).
-- [ ] **Step 4: Restart** `ultiwa-ctl.sh restart` (termasuk gateway) — hanya lewat ctl.
-- [ ] **Step 5: Verifikasi live:**
+- [x] **Step 4: Restart** `ultiwa-ctl.sh restart` (termasuk gateway) — hanya lewat ctl.
+- [x] **Step 5: Verifikasi live:**
   - `https://chat.ozolab.id/up` → 200; tanpa login `GET /api/nomor` → 401; rute SPA `/nomor` → 200.
   - `GET http://127.0.0.1:13716/sehat` → 200 lokal; gateway TIDAK terjangkau lewat URL publik
     (bind 127.0.0.1 — cek `ss`/curl ke IP non-loopback gagal).
   - `GET /nomor` gateway dengan token deploy → 200 `[]` (belum ada nomor tertaut — benar).
   - `https://unofficial.edorabmadhani.my.id` (DANWA) → 200.
-- [ ] **Step 6: Commit** `feat: deploy gateway sebagai layanan ultiwa + health status nomor` + dokumen ini diperbarui (kotak centang + catatan eksekusi).
+- [x] **Step 6: Commit** `feat: deploy gateway sebagai layanan ultiwa + health status nomor` + dokumen ini diperbarui (kotak centang + catatan eksekusi).
 
-## Catatan eksekusi (diisi saat penutup Rencana 3)
+## Catatan eksekusi (diisi 2026-12-04, penutup Rencana 3)
 
-_(kosong — diisi pelaksana)_
+- Semua Task 1–6 selesai. Test: gateway `node --test` 12/12 (manager 9 + http 3, socket WA
+  palsu); backend `cargo test` 78/78 (66 warisan Rencana 1–2 + jalur diperbarui 6/6 + gateway
+  baru 11/11 — total file test jalur+gateway 17); panel typecheck bersih, lint 0 error,
+  test 94/94, build sukses.
+- **Push DITUNDA (instruksi pemilik 2026-12-04 20:09 WIB):** "selesaikan semua dulu baru push".
+  Lima commit awal Rencana 3 SUDAH terlanjur ter-push sebelum instruksi itu tiba (tanpa
+  rollback): plan doc `1562a8ba`, Task 1 `47924119`, Task 2 `b251f938`, Task 3 `bb102950`,
+  Task 4 `62d4a59a`. Task 5, Task 6, dan catatan ini hanya checkpoint LOKAL — disinkronkan
+  pada sync final setelah Rencana 7 + audit akhir.
+- Adaptasi QR panel: paket `qrcode` tidak dipakai (rantai dependensi CLI yargs@15 membuat
+  lockfile pnpm tidak bisa ditulis tangan dengan aman di VM tanpa pnpm). Dipakai
+  `qrcode-generator@1.4.4` (nol dependensi, types bawaan) — QR dirender sebagai SVG data-URL
+  `<img>` (lint melarang `dangerouslySetInnerHTML`). Entri `pnpm-lock.yaml` untuk paket ini
+  ditulis tangan dengan integrity resmi registry; tetap disarankan satu lintasan
+  `pnpm install` di mesin ber-pnpm saat sync final untuk rekonsiliasi penuh.
+- **Temuan keamanan saat deploy (sudah diperbaiki):** service-loop mencatat argv proses ke
+  log, dan rancangan awal meneruskan `GATEWAY_TOKEN` lewat argv → nilai token sempat tertulis
+  di `logs/gateway.log` deploy. Perbaikan: gateway membaca token dari berkas
+  (`GATEWAY_TOKEN_FILE` → `data/.env`), argv hanya memuat path; token DIROTASI dan nilai lama
+  di-scrub dari log. Verifikasi ulang: log + `run/gateway.cmd` bersih, gateway↔panel tetap
+  terautentikasi (GET /nomor gateway 200; internal panel: token benar → 404 nomor tak dikenal,
+  tanpa token → 401).
+- Deploy: binary TIDAK auto-migrate — `./bin/ultiwa migrate` dijalankan manual (migrasi 0011
+  `status_pada` terverifikasi ada di DB live). Binary lama tidak bisa ditimpa saat layanan
+  hidup ("Text file busy") → urutan pasang: `ultiwa-ctl.sh stop` → salin binary → migrate →
+  `start-ultiwa.sh`.
+- Verifikasi live penutup: `https://chat.ozolab.id/up` 200; tanpa login `GET /api/nomor` 401;
+  SPA `/nomor` 200; gateway `/sehat` 200 lokal dan TIDAK terjangkau via IP non-loopback
+  (bind 127.0.0.1 terverifikasi `ss`); `GET /nomor` gateway = `[]` (belum ada nomor tertaut —
+  benar); `ultiwa-health.sh` SEHAT exit 0; DANWA `https://unofficial.edorabmadhani.my.id` 200
+  dan tidak tersentuh.
+- `deploy/vps/compose.yaml` ditambah layanan `gateway` (belum teruji Docker — tidak ada
+  Docker di VM; di VPS, `.env` compose harus memuat `GATEWAY_URL=http://gateway:13716` +
+  `GATEWAY_TOKEN` yang sama dengan env gateway).
 
 ## Yang menunggu pemilik (tidak memblokir Rencana 3)
 
