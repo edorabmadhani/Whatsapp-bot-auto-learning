@@ -1,10 +1,23 @@
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::{kirim, masuk, mcp, pengaturan, tautan, token_mcp, welcome};
+use crate::http::handlers::{kirim, masuk, mcp, pengaturan, tautan, token_mcp};
+
+
+async fn spa_index() -> Response {
+    match tokio::fs::read("public/index.html").await {
+        Ok(bytes) => (
+            laravel::http::StatusCode::OK,
+            [(laravel::http::header::CONTENT_TYPE, "text/html; charset=utf-8")],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => crate::http::balasan::galat(404, "Tidak ditemukan"),
+    }
+}
 
 pub fn routes(route: &mut Router) {
-    route.get("/", welcome::show);
+    route.get("/", spa_index);
     route.get("/api/auth/google", masuk::google);
     route.get("/auth/google/callback", masuk::callback);
     route.get("/api/auth/saya", masuk::saya);
@@ -29,15 +42,7 @@ pub fn routes(route: &mut Router) {
             if path.starts_with("/api/") || berkas {
                 return crate::http::balasan::galat(404, "Tidak ditemukan");
             }
-            match tokio::fs::read("public/index.html").await {
-                Ok(bytes) => (
-                    laravel::http::StatusCode::OK,
-                    [(laravel::http::header::CONTENT_TYPE, "text/html; charset=utf-8")],
-                    bytes,
-                )
-                    .into_response(),
-                Err(_) => crate::http::balasan::galat(404, "Tidak ditemukan"),
-            }
+            spa_index().await
         })
         .without_middleware::<PreventRequestForgery>();
 }
