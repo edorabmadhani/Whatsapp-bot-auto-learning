@@ -1,3 +1,4 @@
+pub mod gateway_internal;
 pub mod kirim;
 pub mod masuk;
 pub mod mcp;

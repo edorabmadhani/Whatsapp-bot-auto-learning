@@ -1,0 +1,239 @@
+use laravel::http::client;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+use app::models::{Nomor, Percakapan, Pesan, User};
+
+const TOKEN: &str = "token-uji-gateway";
+const NOMOR_UJI: &str = "6289876543210";
+
+async fn nomor_unofficial() -> Nomor {
+    create!(Nomor {
+        nomor: NOMOR_UJI,
+        jalur: "unofficial",
+        status: "belum-terhubung",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap()
+}
+
+fn payload_pesan() -> serde_json::Value {
+    serde_json::json!({
+        "nomor": NOMOR_UJI,
+        "pengirim": "628111222333",
+        "grup": false,
+        "teks": "Halo dari gateway",
+        "waktu": 1_700_000_000_i64,
+        "id_eksternal": "wa-m1",
+        "nama_kontak": "Budi",
+    })
+}
+
+// ---------- Endpoint internal: pesan masuk ----------
+
+#[laravel::test]
+async fn internal_pesan_token_salah_401(app: Application) {
+    let _ = nomor_unofficial().await;
+    app.post("/internal/gateway/pesan")
+        .header("x-gateway-token", "salah")
+        .json(payload_pesan())
+        .await
+        .assert_status(401);
+    app.post("/internal/gateway/pesan")
+        .json(payload_pesan())
+        .await
+        .assert_status(401);
+    assert_eq!(Pesan::query().count().await.unwrap(), 0);
+}
+
+#[laravel::test]
+async fn internal_pesan_tersimpan_ke_percakapan(app: Application) {
+    let _ = &app;
+    let _ = nomor_unofficial().await;
+    app.post("/internal/gateway/pesan")
+        .header("x-gateway-token", TOKEN)
+        .json(payload_pesan())
+        .await
+        .assert_ok()
+        .assert_json_path("data.diterima", true)
+        .assert_json_path("data.disimpan", true);
+    let percakapan = Percakapan::query().get().await.unwrap();
+    assert_eq!(percakapan.len(), 1);
+    assert_eq!(percakapan[0].kontak, "628111222333");
+    let pesan = Pesan::query().get().await.unwrap();
+    assert_eq!(pesan.len(), 1);
+    assert_eq!(pesan[0].isi.as_deref(), Some("Halo dari gateway"));
+
+    // Duplikat id eksternal yang sama tidak membuat pesan kedua.
+    app.post("/internal/gateway/pesan")
+        .header("x-gateway-token", TOKEN)
+        .json(payload_pesan())
+        .await
+        .assert_ok()
+        .assert_json_path("data.disimpan", false);
+    assert_eq!(Pesan::query().count().await.unwrap(), 1);
+}
+
+#[laravel::test]
+async fn internal_pesan_grup_diakui_tapi_dibuang(app: Application) {
+    let _ = &app;
+    let _ = nomor_unofficial().await;
+    let mut p = payload_pesan();
+    p["grup"] = serde_json::json!(true);
+    p["grup_id"] = serde_json::json!("120363000@g.us");
+    p["nama_grup"] = serde_json::json!("Grup Uji");
+    app.post("/internal/gateway/pesan")
+        .header("x-gateway-token", TOKEN)
+        .json(p)
+        .await
+        .assert_ok()
+        .assert_json_path("data.diterima", true)
+        .assert_json_path("data.disimpan", false);
+    // Seam Rencana 6: belum ada tabel grup, jadi tidak ada baris pesan.
+    assert_eq!(Pesan::query().count().await.unwrap(), 0);
+    assert_eq!(Percakapan::query().count().await.unwrap(), 0);
+}
+
+#[laravel::test]
+async fn internal_pesan_nomor_tak_dikenal_404(app: Application) {
+    let _ = &app;
+    let mut p = payload_pesan();
+    p["nomor"] = serde_json::json!("628000111222");
+    app.post("/internal/gateway/pesan")
+        .header("x-gateway-token", TOKEN)
+        .json(p)
+        .await
+        .assert_status(404);
+}
+
+// ---------- Endpoint internal: laporan status ----------
+
+#[laravel::test]
+async fn internal_status_memperbarui_nomor(app: Application) {
+    let _ = &app;
+    let n = nomor_unofficial().await;
+    app.post("/internal/gateway/status")
+        .header("x-gateway-token", TOKEN)
+        .json(serde_json::json!({ "nomor": NOMOR_UJI, "status": "connected" }))
+        .await
+        .assert_ok();
+    let segar = Nomor::find(n.id).await.unwrap().unwrap();
+    assert_eq!(segar.status, "connected");
+    assert!(segar.status_pada.is_some());
+    app.post("/internal/gateway/status")
+        .header("x-gateway-token", "salah")
+        .json(serde_json::json!({ "nomor": NOMOR_UJI, "status": "qr" }))
+        .await
+        .assert_status(401);
+}
+
+// ---------- API panel unofficial ----------
+
+#[laravel::test]
+async fn penjaga_nomor_danwa_422(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let http = client::fake().with(
+        "127.0.0.1:13716/nomor",
+        client::response().json(serde_json::json!({"success":true,"data":{"status":"qr","qr":"X"},"message":null})),
+    );
+    app.post("/api/nomor/unofficial")
+        .acting_as(&user)
+        .json(serde_json::json!({ "nomor": "6285110504778" }))
+        .await
+        .assert_status(422);
+    http.assert_nothing_sent();
+    assert_eq!(Nomor::query().count().await.unwrap(), 0);
+}
+
+#[laravel::test]
+async fn mulai_tautan_meneruskan_qr_gateway(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let _http = client::fake().with(
+        "127.0.0.1:13716/nomor",
+        client::response().json(serde_json::json!({"success":true,"data":{"status":"qr","qr":"QR-UJI","pairing_code":null},"message":null})),
+    );
+    app.post("/api/nomor/unofficial")
+        .acting_as(&user)
+        .json(serde_json::json!({ "nomor": NOMOR_UJI }))
+        .await
+        .assert_ok()
+        .assert_json_path("data.nomor", NOMOR_UJI)
+        .assert_json_path("data.status", "qr")
+        .assert_json_path("data.qr", "QR-UJI");
+    let n = Nomor::first_where(Nomor::nomor.eq(NOMOR_UJI)).await.unwrap().unwrap();
+    assert_eq!(n.jalur, "unofficial");
+    assert_eq!(n.status, "qr");
+}
+
+#[laravel::test]
+async fn mulai_saat_connected_422(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    create!(Nomor {
+        nomor: NOMOR_UJI,
+        jalur: "unofficial",
+        status: "connected",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    let http = client::fake().with(
+        "127.0.0.1:13716/nomor",
+        client::response().json(serde_json::json!({"success":true,"data":{"status":"qr"},"message":null})),
+    );
+    app.post("/api/nomor/unofficial")
+        .acting_as(&user)
+        .json(serde_json::json!({ "nomor": NOMOR_UJI }))
+        .await
+        .assert_status(422);
+    http.assert_nothing_sent();
+}
+
+#[laravel::test]
+async fn status_api_memproxy_dan_menyimpan(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let n = nomor_unofficial().await;
+    let _ = n;
+    let _http = client::fake().with(
+        &format!("127.0.0.1:13716/nomor/{NOMOR_UJI}/status"),
+        client::response().json(serde_json::json!({"success":true,"data":{"status":"connected","qr":null,"pairing_code":null},"message":null})),
+    );
+    app.get(&format!("/api/nomor/unofficial/{NOMOR_UJI}/status"))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("data.status", "connected");
+    let segar = Nomor::first_where(Nomor::nomor.eq(NOMOR_UJI)).await.unwrap().unwrap();
+    assert_eq!(segar.status, "connected");
+}
+
+#[laravel::test]
+async fn hapus_unofficial_memanggil_gateway_dan_menghapus_baris(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let _ = nomor_unofficial().await;
+    let http = client::fake().with(
+        &format!("127.0.0.1:13716/nomor/{NOMOR_UJI}"),
+        client::response().json(serde_json::json!({"success":true,"data":{"terhapus":true},"message":null})),
+    );
+    app.delete(&format!("/api/nomor/unofficial/{NOMOR_UJI}"))
+        .acting_as(&user)
+        .await
+        .assert_status(204);
+    http.assert_sent_count(1);
+    assert_eq!(Nomor::query().count().await.unwrap(), 0);
+}
+
+#[laravel::test]
+async fn api_unofficial_butuh_login(app: Application) {
+    let _ = &app;
+    app.post("/api/nomor/unofficial")
+        .json(serde_json::json!({ "nomor": NOMOR_UJI }))
+        .await
+        .assert_status(401);
+    app.get(&format!("/api/nomor/unofficial/{NOMOR_UJI}/status"))
+        .await
+        .assert_status(401);
+    app.delete(&format!("/api/nomor/unofficial/{NOMOR_UJI}"))
+        .await
+        .assert_status(401);
+}

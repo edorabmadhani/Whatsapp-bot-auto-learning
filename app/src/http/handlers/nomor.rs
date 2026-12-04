@@ -1,13 +1,14 @@
 use laravel::auth::Auth;
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde_json::json;
 use std::collections::HashMap;
 
+use crate::gateway::{GalatGateway, KlienGateway};
 use crate::http::balasan;
 use crate::http::daftar::{ParamDaftar, bungkus};
 use crate::http::handlers::usaha::wajib_login;
-use crate::models::{KoneksiKirim, Nomor, Usaha, User};
+use crate::models::{KoneksiKirim, ModeJalur, Nomor, Pengaturan, Percakapan, Usaha, User, nomor_valid};
 
 async fn ringkasan(n: &Nomor, usaha_nama: &HashMap<u64, String>) -> serde_json::Value {
     json!({
@@ -123,4 +124,170 @@ pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Val
     }
     let peta = peta_usaha().await;
     balasan::ok(ringkasan(&n, &peta).await).into_response()
+}
+
+// ---------- Nomor unofficial (gateway Baileys, Rencana 3) ----------
+
+/// Nomor WA-Asisten DANWA. PRD §6: dua gateway tidak boleh memegang nomor
+/// yang sama (perang 428) — nomor ini mustahil ditautkan ke ULTIWA.
+pub const NOMOR_DANWA: &str = "6285110504778";
+
+fn galat_gateway(e: GalatGateway) -> Response {
+    match e {
+        GalatGateway::TakTerjangkau => balasan::galat(502, "Gateway tidak bisa dihubungi"),
+        GalatGateway::Ditolak(p) => balasan::galat(422, &p),
+        GalatGateway::Lain(p) => balasan::galat(502, &p),
+    }
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct MulaiUnofficial {
+    pub nomor: String,
+}
+
+pub async fn mulai_unofficial(auth: Auth<User>, Valid(input): Valid<MulaiUnofficial>) -> Response {
+    if let Err(r) = wajib_login(&auth).await {
+        return r;
+    }
+    let nomor: String = input.nomor.chars().filter(|c| c.is_ascii_digit()).collect();
+    if nomor == NOMOR_DANWA {
+        return balasan::galat(422, "Nomor ini dipakai DANWA — tidak boleh ditautkan ke ULTIWA");
+    }
+    if !nomor_valid(&nomor) {
+        return balasan::galat(422, "Format nomor tidak valid (awali 62, 8–13 digit setelahnya)");
+    }
+    match Pengaturan::ambil().await {
+        Ok(s) if s.mode_jalur == ModeJalur::Cloud => {
+            return balasan::galat(422, "Mode jalur Cloud API saja — gateway Baileys tidak aktif");
+        }
+        Ok(_) => {}
+        Err(_) => return balasan::galat(500, "Pengaturan tidak bisa dibaca"),
+    }
+
+    let ada = match Nomor::first_where(Nomor::nomor.eq(nomor.as_str())).await {
+        Ok(a) => a,
+        Err(_) => return balasan::galat(500, "Nomor tidak bisa dibaca"),
+    };
+    let mut n = match ada {
+        Some(n) => {
+            if n.status == "connected" || n.status == "terhubung" {
+                return balasan::galat(422, "Nomor sudah terhubung");
+            }
+            if n.jalur != "unofficial" {
+                return balasan::galat(422, "Nomor ini terdaftar di jalur official");
+            }
+            n
+        }
+        None => match create!(Nomor {
+            nomor: nomor.as_str(),
+            jalur: "unofficial",
+            status: "belum-terhubung",
+            dibuat_pada: laravel::now(),
+        })
+        .await
+        {
+            Ok(n) => n,
+            Err(_) => return balasan::galat(500, "Nomor tidak bisa disimpan"),
+        },
+    };
+
+    match KlienGateway::baru().mulai(&nomor, false).await {
+        Ok(s) => {
+            if !s.status.is_empty() {
+                let st = s.status.clone();
+                let _ = update!(n { status: st.as_str(), status_pada: Some(laravel::now()) }).await;
+            }
+            balasan::ok(json!({
+                "nomor": nomor,
+                "status": if s.status.is_empty() { n.status.clone() } else { s.status },
+                "qr": s.qr,
+                "pairing_code": s.pairing_code,
+            }))
+            .into_response()
+        }
+        Err(e) => galat_gateway(e),
+    }
+}
+
+async fn cari_unofficial(auth: &Auth<User>, nomor: &str) -> Result<Nomor, Response> {
+    wajib_login(auth).await?;
+    match Nomor::first_where(Nomor::nomor.eq(nomor)).await {
+        Ok(Some(n)) if n.jalur == "unofficial" => Ok(n),
+        Ok(_) => Err(balasan::galat(404, "Nomor unofficial tidak ditemukan")),
+        Err(_) => Err(balasan::galat(500, "Nomor tidak bisa dibaca")),
+    }
+}
+
+pub async fn status_unofficial(auth: Auth<User>, Params(nomor): Params<String>) -> Response {
+    let mut n = match cari_unofficial(&auth, &nomor).await {
+        Ok(n) => n,
+        Err(r) => return r,
+    };
+    match KlienGateway::baru().status(&nomor).await {
+        Ok(Some(s)) => {
+            if !s.status.is_empty() && s.status != n.status {
+                let st = s.status.clone();
+                let _ = update!(n { status: st.as_str(), status_pada: Some(laravel::now()) }).await;
+            }
+            balasan::ok(json!({
+                "nomor": nomor,
+                "status": if s.status.is_empty() { n.status.clone() } else { s.status },
+                "qr": s.qr,
+                "pairing_code": s.pairing_code,
+                "status_pada": n.status_pada.map(|t| t.as_second()),
+            }))
+            .into_response()
+        }
+        // Gateway tidak mengenal nomor ini / sedang mati: tampilkan status
+        // terakhir yang tersimpan di panel.
+        Ok(None) | Err(_) => balasan::ok(json!({
+            "nomor": nomor,
+            "status": n.status,
+            "qr": null,
+            "pairing_code": null,
+            "status_pada": n.status_pada.map(|t| t.as_second()),
+        }))
+        .into_response(),
+    }
+}
+
+pub async fn kode_unofficial(auth: Auth<User>, Params(nomor): Params<String>) -> Response {
+    if let Err(r) = cari_unofficial(&auth, &nomor).await {
+        return r;
+    }
+    match KlienGateway::baru().kode(&nomor).await {
+        Ok(kode) => balasan::ok(json!({ "nomor": nomor, "pairing_code": kode })).into_response(),
+        Err(e) => galat_gateway(e),
+    }
+}
+
+pub async fn hapus_unofficial(auth: Auth<User>, Params(nomor): Params<String>) -> Response {
+    let n = match cari_unofficial(&auth, &nomor).await {
+        Ok(n) => n,
+        Err(r) => return r,
+    };
+    if let Err(e) = KlienGateway::baru().hapus(&nomor).await {
+        return galat_gateway(e);
+    }
+    // Riwayat percakapan tidak boleh yatim: nomor yang sudah punya percakapan
+    // hanya ditandai terputus; baris dihapus hanya bila belum ada percakapan.
+    let punya_percakapan = Percakapan::query()
+        .filter(Percakapan::nomor_id.eq(n.id))
+        .count()
+        .await
+        .unwrap_or(0)
+        > 0;
+    if punya_percakapan {
+        let mut n = n;
+        match update!(n { status: "terputus", status_pada: Some(laravel::now()) }).await {
+            Ok(_) => laravel::http::StatusCode::NO_CONTENT.into_response(),
+            Err(_) => balasan::galat(500, "Nomor tidak bisa diperbarui"),
+        }
+    } else {
+        match n.delete().await {
+            Ok(_) => laravel::http::StatusCode::NO_CONTENT.into_response(),
+            Err(_) => balasan::galat(500, "Nomor tidak bisa dihapus"),
+        }
+    }
 }

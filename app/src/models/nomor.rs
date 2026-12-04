@@ -16,6 +16,7 @@ pub struct Nomor {
     #[default]
     pub auto_reply: bool,
     pub status: String,
+    pub status_pada: Option<Timestamp>,
     pub dibuat_pada: Timestamp,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

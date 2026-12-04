@@ -1,7 +1,7 @@
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::{kirim, masuk, mcp, pengaturan, tautan, token_mcp, usaha, nomor, template, webhook_kirim, percakapan};
+use crate::http::handlers::{gateway_internal, kirim, masuk, mcp, pengaturan, tautan, token_mcp, usaha, nomor, template, webhook_kirim, percakapan};
 
 
 async fn spa_index() -> Response {
@@ -39,6 +39,10 @@ pub fn routes(route: &mut Router) {
     route.post("/api/percakapan/{id}/balas-template", percakapan::balas_template);
     route.get("/api/nomor", nomor::index);
     route.patch("/api/nomor/{id}", nomor::update);
+    route.post("/api/nomor/unofficial", nomor::mulai_unofficial);
+    route.get("/api/nomor/unofficial/{nomor}/status", nomor::status_unofficial);
+    route.post("/api/nomor/unofficial/{nomor}/kode", nomor::kode_unofficial);
+    route.delete("/api/nomor/unofficial/{nomor}", nomor::hapus_unofficial);
     route.post("/api/kirim", kirim::store);
     route.get("/api/kirim", kirim::index);
     route.delete("/api/kirim/{id}", kirim::destroy);
@@ -47,6 +51,12 @@ pub fn routes(route: &mut Router) {
     route.delete("/api/mcp/token/{id}", token_mcp::destroy);
     route
         .post("/webhook/kirim", webhook_kirim::tangani)
+        .without_middleware::<PreventRequestForgery>();
+    route
+        .post("/internal/gateway/pesan", gateway_internal::tangani_pesan)
+        .without_middleware::<PreventRequestForgery>();
+    route
+        .post("/internal/gateway/status", gateway_internal::tangani_status)
         .without_middleware::<PreventRequestForgery>();
     route
         .post("/mcp", mcp::tangani)
