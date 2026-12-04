@@ -14,10 +14,13 @@ import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAuditRouteImport } from './routes/_app/audit'
 import { Route as AppKunciApiRouteImport } from './routes/_app/kunci-api'
+import { Route as AppNomorRouteImport } from './routes/_app/nomor'
 import { Route as AppPengaturanRouteImport } from './routes/_app/pengaturan'
 import { Route as AppPenggunaRouteImport } from './routes/_app/pengguna'
+import { Route as AppPercakapanRouteImport } from './routes/_app/percakapan'
 import { Route as AppProfilRouteImport } from './routes/_app/profil'
 import { Route as AppTagihanRouteImport } from './routes/_app/tagihan'
+import { Route as AppUsahaRouteImport } from './routes/_app/usaha'
 import { Route as AuthBerhasilRouteImport } from './routes/_auth/berhasil'
 import { Route as AuthDaftarRouteImport } from './routes/_auth/daftar'
 import { Route as AuthDuaFaktorRouteImport } from './routes/_auth/dua-faktor'
@@ -59,6 +62,11 @@ const AppKunciApiRoute = AppKunciApiRouteImport.update({
   path: '/kunci-api',
   getParentRoute: () => AppRoute,
 } as any)
+const AppNomorRoute = AppNomorRouteImport.update({
+  id: '/nomor',
+  path: '/nomor',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPengaturanRoute = AppPengaturanRouteImport.update({
   id: '/pengaturan',
   path: '/pengaturan',
@@ -69,6 +77,11 @@ const AppPenggunaRoute = AppPenggunaRouteImport.update({
   path: '/pengguna',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPercakapanRoute = AppPercakapanRouteImport.update({
+  id: '/percakapan',
+  path: '/percakapan',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppProfilRoute = AppProfilRouteImport.update({
   id: '/profil',
   path: '/profil',
@@ -77,6 +90,11 @@ const AppProfilRoute = AppProfilRouteImport.update({
 const AppTagihanRoute = AppTagihanRouteImport.update({
   id: '/tagihan',
   path: '/tagihan',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppUsahaRoute = AppUsahaRouteImport.update({
+  id: '/usaha',
+  path: '/usaha',
   getParentRoute: () => AppRoute,
 } as any)
 const AuthBerhasilRoute = AuthBerhasilRouteImport.update({
@@ -169,10 +187,13 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/audit': typeof AppAuditRoute
   '/kunci-api': typeof AppKunciApiRoute
+  '/nomor': typeof AppNomorRoute
   '/pengaturan': typeof AppPengaturanRouteWithChildren
   '/pengguna': typeof AppPenggunaRoute
+  '/percakapan': typeof AppPercakapanRoute
   '/profil': typeof AppProfilRoute
   '/tagihan': typeof AppTagihanRoute
+  '/usaha': typeof AppUsahaRoute
   '/berhasil': typeof AuthBerhasilRoute
   '/daftar': typeof AuthDaftarRoute
   '/dua-faktor': typeof AuthDuaFaktorRoute
@@ -195,9 +216,12 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/audit': typeof AppAuditRoute
   '/kunci-api': typeof AppKunciApiRoute
+  '/nomor': typeof AppNomorRoute
   '/pengguna': typeof AppPenggunaRoute
+  '/percakapan': typeof AppPercakapanRoute
   '/profil': typeof AppProfilRoute
   '/tagihan': typeof AppTagihanRoute
+  '/usaha': typeof AppUsahaRoute
   '/berhasil': typeof AuthBerhasilRoute
   '/daftar': typeof AuthDaftarRoute
   '/dua-faktor': typeof AuthDuaFaktorRoute
@@ -222,10 +246,13 @@ export interface FileRoutesById {
   '/_auth': typeof AuthRouteWithChildren
   '/_app/audit': typeof AppAuditRoute
   '/_app/kunci-api': typeof AppKunciApiRoute
+  '/_app/nomor': typeof AppNomorRoute
   '/_app/pengaturan': typeof AppPengaturanRouteWithChildren
   '/_app/pengguna': typeof AppPenggunaRoute
+  '/_app/percakapan': typeof AppPercakapanRoute
   '/_app/profil': typeof AppProfilRoute
   '/_app/tagihan': typeof AppTagihanRoute
+  '/_app/usaha': typeof AppUsahaRoute
   '/_auth/berhasil': typeof AuthBerhasilRoute
   '/_auth/daftar': typeof AuthDaftarRoute
   '/_auth/dua-faktor': typeof AuthDuaFaktorRoute
@@ -251,10 +278,13 @@ export interface FileRouteTypes {
     | '/'
     | '/audit'
     | '/kunci-api'
+    | '/nomor'
     | '/pengaturan'
     | '/pengguna'
+    | '/percakapan'
     | '/profil'
     | '/tagihan'
+    | '/usaha'
     | '/berhasil'
     | '/daftar'
     | '/dua-faktor'
@@ -277,9 +307,12 @@ export interface FileRouteTypes {
     | '/'
     | '/audit'
     | '/kunci-api'
+    | '/nomor'
     | '/pengguna'
+    | '/percakapan'
     | '/profil'
     | '/tagihan'
+    | '/usaha'
     | '/berhasil'
     | '/daftar'
     | '/dua-faktor'
@@ -303,10 +336,13 @@ export interface FileRouteTypes {
     | '/_auth'
     | '/_app/audit'
     | '/_app/kunci-api'
+    | '/_app/nomor'
     | '/_app/pengaturan'
     | '/_app/pengguna'
+    | '/_app/percakapan'
     | '/_app/profil'
     | '/_app/tagihan'
+    | '/_app/usaha'
     | '/_auth/berhasil'
     | '/_auth/daftar'
     | '/_auth/dua-faktor'
@@ -369,6 +405,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppKunciApiRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/nomor': {
+      id: '/_app/nomor'
+      path: '/nomor'
+      fullPath: '/nomor'
+      preLoaderRoute: typeof AppNomorRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/pengaturan': {
       id: '/_app/pengaturan'
       path: '/pengaturan'
@@ -383,6 +426,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPenggunaRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/percakapan': {
+      id: '/_app/percakapan'
+      path: '/percakapan'
+      fullPath: '/percakapan'
+      preLoaderRoute: typeof AppPercakapanRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/profil': {
       id: '/_app/profil'
       path: '/profil'
@@ -395,6 +445,13 @@ declare module '@tanstack/react-router' {
       path: '/tagihan'
       fullPath: '/tagihan'
       preLoaderRoute: typeof AppTagihanRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/usaha': {
+      id: '/_app/usaha'
+      path: '/usaha'
+      fullPath: '/usaha'
+      preLoaderRoute: typeof AppUsahaRouteImport
       parentRoute: typeof AppRoute
     }
     '/_auth/berhasil': {
@@ -548,20 +605,26 @@ const AppPengaturanRouteWithChildren = AppPengaturanRoute._addFileChildren(
 interface AppRouteChildren {
   AppAuditRoute: typeof AppAuditRoute
   AppKunciApiRoute: typeof AppKunciApiRoute
+  AppNomorRoute: typeof AppNomorRoute
   AppPengaturanRoute: typeof AppPengaturanRouteWithChildren
   AppPenggunaRoute: typeof AppPenggunaRoute
+  AppPercakapanRoute: typeof AppPercakapanRoute
   AppProfilRoute: typeof AppProfilRoute
   AppTagihanRoute: typeof AppTagihanRoute
+  AppUsahaRoute: typeof AppUsahaRoute
   AppIndexRoute: typeof AppIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppAuditRoute: AppAuditRoute,
   AppKunciApiRoute: AppKunciApiRoute,
+  AppNomorRoute: AppNomorRoute,
   AppPengaturanRoute: AppPengaturanRouteWithChildren,
   AppPenggunaRoute: AppPenggunaRoute,
+  AppPercakapanRoute: AppPercakapanRoute,
   AppProfilRoute: AppProfilRoute,
   AppTagihanRoute: AppTagihanRoute,
+  AppUsahaRoute: AppUsahaRoute,
   AppIndexRoute: AppIndexRoute,
 }
 
