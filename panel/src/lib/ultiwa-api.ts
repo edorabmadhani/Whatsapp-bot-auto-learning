@@ -11,6 +11,149 @@ export interface SetelanUltiwa {
   mode_jalur: 'cloud' | 'baileys' | 'campuran'
   mode_usaha: 'satu' | 'multi'
   nomor_pemilik: string | null
+  autoreply_kata_handoff: string[]
+  autoreply_jeda_detik: number
+}
+
+export interface ProviderAi {
+  id: number
+  nama: string
+  metode_auth: 'api_key' | 'oauth'
+  jenis_preset: string | null
+  base_url: string | null
+  api_key: string | null
+  oauth_access: string | null
+  oauth_refresh: string | null
+  oauth_kedaluwarsa_pada: number | null
+  status_koneksi: string
+  aktif: boolean
+  oauth_terkonfigurasi: boolean
+}
+
+export interface FungsiAi {
+  fungsi: string
+  provider_ai_id: number | null
+  model: string | null
+}
+
+export interface BankJawaban {
+  id: number
+  usaha_id: number
+  pemicu: string
+  jawaban: string
+  kata_unit: string | null
+  aktif: boolean
+}
+
+export interface SumberData {
+  id: number
+  usaha_id: number
+  nama: string
+  jenis: 'mcp' | 'http'
+  url: string
+  token: string | null
+  aktif: boolean
+}
+
+export interface LogAutoreply {
+  id: number
+  percakapan_id: number
+  pesan_id: number | null
+  keputusan: string
+  alasan: string
+  skor_bank: number | null
+  waktu: number
+}
+
+export interface SerahTerima {
+  id: number
+  percakapan_id: number
+  kontak: string
+  alasan: string
+  kata_pemicu: string | null
+  waktu: number
+  diberitahu_pada: number | null
+}
+
+export interface SesiLatihan {
+  id: number
+  usaha_id: number
+  mode: 'latihan' | 'ujian'
+  topik: string | null
+  status: 'berjalan' | 'selesai'
+  skor: number | null
+  lulus: boolean | null
+  ringkasan_juri: string | null
+  jumlah_giliran: number
+  dibuat_pada: number
+  selesai_pada: number | null
+}
+
+export interface PesanLatihan {
+  id: number
+  peran: 'siswa' | 'cs' | 'juri'
+  isi: string
+  skor_giliran: number | null
+  waktu: number
+}
+
+export interface UsulanBank {
+  id: number
+  sesi_id: number
+  pemicu: string
+  jawaban: string
+  kata_unit: string | null
+  status: 'menunggu' | 'disetujui' | 'ditolak'
+  bank_jawaban_id: number | null
+}
+
+export interface DetailLatihan extends SesiLatihan {
+  pesan: PesanLatihan[]
+  usulan: UsulanBank[]
+}
+
+export interface Grup {
+  id: number
+  nomor_id: number
+  nomor: string | null
+  jalur: string | null
+  usaha_id: number | null
+  usaha_nama: string | null
+  jid: string
+  nama: string
+  direkam: boolean
+  jam_terbit: string | null
+  template_report: string | null
+  gaya_bahasa: string | null
+  aktif: boolean
+  jumlah_pesan: number
+}
+
+export interface PesanGrup {
+  id: number
+  grup_id: number
+  pengirim: string
+  nama_pengirim: string | null
+  isi: string | null
+  waktu: number
+}
+
+export type StatusReport = 'draf' | 'menunggu' | 'disetujui' | 'ditolak' | 'terkirim' | 'gagal'
+
+export interface ReportGrup {
+  id: number
+  grup_id: number
+  grup_nama: string | null
+  grup_jid: string | null
+  nomor: string | null
+  periode_mulai: number
+  periode_selesai: number
+  isi: string
+  status: StatusReport
+  dibuat_pada: number
+  disetujui_pada: number | null
+  dikirim_pada: number | null
+  galat: string | null
 }
 
 export interface Usaha {
@@ -31,6 +174,14 @@ export interface Nomor {
   dipakai_sistem_lama: boolean
   auto_reply: boolean
   status: string
+}
+
+export interface StatusUnofficial {
+  nomor: string
+  status: string
+  qr: string | null
+  pairing_code: string | null
+  status_pada: number | null
 }
 
 export interface TemplatePesan {
@@ -109,4 +260,37 @@ export function formatWaktu(epochDetik: number | null): string {
 export function formatJam(epochDetik: number | null): string {
   if (!epochDetik) return ''
   return new Date(epochDetik * 1000).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+}
+
+export interface RingkasanData {
+  hari_ini: { pesan_masuk: number; dijawab_bank: number; dijawab_ai: number; handoff: number }
+  nomor: Array<{
+    id: number
+    nomor: string
+    jalur: string
+    status: string
+    usaha_id: number | null
+    label: string | null
+    auto_reply: boolean
+  }>
+  report_menunggu: {
+    jumlah: number
+    daftar: Array<{
+      id: number
+      grup_id: number
+      grup_nama: string | null
+      status: string
+      dibuat_pada: number
+      periode_mulai: number
+      periode_selesai: number
+    }>
+  }
+}
+
+export interface TokenMcp {
+  id: number
+  nama: string
+  cakupan: string
+  terakhir_dipakai_pada: number | string | null
+  dicabut_pada: number | string | null
 }
