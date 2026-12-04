@@ -6,7 +6,7 @@ use serde_json::json;
 
 use crate::http::balasan;
 use crate::kirim::{GalatKirim, KlienKirim};
-use crate::models::{KoneksiKirim, User, samarkan};
+use crate::models::{KoneksiKirim, Nomor, User, samarkan};
 
 async fn wajib_login(auth: &Auth<User>) -> Result<User, Response> {
     match auth.user().await {
@@ -69,6 +69,9 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<SimpanKirim>) -> Respon
     }
     .await;
 
+    if let Ok(k) = &hasil {
+        let _ = Nomor::dari_koneksi(k).await;
+    }
     match hasil {
         Ok(k) => (
             StatusCode::CREATED,
@@ -96,9 +99,20 @@ pub async fn destroy(auth: Auth<User>, Params(id): Params<u64>) -> Response {
     if let Err(r) = wajib_login(&auth).await {
         return r;
     }
+    // Tangkap id nomor dulu: FK null_on_delete menghapus tautannya saat koneksi dihapus.
+    let nomor_terkait = Nomor::first_where(Nomor::koneksi_kirim_id.eq(id))
+        .await
+        .ok()
+        .flatten()
+        .map(|n| n.id);
     match KoneksiKirim::find(id).await {
         Ok(Some(k)) => match k.delete().await {
-            Ok(_) => StatusCode::NO_CONTENT.into_response(),
+            Ok(_) => {
+                if let Some(nid) = nomor_terkait {
+                    let _ = Nomor::tandai_terputus(nid).await;
+                }
+                StatusCode::NO_CONTENT.into_response()
+            }
             Err(_) => balasan::galat(500, "Koneksi Kirim tidak bisa dihapus"),
         },
         Ok(None) => balasan::galat(404, "Koneksi Kirim tidak ditemukan"),

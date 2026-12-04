@@ -1,4 +1,5 @@
 mod koneksi_kirim;
+pub mod nomor;
 mod pengaturan;
 mod tautan_masuk;
 mod token_mcp;
@@ -10,4 +11,5 @@ pub use pengaturan::{ModeJalur, ModeUsaha, Pengaturan, SetelanUltiwa, nomor_vali
 pub use tautan_masuk::TautanMasuk;
 pub use token_mcp::{TokenMcp, hash_token};
 pub use user::{User, UserFactory};
+pub use nomor::Nomor;
 pub use usaha::Usaha;
