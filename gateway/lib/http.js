@@ -84,6 +84,18 @@ export function buatServer({ manager, token }) {
         const hasil = await manager.kirim(cocokKirim[1], String(body.tujuan), String(body.isi), body.idempotency_key || null);
         return kirim(res, 200, hasil);
       }
+      const cocokGrup = path.match(/^\/nomor\/(\d+)\/grup$/);
+      if (req.method === 'GET' && cocokGrup) {
+        const hasil = await manager.daftarGrup(cocokGrup[1]);
+        return kirim(res, 200, hasil);
+      }
+      const cocokKirimGrup = path.match(/^\/nomor\/(\d+)\/kirim-grup$/);
+      if (req.method === 'POST' && cocokKirimGrup) {
+        const body = await bacaBody(req);
+        if (!body.jid || !body.isi) return kirim(res, 422, null, 'jid dan isi wajib diisi');
+        const hasil = await manager.kirimGrup(cocokKirimGrup[1], String(body.jid), String(body.isi), body.idempotency_key || null);
+        return kirim(res, 200, hasil);
+      }
       const cocokHapus = path.match(/^\/nomor\/(\d+)$/);
       if (req.method === 'DELETE' && cocokHapus) {
         await manager.berhenti(cocokHapus[1], { hapusSesi: true });

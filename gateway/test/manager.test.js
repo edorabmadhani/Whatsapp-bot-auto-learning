@@ -30,6 +30,12 @@ function pabrikPalsu() {
         return { key: { id: `ID${this.terkirim.length}` } };
       },
       async requestPairingCode() { return 'KODE1234'; },
+      async groupFetchAllParticipating() {
+        return {
+          '120363111@g.us': { id: '120363111@g.us', subject: 'Grup Satu', participants: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] },
+          '120363222@g.us': { id: '120363222@g.us', subject: 'Grup Dua', participants: [{ id: 'a' }] },
+        };
+      },
       async logout() { this.logoutDipanggil = true; },
       end() {},
     };
@@ -146,6 +152,37 @@ test('kirim dedupe berdasarkan idempotency_key', async () => {
   assert.equal(pabrik.daftar[0].terkirim.length, 1);
   assert.equal(pabrik.daftar[0].terkirim[0].jid, '628222333444@s.whatsapp.net');
   await assert.rejects(() => m.kirim('628999888777', '628222333444', 'x', 'key-2'), (e) => e.kode === 'tidak-terhubung');
+});
+
+test('daftar grup dari socket: jid, nama, hitungan peserta', async () => {
+  const { m, pabrik } = manajerUji();
+  await m.mulai('628111000111');
+  pabrik.daftar[0].handlers.onUpdate({ connection: 'open' });
+  const grup = await m.daftarGrup('628111000111');
+  assert.deepEqual(grup, [
+    { jid: '120363111@g.us', nama: 'Grup Satu', peserta: 3 },
+    { jid: '120363222@g.us', nama: 'Grup Dua', peserta: 1 },
+  ]);
+  await assert.rejects(() => m.daftarGrup('628999888777'), (e) => e.kode === 'tidak-terhubung');
+});
+
+test('kirim grup: JID apa adanya + dedupe idempotency_key', async () => {
+  const { m, pabrik } = manajerUji();
+  await m.mulai('628111000111');
+  pabrik.daftar[0].handlers.onUpdate({ connection: 'open' });
+  const a = await m.kirimGrup('628111000111', '120363111@g.us', 'isi report', 'report-7');
+  const b = await m.kirimGrup('628111000111', '120363111@g.us', 'isi report', 'report-7');
+  assert.deepEqual(a, b);
+  assert.equal(pabrik.daftar[0].terkirim.length, 1);
+  assert.equal(pabrik.daftar[0].terkirim[0].jid, '120363111@g.us');
+  assert.deepEqual(pabrik.daftar[0].terkirim[0].isi, { text: 'isi report' });
+  // Key sama dengan kirim 1-on-1 tidak bentrok (ruang kunci berbeda).
+  await m.kirim('628111000111', '628222333444', 'halo', 'report-7');
+  assert.equal(pabrik.daftar[0].terkirim.length, 2);
+  await assert.rejects(
+    () => m.kirimGrup('628999888777', '120363111@g.us', 'x', 'k'),
+    (e) => e.kode === 'tidak-terhubung',
+  );
 });
 
 test('nomor DANWA ditolak; start kedua untuk nomor aktif ditolak', async () => {

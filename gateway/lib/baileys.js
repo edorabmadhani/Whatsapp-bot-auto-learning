@@ -119,6 +119,7 @@ export function buatFactoryBaileys({ dirSesi }) {
 
     return {
       sendMessage: (jid, isi) => sock.sendMessage(jid, isi),
+      groupFetchAllParticipating: () => sock.groupFetchAllParticipating(),
       requestPairingCode: async (n) => {
         if (state.creds.registered) throw new Error('Nomor sudah terdaftar — pairing code tidak tersedia');
         return sock.requestPairingCode(n);

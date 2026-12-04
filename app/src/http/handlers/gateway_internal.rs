@@ -10,7 +10,60 @@ use sha2::{Digest, Sha256};
 use crate::gateway::KlienGateway;
 use crate::http::balasan;
 use crate::jalur::PesanMasuk;
-use crate::models::Nomor;
+use crate::models::{Grup, Nomor, PesanGrup};
+
+/// Simpan satu pesan grup masuk bila grupnya terdaftar + direkam + aktif.
+/// Mengembalikan true bila baris baru benar-benar tersimpan (dedupe
+/// `id_eksternal` per grup: pengiriman ulang tidak menggandakan).
+async fn simpan_pesan_grup(nomor: &Nomor, jid: &str, body: &Value) -> laravel::Result<bool> {
+    if jid.is_empty() {
+        return Ok(false);
+    }
+    let Some(mut grup) = Grup::query()
+        .filter(Grup::nomor_id.eq(nomor.id) & Grup::jid.eq(jid.to_owned()))
+        .first()
+        .await?
+    else {
+        return Ok(false);
+    };
+    if !grup.direkam || !grup.aktif {
+        return Ok(false);
+    }
+    // Segarkan nama grup dari payload bila berubah (best-effort).
+    if let Some(nama) = teks_dari(body, &["nama_grup"]) {
+        if grup.nama != nama {
+            let nama = nama.to_owned();
+            let _ = update!(grup { nama: nama.as_str() }).await;
+        }
+    }
+    let Some(pengirim) = teks_dari(body, &["pengirim"]) else {
+        return Ok(false);
+    };
+    let id_eksternal = teks_dari(body, &["id_eksternal"]).map(str::to_owned);
+    if let Some(id_ext) = id_eksternal.as_deref() {
+        let sudah = PesanGrup::query()
+            .filter(PesanGrup::grup_id.eq(grup.id) & PesanGrup::id_eksternal.eq(id_ext.to_owned()))
+            .first()
+            .await?;
+        if sudah.is_some() {
+            return Ok(false);
+        }
+    }
+    let waktu = body
+        .get("waktu")
+        .and_then(|w| w.as_i64())
+        .unwrap_or_else(|| laravel::now().timestamp().as_second());
+    laravel::model::create!(PesanGrup {
+        grup_id: grup.id,
+        pengirim: pengirim,
+        nama_pengirim: teks_dari(body, &["nama_kontak"]),
+        isi: teks_dari(body, &["teks"]),
+        id_eksternal: id_eksternal.as_deref(),
+        waktu: crate::models::percakapan::dari_epoch(waktu),
+    })
+    .await?;
+    Ok(true)
+}
 
 /// Perbandingan constant-time lewat hash kedua sisi (pola webhook Kirim).
 fn token_sama(a: &str, b: &str) -> bool {
@@ -71,14 +124,16 @@ pub async fn tangani_pesan(request: Request) -> Response {
 
     let grup = body.get("grup").and_then(Value::as_bool).unwrap_or(false);
     if grup {
-        // Rencana 6 akan mengecek tabel grup di titik ini. Selama belum ada,
-        // tidak ada grup yang terdaftar → akui (200) tapi jangan simpan.
-        tracing::info!(
-            grup_id = body.get("grup_id").and_then(|v| v.as_str()).unwrap_or(""),
-            "pesan grup gateway diakui dan dibuang (grup belum terdaftar, seam rencana 6)"
-        );
-        return balasan::ok(json!({ "diterima": true, "disimpan": false, "alasan": "grup-belum-terdaftar" }))
-            .into_response();
+        // Rencana 6: simpan HANYA bila grup terdaftar untuk nomor ini DAN
+        // pemilik menyalakan `direkam`. Selain itu akui (200) tapi buang —
+        // perilaku seam Rencana 3 tidak berubah.
+        let jid = teks_dari(&body, &["grup_id"]).unwrap_or("");
+        return match simpan_pesan_grup(&nomor, jid, &body).await {
+            Ok(disimpan) => {
+                balasan::ok(json!({ "diterima": true, "disimpan": disimpan })).into_response()
+            }
+            Err(_) => balasan::galat(500, "Pesan grup tidak bisa disimpan"),
+        };
     }
 
     let Some(pengirim) = teks_dari(&body, &["pengirim"]) else {
@@ -105,7 +160,7 @@ pub async fn tangani_pesan(request: Request) -> Response {
         media,
         waktu,
     };
-    match crate::percakapan::impor(&nomor, &masuk, id_eksternal.as_deref(), nama.as_deref()).await {
+    match crate::percakapan::proses_masuk_baru(&nomor, &masuk, id_eksternal.as_deref(), nama.as_deref()).await {
         Ok(baru) => balasan::ok(json!({ "diterima": true, "disimpan": baru })).into_response(),
         Err(_) => balasan::galat(500, "Pesan gateway tidak bisa disimpan"),
     }

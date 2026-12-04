@@ -13,6 +13,13 @@ pub enum GalatGateway {
 }
 
 #[derive(Debug, Clone, Default)]
+pub struct GrupGateway {
+    pub jid: String,
+    pub nama: Option<String>,
+    pub peserta: u64,
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct StatusGateway {
     pub status: String,
     pub qr: Option<String>,
@@ -138,6 +145,60 @@ impl KlienGateway {
                     .accept_json()
                     .json(serde_json::json!({
                         "tujuan": tujuan,
+                        "isi": isi,
+                        "idempotency_key": idempotensi,
+                    }))
+                    .timeout(20.seconds())
+                    .await,
+            )
+            .await?;
+        Ok(data["id"].as_str().unwrap_or_default().to_owned())
+    }
+
+    /// Daftar grup yang diikuti nomor ini di gateway.
+    pub async fn daftar_grup(&self, nomor: &str) -> Result<Vec<GrupGateway>, GalatGateway> {
+        let data = self
+            .tangani(
+                client::get(format!("{}/nomor/{}/grup", self.base, nomor))
+                    .header("x-gateway-token", &self.token)
+                    .accept_json()
+                    .timeout(20.seconds())
+                    .await,
+            )
+            .await?;
+        let daftar = data
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|g| {
+                        Some(GrupGateway {
+                            jid: g["jid"].as_str()?.to_owned(),
+                            nama: g["nama"].as_str().map(str::to_owned),
+                            peserta: g["peserta"].as_u64().unwrap_or(0),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(daftar)
+    }
+
+    /// Kirim teks ke grup (JID apa adanya) lewat nomor unofficial.
+    /// Mengembalikan id pesan WA. Dipakai HANYA oleh report::kirim_ke_grup.
+    pub async fn kirim_grup(
+        &self,
+        nomor: &str,
+        jid: &str,
+        isi: &str,
+        idempotensi: &str,
+    ) -> Result<String, GalatGateway> {
+        let data = self
+            .tangani(
+                client::post(format!("{}/nomor/{}/kirim-grup", self.base, nomor))
+                    .header("x-gateway-token", &self.token)
+                    .accept_json()
+                    .json(serde_json::json!({
+                        "jid": jid,
                         "isi": isi,
                         "idempotency_key": idempotensi,
                     }))

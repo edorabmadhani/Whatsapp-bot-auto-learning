@@ -19,8 +19,12 @@ function pabrikPalsu() {
     const sock = {
       nomor,
       handlers,
-      async sendMessage() { return { key: { id: 'ID1' } }; },
+      terkirimGrup: [],
+      async sendMessage(jid, isi) { this.terkirimGrup.push({ jid, isi }); return { key: { id: 'ID1' } }; },
       async requestPairingCode() { return 'KODE1234'; },
+      async groupFetchAllParticipating() {
+        return { '120363111@g.us': { id: '120363111@g.us', subject: 'Grup HTTP', participants: [{ id: 'a' }, { id: 'b' }] } };
+      },
       async logout() {},
       end() {},
     };
@@ -81,6 +85,37 @@ test('token benar: mulai tautan, status, daftar, hapus', async () => {
   assert.equal(hapus.status, 200);
   const kosong = await panggil('/nomor', { token: TOKEN });
   assert.equal(kosong.json.data.length, 0);
+});
+
+test('grup lewat HTTP: daftar + kirim-grup + dedupe, token wajib', async () => {
+  const mulai = await panggil('/nomor', { method: 'POST', token: TOKEN, body: { nomor: '628111000222' } });
+  assert.equal(mulai.status, 200);
+  const sock = pabrikDaftar[pabrikDaftar.length - 1];
+  sock.handlers.onUpdate({ connection: 'open' });
+
+  const tanpaToken = await panggil('/nomor/628111000222/grup');
+  assert.equal(tanpaToken.status, 401);
+  const daftar = await panggil('/nomor/628111000222/grup', { token: TOKEN });
+  assert.equal(daftar.status, 200);
+  assert.deepEqual(daftar.json.data, [{ jid: '120363111@g.us', nama: 'Grup HTTP', peserta: 2 }]);
+
+  const kirim1 = await panggil('/nomor/628111000222/kirim-grup', {
+    method: 'POST', token: TOKEN,
+    body: { jid: '120363111@g.us', isi: 'report grup', idempotency_key: 'report-1' },
+  });
+  assert.equal(kirim1.status, 200);
+  const kirim2 = await panggil('/nomor/628111000222/kirim-grup', {
+    method: 'POST', token: TOKEN,
+    body: { jid: '120363111@g.us', isi: 'report grup', idempotency_key: 'report-1' },
+  });
+  assert.equal(kirim2.status, 200);
+  assert.equal(sock.terkirimGrup.length, 1);
+  assert.equal(sock.terkirimGrup[0].jid, '120363111@g.us');
+  const kosong = await panggil('/nomor/628111000222/kirim-grup', {
+    method: 'POST', token: TOKEN, body: { jid: '120363111@g.us' },
+  });
+  assert.equal(kosong.status, 422);
+  await panggil('/nomor/628111000222', { method: 'DELETE', token: TOKEN });
 });
 
 test('nomor DANWA ditolak lewat HTTP 422', async () => {

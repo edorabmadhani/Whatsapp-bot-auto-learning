@@ -228,6 +228,39 @@ export class NomorManager {
     return ringkas;
   }
 
+  async daftarGrup(nomor) {
+    const e = this.entri.get(nomor);
+    if (!e || e.status !== 'connected' || !e.socket) {
+      throw new GalatGateway('tidak-terhubung', 'Nomor tidak terhubung ke gateway');
+    }
+    if (typeof e.socket.groupFetchAllParticipating !== 'function') {
+      throw new GalatGateway('tidak-didukung', 'Socket tidak mendukung daftar grup');
+    }
+    const semua = await e.socket.groupFetchAllParticipating();
+    return Object.entries(semua || {}).map(([jid, meta]) => ({
+      jid,
+      nama: meta?.subject || meta?.name || null,
+      peserta: Array.isArray(meta?.participants) ? meta.participants.length : 0,
+    }));
+  }
+
+  async kirimGrup(nomor, jid, isi, idempotencyKey) {
+    // Kunci dedupe diberi awalan grup| supaya tidak bentrok dengan kirim 1-on-1.
+    const kunci = `${nomor}|grup|${jid}|${idempotencyKey || ''}`;
+    if (idempotencyKey && this.terkirim.has(kunci)) {
+      return this.terkirim.get(kunci);
+    }
+    const e = this.entri.get(nomor);
+    if (!e || e.status !== 'connected' || !e.socket) {
+      throw new GalatGateway('tidak-terhubung', 'Nomor tidak terhubung ke gateway');
+    }
+    // JID grup dipakai apa adanya (sudah berakhiran @g.us).
+    const hasil = await e.socket.sendMessage(jid, { text: isi });
+    const ringkas = { id: hasil?.key?.id || `wa-${idempotencyKey || Date.now()}` };
+    if (idempotencyKey) this.terkirim.set(kunci, ringkas);
+    return ringkas;
+  }
+
   async berhenti(nomor, { hapusSesi = false } = {}) {
     const e = this.entri.get(nomor);
     if (!e) return false;
