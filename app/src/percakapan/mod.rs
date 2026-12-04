@@ -75,6 +75,37 @@ pub async fn impor(
     Ok(true)
 }
 
+/// Impor + jalankan mesin auto-reply bila pesan benar-benar baru.
+/// Inilah pintu bersama ketiga jalur masuk (webhook Kirim, sinkron Kirim,
+/// endpoint internal gateway). Pesan grup dan pesan dari nomor sendiri
+/// tidak pernah memicu auto-reply di Rencana 4.
+pub async fn proses_masuk_baru(
+    nomor: &Nomor,
+    masuk: &PesanMasuk,
+    id_eksternal: Option<&str>,
+    nama_kontak: Option<&str>,
+) -> laravel::Result<bool> {
+    let baru = impor(nomor, masuk, id_eksternal, nama_kontak).await?;
+    if !baru || masuk.grup || masuk.pengirim == nomor.nomor {
+        return Ok(baru);
+    }
+    if let Ok(Some(percakapan)) = Percakapan::query()
+        .filter(Percakapan::nomor_id.eq(nomor.id) & Percakapan::kontak.eq(masuk.pengirim.as_str()))
+        .first()
+        .await
+    {
+        if let Ok(Some(pesan)) = Pesan::query()
+            .filter(Pesan::percakapan_id.eq(percakapan.id) & Pesan::arah.eq("masuk"))
+            .order_by(Pesan::id.desc())
+            .first()
+            .await
+        {
+            crate::autoreply::proses(nomor, &percakapan, &pesan).await;
+        }
+    }
+    Ok(baru)
+}
+
 /// Simpan pesan keluar yang baru terkirim dan majukan penanda percakapan.
 pub async fn simpan_keluar(
     percakapan: &Percakapan,
@@ -231,7 +262,7 @@ pub async fn sinkron_koneksi(k: &crate::models::KoneksiKirim) -> laravel::Result
                 continue;
             }
             if let Some((masuk, id, nama_k)) = normalisasi_pesan(nomor.id, &kontak, nama.as_deref(), m) {
-                if impor(&nomor, &masuk, id.as_deref(), nama_k.as_deref()).await? {
+                if proses_masuk_baru(&nomor, &masuk, id.as_deref(), nama_k.as_deref()).await? {
                     baru += 1;
                 }
             }

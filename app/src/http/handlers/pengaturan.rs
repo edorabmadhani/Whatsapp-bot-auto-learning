@@ -21,6 +21,8 @@ pub async fn index(auth: Auth<User>) -> Response {
             "mode_jalur": s.mode_jalur,
             "mode_usaha": s.mode_usaha,
             "nomor_pemilik": s.nomor_pemilik,
+            "autoreply_kata_handoff": crate::autoreply::kata_handoff().await,
+            "autoreply_jeda_detik": crate::autoreply::jeda_detik().await,
         }))
         .into_response(),
         Err(_) => balasan::galat(500, "Pengaturan tidak bisa dibaca"),
@@ -33,6 +35,8 @@ pub struct UbahPengaturan {
     pub mode_jalur: Option<String>,
     pub mode_usaha: Option<String>,
     pub nomor_pemilik: Option<String>,
+    pub autoreply_kata_handoff: Option<Vec<String>>,
+    pub autoreply_jeda_detik: Option<i64>,
 }
 
 pub async fn update(auth: Auth<User>, Valid(input): Valid<UbahPengaturan>) -> Response {
@@ -62,6 +66,22 @@ pub async fn update(auth: Auth<User>, Valid(input): Valid<UbahPengaturan>) -> Re
         } else if !nomor_valid(v) {
             return balasan::galat(422, "nomor_pemilik harus berformat 62 diikuti 8-13 digit");
         } else if Pengaturan::simpan("nomor_pemilik", v).await.is_err() {
+            return balasan::galat(500, "Pengaturan tidak bisa disimpan");
+        }
+    }
+
+    if let Some(kata) = &input.autoreply_kata_handoff {
+        let bersih: Vec<String> = kata.iter().map(|k| k.trim().to_lowercase()).filter(|k| !k.is_empty()).collect();
+        let nilai = serde_json::to_string(&bersih).unwrap_or_else(|_| "[]".to_owned());
+        if Pengaturan::simpan("autoreply.kata_handoff", &nilai).await.is_err() {
+            return balasan::galat(500, "Pengaturan tidak bisa disimpan");
+        }
+    }
+    if let Some(jeda) = input.autoreply_jeda_detik {
+        if jeda < 0 {
+            return balasan::galat(422, "autoreply_jeda_detik tidak boleh negatif");
+        }
+        if Pengaturan::simpan("autoreply.jeda_detik", &jeda.to_string()).await.is_err() {
             return balasan::galat(500, "Pengaturan tidak bisa disimpan");
         }
     }

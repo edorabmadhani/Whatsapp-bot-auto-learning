@@ -101,7 +101,7 @@ pub async fn tangani(request: Request) -> Response {
         waktu,
     };
 
-    match crate::percakapan::impor(&nomor, &masuk, id_eksternal.as_deref(), nama.as_deref()).await {
+    match crate::percakapan::proses_masuk_baru(&nomor, &masuk, id_eksternal.as_deref(), nama.as_deref()).await {
         Ok(baru) => balasan::ok(json!({ "diterima": true, "baru": baru })).into_response(),
         Err(_) => balasan::galat(500, "Pesan masuk tidak bisa disimpan"),
     }

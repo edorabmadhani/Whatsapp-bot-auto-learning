@@ -96,6 +96,15 @@ impl Pengaturan {
         Ok(())
     }
 
+    /// Nilai mentah satu kunci pengaturan (None bila belum diatur).
+    pub async fn nilai(kunci: &str) -> laravel::Result<Option<String>> {
+        let rows: Vec<Baris> = db::table("pengaturan")
+            .filter(db::col("kunci").eq(kunci))
+            .get()
+            .await?;
+        Ok(rows.into_iter().next().map(|b| b.nilai))
+    }
+
     pub async fn hapus(kunci: &str) -> laravel::Result<()> {
         db::table("pengaturan")
             .filter(db::col("kunci").eq(kunci))
