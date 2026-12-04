@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Building2, ChartNoAxesCombined, KeyRound, LayoutDashboard, MessagesSquare, Phone, Puzzle, ReceiptText, ScrollText, Settings, UserCircle } from 'lucide-react'
+import { BookOpenText, Bot, FileText, GraduationCap, Building2, Handshake, KeyRound, LayoutDashboard, MessagesSquare, Phone, ScrollText, Settings, UserCircle, Users } from 'lucide-react'
 import type { Izin } from './peran'
 
 export type ItemMenu = {
@@ -32,7 +32,7 @@ export const MENU: GrupMenu[] = [
   {
     judul: 'Beranda',
     item: [
-      { judul: 'Dasbor Modern', href: '/', icon: LayoutDashboard, izin: 'dasbor.lihat' },
+      { judul: 'Ringkasan', href: '/', icon: LayoutDashboard, izin: 'dasbor.lihat' },
     ],
   },
   {
@@ -41,6 +41,13 @@ export const MENU: GrupMenu[] = [
       { judul: 'Percakapan', href: '/percakapan', icon: MessagesSquare, izin: 'dasbor.lihat' },
       { judul: 'Nomor', href: '/nomor', icon: Phone, izin: 'dasbor.lihat' },
       { judul: 'Usaha', href: '/usaha', icon: Building2, izin: 'dasbor.lihat' },
+      { judul: 'Bank Jawaban', href: '/bank', icon: BookOpenText, izin: 'dasbor.lihat' },
+      { judul: 'Latihan & Ujian', href: '/latihan', icon: GraduationCap, izin: 'dasbor.lihat' },
+      { judul: 'Grup', href: '/grup', icon: Users, izin: 'dasbor.lihat' },
+      { judul: 'Report', href: '/report', icon: FileText, izin: 'dasbor.lihat' },
+      { judul: 'Pengaturan AI', href: '/pengaturan-ai', icon: Bot, izin: 'dasbor.lihat' },
+      { judul: 'Serah Terima', href: '/serah-terima', icon: Handshake, izin: 'dasbor.lihat' },
+      { judul: 'Log Auto-reply', href: '/log-autoreply', icon: ScrollText, izin: 'dasbor.lihat' },
     ],
   },
   {
@@ -48,11 +55,7 @@ export const MENU: GrupMenu[] = [
     item: [
       { judul: 'Profil Saya', href: '/profil', icon: UserCircle, izin: 'profil.lihat' },
       { judul: 'Pengaturan', href: '/pengaturan', icon: Settings, izin: 'pengaturan.lihat' },
-      { judul: 'Pusat Laporan', href: '/laporan', icon: ChartNoAxesCombined, izin: 'laporan.lihat' },
-      { judul: 'Jejak Audit', href: '/audit', icon: ScrollText, izin: 'audit.lihat' },
-      { judul: 'Integrasi', href: '/integrasi', icon: Puzzle, izin: 'pengaturan.lihat' },
       { judul: 'Kunci API', href: '/kunci-api', icon: KeyRound, izin: 'pengaturan.lihat' },
-      { judul: 'Tagihan', href: '/tagihan', icon: ReceiptText, izin: 'pengaturan.lihat' },
     ],
   },
 ]

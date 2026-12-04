@@ -12,14 +12,18 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
-import { Route as AppAuditRouteImport } from './routes/_app/audit'
+import { Route as AppBankRouteImport } from './routes/_app/bank'
+import { Route as AppGrupRouteImport } from './routes/_app/grup'
 import { Route as AppKunciApiRouteImport } from './routes/_app/kunci-api'
+import { Route as AppLatihanRouteImport } from './routes/_app/latihan'
+import { Route as AppLogAutoreplyRouteImport } from './routes/_app/log-autoreply'
 import { Route as AppNomorRouteImport } from './routes/_app/nomor'
 import { Route as AppPengaturanRouteImport } from './routes/_app/pengaturan'
-import { Route as AppPenggunaRouteImport } from './routes/_app/pengguna'
+import { Route as AppPengaturanAiRouteImport } from './routes/_app/pengaturan-ai'
 import { Route as AppPercakapanRouteImport } from './routes/_app/percakapan'
 import { Route as AppProfilRouteImport } from './routes/_app/profil'
-import { Route as AppTagihanRouteImport } from './routes/_app/tagihan'
+import { Route as AppReportRouteImport } from './routes/_app/report'
+import { Route as AppSerahTerimaRouteImport } from './routes/_app/serah-terima'
 import { Route as AppUsahaRouteImport } from './routes/_app/usaha'
 import { Route as AuthBerhasilRouteImport } from './routes/_auth/berhasil'
 import { Route as AuthDaftarRouteImport } from './routes/_auth/daftar'
@@ -31,12 +35,6 @@ import { Route as AuthMasukRouteImport } from './routes/_auth/masuk'
 import { Route as AuthPerawatanRouteImport } from './routes/_auth/perawatan'
 import { Route as AuthSegeraRouteImport } from './routes/_auth/segera'
 import { Route as AppPengaturanIndexRouteImport } from './routes/_app/pengaturan/index'
-import { Route as AppPengaturanMerekRouteImport } from './routes/_app/pengaturan/merek'
-import { Route as AppPengaturanNotifikasiRouteImport } from './routes/_app/pengaturan/notifikasi'
-import { Route as AppPengaturanSeoRouteImport } from './routes/_app/pengaturan/seo'
-import { Route as AppPengaturanSurelRouteImport } from './routes/_app/pengaturan/surel'
-import { Route as AppPengaturanTampilanRouteImport } from './routes/_app/pengaturan/tampilan'
-import { Route as AppPengaturanTelegramRouteImport } from './routes/_app/pengaturan/telegram'
 import { Route as AppPengaturanUltiwaRouteImport } from './routes/_app/pengaturan/ultiwa'
 
 const AppRoute = AppRouteImport.update({
@@ -52,14 +50,29 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
-const AppAuditRoute = AppAuditRouteImport.update({
-  id: '/audit',
-  path: '/audit',
+const AppBankRoute = AppBankRouteImport.update({
+  id: '/bank',
+  path: '/bank',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppGrupRoute = AppGrupRouteImport.update({
+  id: '/grup',
+  path: '/grup',
   getParentRoute: () => AppRoute,
 } as any)
 const AppKunciApiRoute = AppKunciApiRouteImport.update({
   id: '/kunci-api',
   path: '/kunci-api',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLatihanRoute = AppLatihanRouteImport.update({
+  id: '/latihan',
+  path: '/latihan',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLogAutoreplyRoute = AppLogAutoreplyRouteImport.update({
+  id: '/log-autoreply',
+  path: '/log-autoreply',
   getParentRoute: () => AppRoute,
 } as any)
 const AppNomorRoute = AppNomorRouteImport.update({
@@ -72,9 +85,9 @@ const AppPengaturanRoute = AppPengaturanRouteImport.update({
   path: '/pengaturan',
   getParentRoute: () => AppRoute,
 } as any)
-const AppPenggunaRoute = AppPenggunaRouteImport.update({
-  id: '/pengguna',
-  path: '/pengguna',
+const AppPengaturanAiRoute = AppPengaturanAiRouteImport.update({
+  id: '/pengaturan-ai',
+  path: '/pengaturan-ai',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPercakapanRoute = AppPercakapanRouteImport.update({
@@ -87,9 +100,14 @@ const AppProfilRoute = AppProfilRouteImport.update({
   path: '/profil',
   getParentRoute: () => AppRoute,
 } as any)
-const AppTagihanRoute = AppTagihanRouteImport.update({
-  id: '/tagihan',
-  path: '/tagihan',
+const AppReportRoute = AppReportRouteImport.update({
+  id: '/report',
+  path: '/report',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSerahTerimaRoute = AppSerahTerimaRouteImport.update({
+  id: '/serah-terima',
+  path: '/serah-terima',
   getParentRoute: () => AppRoute,
 } as any)
 const AppUsahaRoute = AppUsahaRouteImport.update({
@@ -147,36 +165,6 @@ const AppPengaturanIndexRoute = AppPengaturanIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppPengaturanRoute,
 } as any)
-const AppPengaturanMerekRoute = AppPengaturanMerekRouteImport.update({
-  id: '/merek',
-  path: '/merek',
-  getParentRoute: () => AppPengaturanRoute,
-} as any)
-const AppPengaturanNotifikasiRoute = AppPengaturanNotifikasiRouteImport.update({
-  id: '/notifikasi',
-  path: '/notifikasi',
-  getParentRoute: () => AppPengaturanRoute,
-} as any)
-const AppPengaturanSeoRoute = AppPengaturanSeoRouteImport.update({
-  id: '/seo',
-  path: '/seo',
-  getParentRoute: () => AppPengaturanRoute,
-} as any)
-const AppPengaturanSurelRoute = AppPengaturanSurelRouteImport.update({
-  id: '/surel',
-  path: '/surel',
-  getParentRoute: () => AppPengaturanRoute,
-} as any)
-const AppPengaturanTampilanRoute = AppPengaturanTampilanRouteImport.update({
-  id: '/tampilan',
-  path: '/tampilan',
-  getParentRoute: () => AppPengaturanRoute,
-} as any)
-const AppPengaturanTelegramRoute = AppPengaturanTelegramRouteImport.update({
-  id: '/telegram',
-  path: '/telegram',
-  getParentRoute: () => AppPengaturanRoute,
-} as any)
 const AppPengaturanUltiwaRoute = AppPengaturanUltiwaRouteImport.update({
   id: '/ultiwa',
   path: '/ultiwa',
@@ -185,14 +173,18 @@ const AppPengaturanUltiwaRoute = AppPengaturanUltiwaRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
-  '/audit': typeof AppAuditRoute
+  '/bank': typeof AppBankRoute
+  '/grup': typeof AppGrupRoute
   '/kunci-api': typeof AppKunciApiRoute
+  '/latihan': typeof AppLatihanRoute
+  '/log-autoreply': typeof AppLogAutoreplyRoute
   '/nomor': typeof AppNomorRoute
   '/pengaturan': typeof AppPengaturanRouteWithChildren
-  '/pengguna': typeof AppPenggunaRoute
+  '/pengaturan-ai': typeof AppPengaturanAiRoute
   '/percakapan': typeof AppPercakapanRoute
   '/profil': typeof AppProfilRoute
-  '/tagihan': typeof AppTagihanRoute
+  '/report': typeof AppReportRoute
+  '/serah-terima': typeof AppSerahTerimaRoute
   '/usaha': typeof AppUsahaRoute
   '/berhasil': typeof AuthBerhasilRoute
   '/daftar': typeof AuthDaftarRoute
@@ -203,24 +195,22 @@ export interface FileRoutesByFullPath {
   '/masuk': typeof AuthMasukRoute
   '/perawatan': typeof AuthPerawatanRoute
   '/segera': typeof AuthSegeraRoute
-  '/pengaturan/merek': typeof AppPengaturanMerekRoute
-  '/pengaturan/notifikasi': typeof AppPengaturanNotifikasiRoute
-  '/pengaturan/seo': typeof AppPengaturanSeoRoute
-  '/pengaturan/surel': typeof AppPengaturanSurelRoute
-  '/pengaturan/tampilan': typeof AppPengaturanTampilanRoute
-  '/pengaturan/telegram': typeof AppPengaturanTelegramRoute
   '/pengaturan/ultiwa': typeof AppPengaturanUltiwaRoute
   '/pengaturan/': typeof AppPengaturanIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
-  '/audit': typeof AppAuditRoute
+  '/bank': typeof AppBankRoute
+  '/grup': typeof AppGrupRoute
   '/kunci-api': typeof AppKunciApiRoute
+  '/latihan': typeof AppLatihanRoute
+  '/log-autoreply': typeof AppLogAutoreplyRoute
   '/nomor': typeof AppNomorRoute
-  '/pengguna': typeof AppPenggunaRoute
+  '/pengaturan-ai': typeof AppPengaturanAiRoute
   '/percakapan': typeof AppPercakapanRoute
   '/profil': typeof AppProfilRoute
-  '/tagihan': typeof AppTagihanRoute
+  '/report': typeof AppReportRoute
+  '/serah-terima': typeof AppSerahTerimaRoute
   '/usaha': typeof AppUsahaRoute
   '/berhasil': typeof AuthBerhasilRoute
   '/daftar': typeof AuthDaftarRoute
@@ -231,12 +221,6 @@ export interface FileRoutesByTo {
   '/masuk': typeof AuthMasukRoute
   '/perawatan': typeof AuthPerawatanRoute
   '/segera': typeof AuthSegeraRoute
-  '/pengaturan/merek': typeof AppPengaturanMerekRoute
-  '/pengaturan/notifikasi': typeof AppPengaturanNotifikasiRoute
-  '/pengaturan/seo': typeof AppPengaturanSeoRoute
-  '/pengaturan/surel': typeof AppPengaturanSurelRoute
-  '/pengaturan/tampilan': typeof AppPengaturanTampilanRoute
-  '/pengaturan/telegram': typeof AppPengaturanTelegramRoute
   '/pengaturan/ultiwa': typeof AppPengaturanUltiwaRoute
   '/pengaturan': typeof AppPengaturanIndexRoute
 }
@@ -244,14 +228,18 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/_auth': typeof AuthRouteWithChildren
-  '/_app/audit': typeof AppAuditRoute
+  '/_app/bank': typeof AppBankRoute
+  '/_app/grup': typeof AppGrupRoute
   '/_app/kunci-api': typeof AppKunciApiRoute
+  '/_app/latihan': typeof AppLatihanRoute
+  '/_app/log-autoreply': typeof AppLogAutoreplyRoute
   '/_app/nomor': typeof AppNomorRoute
   '/_app/pengaturan': typeof AppPengaturanRouteWithChildren
-  '/_app/pengguna': typeof AppPenggunaRoute
+  '/_app/pengaturan-ai': typeof AppPengaturanAiRoute
   '/_app/percakapan': typeof AppPercakapanRoute
   '/_app/profil': typeof AppProfilRoute
-  '/_app/tagihan': typeof AppTagihanRoute
+  '/_app/report': typeof AppReportRoute
+  '/_app/serah-terima': typeof AppSerahTerimaRoute
   '/_app/usaha': typeof AppUsahaRoute
   '/_auth/berhasil': typeof AuthBerhasilRoute
   '/_auth/daftar': typeof AuthDaftarRoute
@@ -263,12 +251,6 @@ export interface FileRoutesById {
   '/_auth/perawatan': typeof AuthPerawatanRoute
   '/_auth/segera': typeof AuthSegeraRoute
   '/_app/': typeof AppIndexRoute
-  '/_app/pengaturan/merek': typeof AppPengaturanMerekRoute
-  '/_app/pengaturan/notifikasi': typeof AppPengaturanNotifikasiRoute
-  '/_app/pengaturan/seo': typeof AppPengaturanSeoRoute
-  '/_app/pengaturan/surel': typeof AppPengaturanSurelRoute
-  '/_app/pengaturan/tampilan': typeof AppPengaturanTampilanRoute
-  '/_app/pengaturan/telegram': typeof AppPengaturanTelegramRoute
   '/_app/pengaturan/ultiwa': typeof AppPengaturanUltiwaRoute
   '/_app/pengaturan/': typeof AppPengaturanIndexRoute
 }
@@ -276,14 +258,18 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/audit'
+    | '/bank'
+    | '/grup'
     | '/kunci-api'
+    | '/latihan'
+    | '/log-autoreply'
     | '/nomor'
     | '/pengaturan'
-    | '/pengguna'
+    | '/pengaturan-ai'
     | '/percakapan'
     | '/profil'
-    | '/tagihan'
+    | '/report'
+    | '/serah-terima'
     | '/usaha'
     | '/berhasil'
     | '/daftar'
@@ -294,24 +280,22 @@ export interface FileRouteTypes {
     | '/masuk'
     | '/perawatan'
     | '/segera'
-    | '/pengaturan/merek'
-    | '/pengaturan/notifikasi'
-    | '/pengaturan/seo'
-    | '/pengaturan/surel'
-    | '/pengaturan/tampilan'
-    | '/pengaturan/telegram'
     | '/pengaturan/ultiwa'
     | '/pengaturan/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/audit'
+    | '/bank'
+    | '/grup'
     | '/kunci-api'
+    | '/latihan'
+    | '/log-autoreply'
     | '/nomor'
-    | '/pengguna'
+    | '/pengaturan-ai'
     | '/percakapan'
     | '/profil'
-    | '/tagihan'
+    | '/report'
+    | '/serah-terima'
     | '/usaha'
     | '/berhasil'
     | '/daftar'
@@ -322,26 +306,24 @@ export interface FileRouteTypes {
     | '/masuk'
     | '/perawatan'
     | '/segera'
-    | '/pengaturan/merek'
-    | '/pengaturan/notifikasi'
-    | '/pengaturan/seo'
-    | '/pengaturan/surel'
-    | '/pengaturan/tampilan'
-    | '/pengaturan/telegram'
     | '/pengaturan/ultiwa'
     | '/pengaturan'
   id:
     | '__root__'
     | '/_app'
     | '/_auth'
-    | '/_app/audit'
+    | '/_app/bank'
+    | '/_app/grup'
     | '/_app/kunci-api'
+    | '/_app/latihan'
+    | '/_app/log-autoreply'
     | '/_app/nomor'
     | '/_app/pengaturan'
-    | '/_app/pengguna'
+    | '/_app/pengaturan-ai'
     | '/_app/percakapan'
     | '/_app/profil'
-    | '/_app/tagihan'
+    | '/_app/report'
+    | '/_app/serah-terima'
     | '/_app/usaha'
     | '/_auth/berhasil'
     | '/_auth/daftar'
@@ -353,12 +335,6 @@ export interface FileRouteTypes {
     | '/_auth/perawatan'
     | '/_auth/segera'
     | '/_app/'
-    | '/_app/pengaturan/merek'
-    | '/_app/pengaturan/notifikasi'
-    | '/_app/pengaturan/seo'
-    | '/_app/pengaturan/surel'
-    | '/_app/pengaturan/tampilan'
-    | '/_app/pengaturan/telegram'
     | '/_app/pengaturan/ultiwa'
     | '/_app/pengaturan/'
   fileRoutesById: FileRoutesById
@@ -391,11 +367,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/audit': {
-      id: '/_app/audit'
-      path: '/audit'
-      fullPath: '/audit'
-      preLoaderRoute: typeof AppAuditRouteImport
+    '/_app/bank': {
+      id: '/_app/bank'
+      path: '/bank'
+      fullPath: '/bank'
+      preLoaderRoute: typeof AppBankRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/grup': {
+      id: '/_app/grup'
+      path: '/grup'
+      fullPath: '/grup'
+      preLoaderRoute: typeof AppGrupRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/kunci-api': {
@@ -403,6 +386,20 @@ declare module '@tanstack/react-router' {
       path: '/kunci-api'
       fullPath: '/kunci-api'
       preLoaderRoute: typeof AppKunciApiRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/latihan': {
+      id: '/_app/latihan'
+      path: '/latihan'
+      fullPath: '/latihan'
+      preLoaderRoute: typeof AppLatihanRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/log-autoreply': {
+      id: '/_app/log-autoreply'
+      path: '/log-autoreply'
+      fullPath: '/log-autoreply'
+      preLoaderRoute: typeof AppLogAutoreplyRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/nomor': {
@@ -419,11 +416,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPengaturanRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/pengguna': {
-      id: '/_app/pengguna'
-      path: '/pengguna'
-      fullPath: '/pengguna'
-      preLoaderRoute: typeof AppPenggunaRouteImport
+    '/_app/pengaturan-ai': {
+      id: '/_app/pengaturan-ai'
+      path: '/pengaturan-ai'
+      fullPath: '/pengaturan-ai'
+      preLoaderRoute: typeof AppPengaturanAiRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/percakapan': {
@@ -440,11 +437,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProfilRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/tagihan': {
-      id: '/_app/tagihan'
-      path: '/tagihan'
-      fullPath: '/tagihan'
-      preLoaderRoute: typeof AppTagihanRouteImport
+    '/_app/report': {
+      id: '/_app/report'
+      path: '/report'
+      fullPath: '/report'
+      preLoaderRoute: typeof AppReportRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/serah-terima': {
+      id: '/_app/serah-terima'
+      path: '/serah-terima'
+      fullPath: '/serah-terima'
+      preLoaderRoute: typeof AppSerahTerimaRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/usaha': {
@@ -524,48 +528,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPengaturanIndexRouteImport
       parentRoute: typeof AppPengaturanRoute
     }
-    '/_app/pengaturan/merek': {
-      id: '/_app/pengaturan/merek'
-      path: '/merek'
-      fullPath: '/pengaturan/merek'
-      preLoaderRoute: typeof AppPengaturanMerekRouteImport
-      parentRoute: typeof AppPengaturanRoute
-    }
-    '/_app/pengaturan/notifikasi': {
-      id: '/_app/pengaturan/notifikasi'
-      path: '/notifikasi'
-      fullPath: '/pengaturan/notifikasi'
-      preLoaderRoute: typeof AppPengaturanNotifikasiRouteImport
-      parentRoute: typeof AppPengaturanRoute
-    }
-    '/_app/pengaturan/seo': {
-      id: '/_app/pengaturan/seo'
-      path: '/seo'
-      fullPath: '/pengaturan/seo'
-      preLoaderRoute: typeof AppPengaturanSeoRouteImport
-      parentRoute: typeof AppPengaturanRoute
-    }
-    '/_app/pengaturan/surel': {
-      id: '/_app/pengaturan/surel'
-      path: '/surel'
-      fullPath: '/pengaturan/surel'
-      preLoaderRoute: typeof AppPengaturanSurelRouteImport
-      parentRoute: typeof AppPengaturanRoute
-    }
-    '/_app/pengaturan/tampilan': {
-      id: '/_app/pengaturan/tampilan'
-      path: '/tampilan'
-      fullPath: '/pengaturan/tampilan'
-      preLoaderRoute: typeof AppPengaturanTampilanRouteImport
-      parentRoute: typeof AppPengaturanRoute
-    }
-    '/_app/pengaturan/telegram': {
-      id: '/_app/pengaturan/telegram'
-      path: '/telegram'
-      fullPath: '/pengaturan/telegram'
-      preLoaderRoute: typeof AppPengaturanTelegramRouteImport
-      parentRoute: typeof AppPengaturanRoute
-    }
     '/_app/pengaturan/ultiwa': {
       id: '/_app/pengaturan/ultiwa'
       path: '/ultiwa'
@@ -577,23 +539,11 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppPengaturanRouteChildren {
-  AppPengaturanMerekRoute: typeof AppPengaturanMerekRoute
-  AppPengaturanNotifikasiRoute: typeof AppPengaturanNotifikasiRoute
-  AppPengaturanSeoRoute: typeof AppPengaturanSeoRoute
-  AppPengaturanSurelRoute: typeof AppPengaturanSurelRoute
-  AppPengaturanTampilanRoute: typeof AppPengaturanTampilanRoute
-  AppPengaturanTelegramRoute: typeof AppPengaturanTelegramRoute
   AppPengaturanUltiwaRoute: typeof AppPengaturanUltiwaRoute
   AppPengaturanIndexRoute: typeof AppPengaturanIndexRoute
 }
 
 const AppPengaturanRouteChildren: AppPengaturanRouteChildren = {
-  AppPengaturanMerekRoute: AppPengaturanMerekRoute,
-  AppPengaturanNotifikasiRoute: AppPengaturanNotifikasiRoute,
-  AppPengaturanSeoRoute: AppPengaturanSeoRoute,
-  AppPengaturanSurelRoute: AppPengaturanSurelRoute,
-  AppPengaturanTampilanRoute: AppPengaturanTampilanRoute,
-  AppPengaturanTelegramRoute: AppPengaturanTelegramRoute,
   AppPengaturanUltiwaRoute: AppPengaturanUltiwaRoute,
   AppPengaturanIndexRoute: AppPengaturanIndexRoute,
 }
@@ -603,27 +553,35 @@ const AppPengaturanRouteWithChildren = AppPengaturanRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
-  AppAuditRoute: typeof AppAuditRoute
+  AppBankRoute: typeof AppBankRoute
+  AppGrupRoute: typeof AppGrupRoute
   AppKunciApiRoute: typeof AppKunciApiRoute
+  AppLatihanRoute: typeof AppLatihanRoute
+  AppLogAutoreplyRoute: typeof AppLogAutoreplyRoute
   AppNomorRoute: typeof AppNomorRoute
   AppPengaturanRoute: typeof AppPengaturanRouteWithChildren
-  AppPenggunaRoute: typeof AppPenggunaRoute
+  AppPengaturanAiRoute: typeof AppPengaturanAiRoute
   AppPercakapanRoute: typeof AppPercakapanRoute
   AppProfilRoute: typeof AppProfilRoute
-  AppTagihanRoute: typeof AppTagihanRoute
+  AppReportRoute: typeof AppReportRoute
+  AppSerahTerimaRoute: typeof AppSerahTerimaRoute
   AppUsahaRoute: typeof AppUsahaRoute
   AppIndexRoute: typeof AppIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppAuditRoute: AppAuditRoute,
+  AppBankRoute: AppBankRoute,
+  AppGrupRoute: AppGrupRoute,
   AppKunciApiRoute: AppKunciApiRoute,
+  AppLatihanRoute: AppLatihanRoute,
+  AppLogAutoreplyRoute: AppLogAutoreplyRoute,
   AppNomorRoute: AppNomorRoute,
   AppPengaturanRoute: AppPengaturanRouteWithChildren,
-  AppPenggunaRoute: AppPenggunaRoute,
+  AppPengaturanAiRoute: AppPengaturanAiRoute,
   AppPercakapanRoute: AppPercakapanRoute,
   AppProfilRoute: AppProfilRoute,
-  AppTagihanRoute: AppTagihanRoute,
+  AppReportRoute: AppReportRoute,
+  AppSerahTerimaRoute: AppSerahTerimaRoute,
   AppUsahaRoute: AppUsahaRoute,
   AppIndexRoute: AppIndexRoute,
 }

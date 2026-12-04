@@ -25,6 +25,8 @@ interface Setelan {
   mode_jalur: ModeJalur
   mode_usaha: ModeUsaha
   nomor_pemilik: string | null
+  autoreply_kata_handoff: string[]
+  autoreply_jeda_detik: number
 }
 
 interface KoneksiKirim {
@@ -214,6 +216,35 @@ function PengaturanUltiwa() {
             </KolomForm>
             <Tombol type="submit" disabled={sibuk}>
               <Save /> Simpan nomor
+            </Tombol>
+          </form>
+          <form
+            className="space-y-3 border-t pt-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const fd = new FormData(e.currentTarget)
+              const kata = String(fd.get('autoreply_kata_handoff') ?? '')
+                .split(',')
+                .map((k) => k.trim())
+                .filter(Boolean)
+              void simpan({
+                autoreply_kata_handoff: kata,
+                autoreply_jeda_detik: Number(fd.get('autoreply_jeda_detik') ?? 20),
+              })
+            }}
+          >
+            <KolomForm id="ultiwa-1" label="Kata handoff / sensitif (pisahkan koma)">
+              <Masukan
+                name="autoreply_kata_handoff"
+                defaultValue={(setelan.autoreply_kata_handoff ?? []).join(', ')}
+                placeholder="admin, manusia, cs, orang, diskon, nego"
+              />
+            </KolomForm>
+            <KolomForm id="ultiwa-2" label="Jeda auto-reply per chat (detik)">
+              <Masukan name="autoreply_jeda_detik" type="number" min={0} defaultValue={setelan.autoreply_jeda_detik ?? 20} />
+            </KolomForm>
+            <Tombol type="submit" disabled={sibuk}>
+              <Save /> Simpan auto-reply
             </Tombol>
           </form>
         </IsiKartu>
