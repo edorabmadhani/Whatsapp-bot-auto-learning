@@ -4,6 +4,7 @@ pub mod mcp;
 pub mod nomor;
 pub mod pengaturan;
 pub mod tautan;
+pub mod template;
 pub mod token_mcp;
 pub mod usaha;
 pub mod welcome;
