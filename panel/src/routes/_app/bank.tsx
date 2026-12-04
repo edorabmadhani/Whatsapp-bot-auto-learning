@@ -1,10 +1,13 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { BookOpenText, Database, Plus, Power, PowerOff, Trash2 } from 'lucide-react'
+import { BookOpenText, Database, FileText, Languages, Plus, Power, PowerOff, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { TabDokumen } from '@/components/bank/tab-dokumen'
+import { TabSinonim } from '@/components/bank/tab-sinonim'
 import { KolomForm } from '@/components/form/kolom'
 import { IsiKonfirmasi, KeadaanKosong, Konfirmasi, PemicuKonfirmasi } from '@/components/ui/keadaan'
 import { DeskripsiKartu, IsiKartu, JudulKartu, Kartu, KepalaKartu } from '@/components/ui/kartu'
+import { DaftarTab, IsiTab, PemicuTab, Tab } from '@/components/ui/lapisan'
 import { Masukan } from '@/components/ui/masukan'
 import { Tombol } from '@/components/ui/tombol'
 import { type BankJawaban, type Daftar, type SumberData, type Usaha, minta } from '@/lib/ultiwa-api'
@@ -135,6 +138,23 @@ function HalamanBank() {
         </select>
       </div>
 
+      <Tab defaultValue="bank">
+        <DaftarTab>
+          <PemicuTab value="bank">
+            <BookOpenText /> Bank Jawaban
+          </PemicuTab>
+          <PemicuTab value="sumber">
+            <Database /> Sumber Data
+          </PemicuTab>
+          <PemicuTab value="dokumen">
+            <FileText /> Dokumen
+          </PemicuTab>
+          <PemicuTab value="sinonim">
+            <Languages /> Sinonim
+          </PemicuTab>
+        </DaftarTab>
+
+        <IsiTab value="bank">
       <Kartu>
         <KepalaKartu>
           <JudulKartu>
@@ -215,6 +235,9 @@ function HalamanBank() {
         </IsiKartu>
       </Kartu>
 
+        </IsiTab>
+
+        <IsiTab value="sumber">
       <Kartu>
         <KepalaKartu>
           <JudulKartu>
@@ -296,6 +319,16 @@ function HalamanBank() {
           </Tombol>
         </IsiKartu>
       </Kartu>
+        </IsiTab>
+
+        <IsiTab value="dokumen">
+          <TabDokumen usahaId={usahaId} />
+        </IsiTab>
+
+        <IsiTab value="sinonim">
+          <TabSinonim usahaId={usahaId} />
+        </IsiTab>
+      </Tab>
     </div>
   )
 }

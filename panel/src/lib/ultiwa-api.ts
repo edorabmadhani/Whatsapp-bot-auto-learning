@@ -51,6 +51,67 @@ export interface BankJawaban {
   aktif: boolean
 }
 
+export interface Dokumen {
+  id: number
+  usaha_id: number
+  nama: string
+  nama_file: string
+  tipe: string
+  ukuran: number
+  status: 'antre' | 'memproses' | 'siap' | 'gagal'
+  alasan_gagal: string | null
+  jumlah_potongan: number
+  aktif: boolean
+  dibuat_pada: number
+}
+
+export interface PotonganDokumen {
+  id: number
+  urutan: number
+  judul_seksi: string | null
+  isi: string
+}
+
+export interface GrupSinonim {
+  id: number
+  usaha_id: number | null
+  label: string
+  kata: string[]
+  varian_typo: string[]
+  sumber: string
+  aktif: boolean
+}
+
+export interface KandidatSinonim {
+  kata: string
+  sumber: 'dasar' | 'usaha' | 'dokumen' | 'ai'
+}
+
+export interface KataKosakata {
+  kata: string
+  frekuensi_dokumen: number
+  frekuensi_chat: number
+  punya_grup: boolean
+}
+
+export interface TakTerjawab {
+  id: number
+  teks: string
+  sumber: string
+  jumlah_kejadian: number
+  status: string
+  saran_typo: string | null
+}
+
+export interface UsulanSinonim {
+  id: number
+  label: string
+  kata: string[]
+  sumber: string
+  status: string
+  dibuat_pada: number
+}
+
 export interface SumberData {
   id: number
   usaha_id: number
@@ -240,7 +301,9 @@ export async function minta<T>(jalur: string, opsi: RequestInit = {}): Promise<T
     credentials: 'include',
     headers: {
       Accept: 'application/json',
-      ...(opsi.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(opsi.body && !(opsi.body instanceof FormData)
+        ? { 'Content-Type': 'application/json' }
+        : {}),
       ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}),
       ...opsi.headers,
     },

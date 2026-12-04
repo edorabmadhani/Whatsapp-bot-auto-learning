@@ -44,7 +44,14 @@ const LABEL_PRESET: Record<string, string> = {
   grok: 'X (Grok)',
   antigravity: 'Antigravity',
 }
-const FUNGSI = ['balas', 'siswa', 'juri', 'report'] as const
+const FUNGSI = ['balas', 'siswa', 'juri', 'report', 'sinonim'] as const
+const LABEL_FUNGSI: Record<string, string> = {
+  balas: 'Balas',
+  siswa: 'Siswa',
+  juri: 'Juri',
+  report: 'Report',
+  sinonim: 'Sinonim',
+}
 
 type Deteksi = { model: string[]; sumber: string; pada: number }
 type JenisKonfirmasi = 'hapus' | 'nonaktif' | 'putuskan'
@@ -604,8 +611,8 @@ function HalamanPengaturanAi() {
                 key={namaFungsi}
                 className="grid items-center gap-2 md:grid-cols-[4.5rem_minmax(10rem,14rem)_minmax(0,1fr)_auto]"
               >
-                <span className="font-medium capitalize">
-                  {namaFungsi}
+                <span className="font-medium">
+                  {LABEL_FUNGSI[namaFungsi] ?? namaFungsi}
                   {saat?.provider_ai_id ? null : (
                     <span className="block text-xs font-normal text-muted-foreground">belum diatur</span>
                   )}

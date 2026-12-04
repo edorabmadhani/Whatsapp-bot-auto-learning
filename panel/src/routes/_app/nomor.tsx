@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { KeyRound, Phone, Plus, Save, Unplug } from 'lucide-react'
+import { KeyRound, Pencil, Phone, Plus, Save, Unplug } from 'lucide-react'
 import qrcode from 'qrcode-generator'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -160,6 +160,7 @@ function BarisNomor({
   onUbah: (id: number, patch: Partial<Nomor>) => Promise<void>
 }) {
   const [label, setLabel] = useState(n.label ?? '')
+  const [editLabel, setEditLabel] = useState(false)
   return (
     <li className="space-y-3 py-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -184,25 +185,58 @@ function BarisNomor({
         ) : (
           <p className="text-xs text-muted-foreground">Usaha: {n.usaha_nama ?? 'Utama'}</p>
         )}
-        <form
-          className="flex items-end gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void onUbah(n.id, { label })
-          }}
-        >
-          <KolomForm id={`nomor-label-${n.id}`} label="Label">
-            <Masukan
-              id={`nomor-label-${n.id}`}
-              placeholder="mis. CS Utama"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-            />
-          </KolomForm>
-          <Tombol type="submit" varian="garis" ukuran="sm" disabled={sibuk}>
-            <Save /> Simpan
-          </Tombol>
-        </form>
+        {editLabel ? (
+          <form
+            className="flex items-end gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void onUbah(n.id, { label }).then(() => setEditLabel(false))
+            }}
+          >
+            <KolomForm id={`nomor-label-${n.id}`} label="Label">
+              <Masukan
+                id={`nomor-label-${n.id}`}
+                placeholder="mis. CS Utama"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                autoFocus
+              />
+            </KolomForm>
+            <Tombol type="submit" varian="garis" ukuran="sm" disabled={sibuk}>
+              <Save /> Simpan
+            </Tombol>
+            <Tombol
+              type="button"
+              varian="hantu"
+              ukuran="sm"
+              disabled={sibuk}
+              onClick={() => {
+                setLabel(n.label ?? '')
+                setEditLabel(false)
+              }}
+            >
+              Batal
+            </Tombol>
+          </form>
+        ) : (
+          <div className="flex items-end gap-2">
+            <KolomForm id={`nomor-label-tampil-${n.id}`} label="Label">
+              <p className="flex h-10 items-center text-sm">{n.label ?? '—'}</p>
+            </KolomForm>
+            <Tombol
+              type="button"
+              varian="garis"
+              ukuran="sm"
+              disabled={sibuk}
+              onClick={() => {
+                setLabel(n.label ?? '')
+                setEditLabel(true)
+              }}
+            >
+              <Pencil /> Edit
+            </Tombol>
+          </div>
+        )}
         <label className="flex items-center gap-2 pb-1 text-sm">
           <Sakelar
             checked={n.dipakai_sistem_lama}

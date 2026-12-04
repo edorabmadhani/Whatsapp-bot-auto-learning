@@ -1,10 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { Building2, Plus, Power, PowerOff, Save, Trash2 } from 'lucide-react'
+import { Building2, Pencil, Plus, Power, PowerOff, Save, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { KolomForm } from '@/components/form/kolom'
 import { IsiKonfirmasi, KeadaanKosong, Konfirmasi, PemicuKonfirmasi } from '@/components/ui/keadaan'
 import { DeskripsiKartu, IsiKartu, JudulKartu, Kartu, KepalaKartu } from '@/components/ui/kartu'
+import { Lencana } from '@/components/ui/lencana'
 import { Masukan } from '@/components/ui/masukan'
 import { Tombol } from '@/components/ui/tombol'
 import { type Daftar, type SetelanUltiwa, type Usaha, minta } from '@/lib/ultiwa-api'
@@ -18,6 +19,9 @@ function HalamanUsaha() {
   const [daftar, setDaftar] = useState<Usaha[]>([])
   const [namaBaru, setNamaBaru] = useState('')
   const [sibuk, setSibuk] = useState(false)
+  // Pola Edit: hanya baris yang diklik Edit yang masuk mode edit.
+  const [editId, setEditId] = useState<number | null>(null)
+  const [draftNama, setDraftNama] = useState('')
 
   const muat = useCallback(async () => {
     try {
@@ -52,10 +56,15 @@ function HalamanUsaha() {
   }
 
   async function gantiNama(u: Usaha, nama: string) {
-    if (!nama.trim() || nama.trim() === u.nama) return
+    if (!nama.trim()) return
+    if (nama.trim() === u.nama) {
+      setEditId(null)
+      return
+    }
     setSibuk(true)
     try {
       await minta(`/api/usaha/${u.id}`, { method: 'PATCH', body: JSON.stringify({ nama: nama.trim() }) })
+      setEditId(null)
       toast.success('Nama usaha diperbarui.')
       await muat()
     } catch (e) {
@@ -140,23 +149,55 @@ function HalamanUsaha() {
           ) : (
             <ul className="divide-y">
               {daftar.map((u) => (
-                <li key={u.id} className="flex flex-wrap items-end justify-between gap-3 py-3">
-                  <form
-                    className="flex flex-wrap items-end gap-3"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      const nilai = new FormData(e.currentTarget).get(`nama-${u.id}`)
-                      void gantiNama(u, String(nilai ?? ''))
-                    }}
-                  >
-                    <KolomForm id={`usaha-nama-${u.id}`} label={`Nama usaha (${u.slug})${u.aktif ? '' : ' — nonaktif'}`}>
-                      <Masukan id={`usaha-nama-${u.id}`} name={`nama-${u.id}`} defaultValue={u.nama} />
-                    </KolomForm>
-                    <Tombol type="submit" varian="garis" disabled={sibuk}>
-                      <Save /> Simpan
-                    </Tombol>
-                  </form>
+                <li key={u.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  {editId === u.id ? (
+                    <form
+                      className="flex flex-wrap items-end gap-3"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        void gantiNama(u, draftNama)
+                      }}
+                    >
+                      <KolomForm id={`usaha-nama-${u.id}`} label={`Nama usaha (${u.slug})`}>
+                        <Masukan
+                          id={`usaha-nama-${u.id}`}
+                          value={draftNama}
+                          onChange={(e) => setDraftNama(e.target.value)}
+                          autoFocus
+                        />
+                      </KolomForm>
+                      <Tombol type="submit" varian="garis" disabled={sibuk || !draftNama.trim()}>
+                        <Save /> Simpan
+                      </Tombol>
+                      <Tombol type="button" varian="hantu" disabled={sibuk} onClick={() => setEditId(null)}>
+                        Batal
+                      </Tombol>
+                    </form>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{u.nama}</span>
+                      <span className="text-xs text-muted-foreground">({u.slug})</span>
+                      {!u.aktif ? (
+                        <Lencana warna="netral" ukuran="sm">
+                          nonaktif
+                        </Lencana>
+                      ) : null}
+                    </div>
+                  )}
                   <div className="flex flex-wrap gap-2">
+                    {editId !== u.id ? (
+                      <Tombol
+                        type="button"
+                        varian="garis"
+                        disabled={sibuk}
+                        onClick={() => {
+                          setEditId(u.id)
+                          setDraftNama(u.nama)
+                        }}
+                      >
+                        <Pencil /> Edit
+                      </Tombol>
+                    ) : null}
                     {u.aktif ? (
                       <Konfirmasi>
                         <PemicuKonfirmasi asChild>
