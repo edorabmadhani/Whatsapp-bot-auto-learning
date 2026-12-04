@@ -56,9 +56,9 @@ async fn nama_ganda_satu_usaha_422(app: Application) {
         .assert_status(422);
 }
 
-/// Regresi Audit #3 F-TPL-1: nama template yang sudah dinonaktifkan
-/// (soft-delete) boleh dipakai ulang — cek duplikat hanya menghitung
-/// baris aktif.
+/// Regresi Audit #3 F-TPL-1: nama template yang sudah dihapus boleh
+/// dipakai ulang — cek duplikat hanya menghitung baris aktif, dan
+/// DELETE kini menghapus permanen (bukan soft-delete).
 #[laravel::test]
 async fn nama_template_nonaktif_boleh_dipakai_ulang(app: Application) {
     let user = User::factory().create().await.unwrap();

@@ -51,6 +51,7 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamGrup>) -> Response
         per_halaman: param.per_halaman,
         cari: param.cari.clone(),
         urut: param.urut.clone(),
+        termasuk_nonaktif: None,
     };
     let mut q = Grup::query();
     if let Some(nid) = param.nomor_id {
@@ -63,7 +64,13 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamGrup>) -> Response
         Ok(t) => t,
         Err(_) => return balasan::galat(500, "Grup tidak bisa dibaca"),
     };
-    match q.order_by(Grup::id.asc()).limit(daftar.per_halaman()).offset(daftar.offset()).get().await {
+    match q
+        .order_by(Grup::id.asc())
+        .limit(daftar.per_halaman())
+        .offset(daftar.offset())
+        .get()
+        .await
+    {
         Ok(semua) => {
             let mut items = Vec::new();
             for g in &semua {
@@ -110,7 +117,11 @@ pub async fn sinkron(auth: Auth<User>, Valid(input): Valid<SinkronGrup>) -> Resp
     };
     let mut jumlah = 0usize;
     for g in &daftar {
-        let nama = g.nama.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| g.jid.clone());
+        let nama = g
+            .nama
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| g.jid.clone());
         let ada = Grup::query()
             .filter(Grup::nomor_id.eq(nomor.id) & Grup::jid.eq(g.jid.clone()))
             .first()
@@ -195,7 +206,12 @@ pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Val
     if let Some(jam) = input.jam_terbit.as_deref() {
         let jam = jam.trim();
         if jam.is_empty() {
-            if update!(g { jam_terbit: None::<String> }).await.is_err() {
+            if update!(g {
+                jam_terbit: None::<String>
+            })
+            .await
+            .is_err()
+            {
                 return balasan::galat(500, "Grup tidak bisa disimpan");
             }
         } else if !jam_valid(jam) {

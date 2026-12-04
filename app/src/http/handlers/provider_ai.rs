@@ -206,12 +206,16 @@ pub async fn destroy(auth: Auth<User>, Params(id): Params<u64>) -> Response {
     if let Err(r) = wajib_login(&auth).await {
         return r;
     }
-    let mut p = match ProviderAi::find(id).await {
+    let p = match ProviderAi::find(id).await {
         Ok(Some(p)) => p,
         Ok(None) => return balasan::galat(404, "Provider AI tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Provider AI tidak bisa dibaca"),
     };
-    match update!(p { aktif: false }).await {
+    // HAPUS permanen (baris + token OAuth hilang; fungsi_ai.provider_ai_id
+    // null_on_delete, jejak_provider cascade). Menonaktifkan adalah aksi
+    // terpisah lewat PATCH { aktif: false } — jangan dicampur (temuan
+    // pemilik 2026-12-04: tombol "Nonaktifkan" ternyata memanggil DELETE).
+    match p.delete().await {
         Ok(_) => StatusCode::NO_CONTENT.into_response(),
         Err(_) => balasan::galat(500, "Provider AI tidak bisa dihapus"),
     }

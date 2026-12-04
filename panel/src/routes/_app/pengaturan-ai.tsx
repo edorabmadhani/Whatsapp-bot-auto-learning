@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { Bot, Link2, Plus, RefreshCw, Save, Trash2, Zap } from 'lucide-react'
+import { Bot, Link2, Plus, Power, PowerOff, RefreshCw, Save, Trash2, Zap } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { KolomForm } from '@/components/form/kolom'
@@ -217,11 +217,26 @@ function HalamanPengaturanAi() {
     }
   }
 
+  /** Nonaktifkan/Aktifkan: PATCH aktif — token & konfigurasi utuh. */
+  async function alihAktif(p: ProviderAi, aktif: boolean) {
+    setSibuk(true)
+    try {
+      await minta(`/api/provider-ai/${p.id}`, { method: 'PATCH', body: JSON.stringify({ aktif }) })
+      toast.success(aktif ? 'Provider diaktifkan.' : 'Provider dinonaktifkan.')
+      await muat()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Gagal mengubah status provider')
+    } finally {
+      setSibuk(false)
+    }
+  }
+
+  /** Hapus: DELETE — provider hilang permanen dari server. */
   async function hapus(p: ProviderAi) {
     setSibuk(true)
     try {
       await minta(`/api/provider-ai/${p.id}`, { method: 'DELETE' })
-      toast.success('Provider dinonaktifkan.')
+      toast.success('Provider dihapus permanen.')
       await muat()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Gagal menghapus provider')
@@ -400,16 +415,39 @@ function HalamanPengaturanAi() {
                       )}
                     </>
                   )}
+                  {p.aktif ? (
+                    <Konfirmasi>
+                      <PemicuKonfirmasi asChild>
+                        <Tombol ukuran="sm" varian="garis" disabled={sibuk}>
+                          <PowerOff className="mr-1 h-4 w-4" /> Nonaktifkan
+                        </Tombol>
+                      </PemicuKonfirmasi>
+                      <IsiKonfirmasi
+                        judul={`Nonaktifkan provider "${p.nama}"?`}
+                        deskripsi="Provider tidak dipakai fungsi AI selama nonaktif. Token dan konfigurasi tetap tersimpan — aktifkan lagi kapan saja dari halaman ini."
+                        labelLanjut="Nonaktifkan"
+                        onLanjut={() => void alihAktif(p, false)}
+                      />
+                    </Konfirmasi>
+                  ) : (
+                    <Tombol ukuran="sm" varian="garis" disabled={sibuk} onClick={() => void alihAktif(p, true)}>
+                      <Power className="mr-1 h-4 w-4" /> Aktifkan
+                    </Tombol>
+                  )}
                   <Konfirmasi>
                     <PemicuKonfirmasi asChild>
-                      <Tombol ukuran="sm" varian="garis" disabled={sibuk}>
-                        <Trash2 className="mr-1 h-4 w-4" /> Nonaktifkan
+                      <Tombol ukuran="sm" varian="bahaya" disabled={sibuk}>
+                        <Trash2 className="mr-1 h-4 w-4" /> Hapus
                       </Tombol>
                     </PemicuKonfirmasi>
                     <IsiKonfirmasi
-                      judul={`Nonaktifkan provider "${p.nama}"?`}
-                      deskripsi="Provider tidak lagi dipakai fungsi AI sampai diaktifkan kembali lewat API."
-                      labelLanjut="Nonaktifkan"
+                      judul={`Hapus provider "${p.nama}" secara permanen?`}
+                      deskripsi={
+                        p.metode_auth === 'oauth'
+                          ? 'Provider beserta token OAuth tersimpan DIHAPUS PERMANEN dari server dan tidak bisa dikembalikan. Fungsi AI yang memakai provider ini berhenti. Untuk berhenti sementara, pakai Nonaktifkan.'
+                          : 'Provider beserta API key tersimpan DIHAPUS PERMANEN dari server dan tidak bisa dikembalikan. Fungsi AI yang memakai provider ini berhenti. Untuk berhenti sementara, pakai Nonaktifkan.'
+                      }
+                      labelLanjut="Hapus"
                       onLanjut={() => void hapus(p)}
                     />
                   </Konfirmasi>

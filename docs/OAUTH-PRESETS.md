@@ -136,15 +136,57 @@ OpenAI-style (chat_url Claude/ChatGPT kosong by design), jadi:
   hasilnya dipakai langsung (respons `sumber: "live"`). Bila endpoint
   live gagal/kosong, jatuh ke daftar kurasi Grok (`sumber: "kurasi"`).
 - **Claude / ChatGPT / Antigravity — kurasi:** daftar bawaan di
-  `ai::model_kurasi` (respons `sumber: "kurasi"`), keluarga model yang
-  bisa dipilih akun langganan lewat CLI resmi vendor per 2026-12-04:
-  Claude `claude-opus-4-5, claude-sonnet-4-5, claude-haiku-4-5,
-  claude-opus-4-1, claude-sonnet-4`; ChatGPT/Codex `gpt-5.1-codex,
-  gpt-5.1-codex-mini, gpt-5.1, gpt-5-codex, gpt-5`; Antigravity
-  `gemini-3-pro, gemini-2.5-pro, gemini-2.5-flash, claude-sonnet-4-5,
-  claude-opus-4-5`; cadangan Grok `grok-4, grok-4-fast,
-  grok-code-fast-1`. Hasil deteksi mengisi pilihan model di Tes dan di
-  Fungsi AI (balas/siswa/juri/report) lewat datalist panel.
+  `ai::model_kurasi` (respons `sumber: "kurasi"`). Hasil deteksi
+  mengisi pilihan model di Tes dan di Fungsi AI
+  (balas/siswa/juri/report) lewat datalist panel.
+
+## Daftar model kurasi (diperluas 2026-12-04 malam)
+
+Permintaan pemilik setelah uji live ("Model claude kok cuma itu ya?
+harusnya kan ada banyak"): daftar kurasi sekarang memuat **katalog
+penuh yang saat ini dilayani** menurut dokumentasi model RESMI tiap
+vendor, dicek 2026-12-04. Daftar kurasi adalah MENU, bukan jaminan —
+model yang tidak tercakup tier langganan pemilik akan gagal saat
+Tes/pemakaian dengan galat vendor apa adanya (panel menampilkannya).
+
+- **Claude — 19 model.** Sumber: Anthropic, *Models overview*
+  (https://platform.claude.com/docs/en/about-claude/models/overview)
+  + *Model deprecations*
+  (https://platform.claude.com/docs/en/about-claude/model-deprecations),
+  diakses 2026-12-04: `claude-fable-5-2, claude-mythos-5-2,
+  claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5,
+  claude-fable-5-1, claude-mythos-5-1, claude-fable-5,
+  claude-mythos-5, claude-opus-5, claude-sonnet-5, claude-opus-4-8,
+  claude-opus-4-7, claude-opus-4-6, claude-sonnet-4-6,
+  claude-opus-4-5-20251101, claude-opus-4-5, claude-haiku-4-5,
+  claude-haiku-4-5-20251001`. Semua berstatus Active di tabel resmi,
+  kecuali Opus 4.5 (Deprecated 2026-11-23, masih dilayani s/d
+  2027-01-22). **Sengaja TIDAK dimasukkan** karena sudah Retired di
+  tabel yang sama: Sonnet 4.5 (kedua bentuk ID, retired 2026-11-30),
+  Opus 4.1, Opus 4, Sonnet 4, dan seluruh keluarga 3.x (3.7/3.5/3
+  retired Feb–Apr 2026) — daftar lama memuat tiga di antaranya
+  (claude-sonnet-4-5, claude-opus-4-1, claude-sonnet-4), kini dibuang.
+- **ChatGPT/Codex — 6 model.** Sumber: OpenAI, halaman model resmi
+  Codex (https://developers.openai.com/codex/models), jajaran
+  produksi saat ini per 2026-12-04: `gpt-5.5, gpt-5.5-pro, gpt-5.4,
+  gpt-5.4-mini, gpt-5.3-codex, gpt-5.3-codex-spark`. Keluarga
+  5.1/5.2-Codex sudah deprecated/shut down → tidak dimasukkan.
+- **Antigravity — 16 model.** Sumber: Google Antigravity, *Choose a
+  model* (https://antigravity.google/docs/models) + tabel
+  "Supported models" Enterprise (identifier CLI/API resmi), snapshot
+  2026-12-01/04: `gemini-4-neon, gemini-4-carbon, gemini-4-hydrogen,
+  gemini-4-argon, gemini-3.8-flash, gemini-3.7-flash,
+  gemini-3.6-flash, gemini-3.1-pro-preview`, plus Claude per level
+  thinking `claude-sonnet-5-5-{low,medium,high,max}` dan
+  `claude-opus-5-5-{low,medium,high,max}`. `gemini-pro-orchestrator`
+  tidak dimasukkan: Orchestrator adalah mode planner+executor, bukan
+  model yang bisa dipanggil langsung.
+- **Grok — 8 model (cadangan).** Sumber: xAI, *Models*
+  (https://docs.x.ai/docs/models): `grok-4.7, grok-4.6, grok-4.5,
+  grok-4.3, grok-4.20-0309-reasoning, grok-4.20-0309-non-reasoning,
+  grok-4.20-multi-agent-0309, grok-build-0.1`. Endpoint live tetap
+  didahulukan; `grok-4`/`grok-code-fast-1` lama sudah retired
+  (2026-05-15) → dibuang dari cadangan.
 
 **Cek akun** (`POST /api/provider-ai/{id}/cek-akun`): token disegarkan
 dulu bila <60 detik dari kedaluwarsa, lalu identitas diambil dari:

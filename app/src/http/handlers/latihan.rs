@@ -47,6 +47,7 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamLatihan>) -> Respo
         per_halaman: param.per_halaman,
         cari: param.cari.clone(),
         urut: param.urut.clone(),
+        termasuk_nonaktif: None,
     };
     let mut q = SesiLatihan::query();
     if let Some(uid) = param.usaha_id {
@@ -62,7 +63,13 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamLatihan>) -> Respo
         Ok(t) => t,
         Err(_) => return balasan::galat(500, "Sesi latihan tidak bisa dibaca"),
     };
-    match q.order_by(SesiLatihan::id.desc()).limit(daftar.per_halaman()).offset(daftar.offset()).get().await {
+    match q
+        .order_by(SesiLatihan::id.desc())
+        .limit(daftar.per_halaman())
+        .offset(daftar.offset())
+        .get()
+        .await
+    {
         Ok(semua) => {
             let items: Vec<_> = semua.iter().map(ringkasan_sesi).collect();
             bungkus(items, total, &daftar).into_response()
@@ -138,13 +145,15 @@ pub async fn show(auth: Auth<User>, Params(id): Params<u64>) -> Response {
         .await
         .unwrap_or_default();
     let mut data = ringkasan_sesi(&sesi);
-    data["pesan"] = json!(pesan
-        .iter()
-        .map(|p| json!({
-            "id": p.id, "peran": p.peran, "isi": p.isi,
-            "skor_giliran": p.skor_giliran, "waktu": p.waktu.as_second(),
-        }))
-        .collect::<Vec<_>>());
+    data["pesan"] = json!(
+        pesan
+            .iter()
+            .map(|p| json!({
+                "id": p.id, "peran": p.peran, "isi": p.isi,
+                "skor_giliran": p.skor_giliran, "waktu": p.waktu.as_second(),
+            }))
+            .collect::<Vec<_>>()
+    );
     data["usulan"] = json!(usulan.iter().map(ringkasan_usulan).collect::<Vec<_>>());
     balasan::ok(data).into_response()
 }
@@ -186,7 +195,13 @@ pub async fn setujui(auth: Auth<User>, Params((sesi_id, usulan_id)): Params<(u64
         Err(_) => return balasan::galat(500, "Usulan tidak bisa dimasukkan ke bank"),
     };
     let bank_id = bank.id;
-    if update!(usulan { status: "disetujui", bank_jawaban_id: Some(bank_id) }).await.is_err() {
+    if update!(usulan {
+        status: "disetujui",
+        bank_jawaban_id: Some(bank_id)
+    })
+    .await
+    .is_err()
+    {
         return balasan::galat(500, "Usulan tidak bisa diperbarui");
     }
     balasan::ok(ringkasan_usulan(&usulan)).into_response()

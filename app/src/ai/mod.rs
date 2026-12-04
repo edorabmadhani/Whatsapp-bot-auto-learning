@@ -254,38 +254,90 @@ pub fn preset(jenis: &str) -> PresetOAuth {
     p
 }
 
-/// Daftar model KURASI per preset OAuth (F-OAUTH-1). Backend langganan
-/// Claude/ChatGPT/Antigravity tidak menyediakan `GET /models`
-/// OpenAI-style, jadi Deteksi model mengembalikan daftar bawaan ini —
-/// keluarga model yang benar-benar bisa dipilih akun langganan lewat
-/// CLI resmi masing-masing vendor. Sumber + tanggal cek:
-/// docs/OAUTH-PRESETS.md §"Daftar model kurasi". Grok TIDAK di sini:
-/// proxy CLI xAI punya endpoint model live (dipakai lebih dulu, daftar
-/// ini hanya cadangannya bila endpoint live gagal).
+/// Daftar model KURASI per preset OAuth (F-OAUTH-1; diperluas
+/// 2026-12-04 atas permintaan pemilik "harusnya ada banyak"). Backend
+/// langganan Claude/ChatGPT/Antigravity tidak menyediakan `GET /models`
+/// OpenAI-style, jadi Deteksi model mengembalikan daftar bawaan ini:
+/// KATALOG PENUH yang saat ini dilayani menurut dokumentasi model
+/// RESMI tiap vendor (ID persis dari tabel resmi; yang sudah retired
+/// di platform vendor TIDAK dimasukkan). Daftar ini MENU, bukan
+/// jaminan: model yang tidak tercakup tier langganan pemilik akan
+/// gagal saat Tes/pemakaian dengan galat vendor apa adanya. Sumber +
+/// tanggal cek per preset: docs/OAUTH-PRESETS.md §"Daftar model
+/// kurasi". Grok: proxy CLI xAI punya endpoint model live (dipakai
+/// lebih dulu, daftar ini hanya cadangannya bila endpoint live gagal).
 pub fn model_kurasi(jenis: &str) -> Vec<String> {
     let daftar: &[&str] = match jenis {
+        // Anthropic — Models overview + Model deprecations (status
+        // Active; Opus 4.5 Deprecated tapi masih dilayani s/d
+        // 2027-01-22). Sonnet 4.5/Opus 4.1/Opus 4/Sonnet 4 dan semua
+        // 3.x sudah Retired → tidak dimasukkan.
         "claude" => &[
+            "claude-fable-5-2",
+            "claude-mythos-5-2",
+            "claude-opus-5-5",
+            "claude-sonnet-5-5",
+            "claude-haiku-5-5",
+            "claude-fable-5-1",
+            "claude-mythos-5-1",
+            "claude-fable-5",
+            "claude-mythos-5",
+            "claude-opus-5",
+            "claude-sonnet-5",
+            "claude-opus-4-8",
+            "claude-opus-4-7",
+            "claude-opus-4-6",
+            "claude-sonnet-4-6",
+            "claude-opus-4-5-20251101",
             "claude-opus-4-5",
-            "claude-sonnet-4-5",
             "claude-haiku-4-5",
-            "claude-opus-4-1",
-            "claude-sonnet-4",
+            "claude-haiku-4-5-20251001",
         ],
+        // OpenAI — halaman model resmi Codex (developers.openai.com/
+        // codex/models): jajaran produksi saat ini.
         "codex" => &[
-            "gpt-5.1-codex",
-            "gpt-5.1-codex-mini",
-            "gpt-5.1",
-            "gpt-5-codex",
-            "gpt-5",
+            "gpt-5.5",
+            "gpt-5.5-pro",
+            "gpt-5.4",
+            "gpt-5.4-mini",
+            "gpt-5.3-codex",
+            "gpt-5.3-codex-spark",
         ],
+        // Google Antigravity — antigravity.google/docs/models (tabel
+        // "Supported models", identifier CLI/API resmi). Claude di
+        // Antigravity tampil per level thinking (<level> =
+        // low|medium|high|max). "Orchestrator" (gemini-pro-
+        // orchestrator) sengaja tidak dimasukkan: itu mode
+        // planner+executor, bukan model yang bisa dipanggil langsung.
         "antigravity" => &[
-            "gemini-3-pro",
-            "gemini-2.5-pro",
-            "gemini-2.5-flash",
-            "claude-sonnet-4-5",
-            "claude-opus-4-5",
+            "gemini-4-neon",
+            "gemini-4-carbon",
+            "gemini-4-hydrogen",
+            "gemini-4-argon",
+            "gemini-3.8-flash",
+            "gemini-3.7-flash",
+            "gemini-3.6-flash",
+            "gemini-3.1-pro-preview",
+            "claude-sonnet-5-5-low",
+            "claude-sonnet-5-5-medium",
+            "claude-sonnet-5-5-high",
+            "claude-sonnet-5-5-max",
+            "claude-opus-5-5-low",
+            "claude-opus-5-5-medium",
+            "claude-opus-5-5-high",
+            "claude-opus-5-5-max",
         ],
-        "grok" => &["grok-4", "grok-4-fast", "grok-code-fast-1"],
+        // xAI — docs.x.ai Models (cadangan bila endpoint live gagal).
+        "grok" => &[
+            "grok-4.7",
+            "grok-4.6",
+            "grok-4.5",
+            "grok-4.3",
+            "grok-4.20-0309-reasoning",
+            "grok-4.20-0309-non-reasoning",
+            "grok-4.20-multi-agent-0309",
+            "grok-build-0.1",
+        ],
         _ => &[],
     };
     daftar.iter().map(|s| s.to_string()).collect()

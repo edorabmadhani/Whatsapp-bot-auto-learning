@@ -23,6 +23,7 @@ fn daftar_dari(param: &ParamLog) -> crate::http::daftar::ParamDaftar {
         per_halaman: param.per_halaman,
         cari: param.cari.clone(),
         urut: param.urut.clone(),
+        termasuk_nonaktif: None,
     }
 }
 
@@ -43,7 +44,13 @@ pub async fn log_index(auth: Auth<User>, Query(param): Query<ParamLog>) -> Respo
         Ok(t) => t,
         Err(_) => return balasan::galat(500, "Log auto-reply tidak bisa dibaca"),
     };
-    match q.order_by(LogAutoreply::id.desc()).limit(daftar.per_halaman()).offset(daftar.offset()).get().await {
+    match q
+        .order_by(LogAutoreply::id.desc())
+        .limit(daftar.per_halaman())
+        .offset(daftar.offset())
+        .get()
+        .await
+    {
         Ok(semua) => {
             let items: Vec<_> = semua
                 .iter()
@@ -75,7 +82,13 @@ pub async fn serah_index(auth: Auth<User>, Query(param): Query<ParamLog>) -> Res
         Ok(t) => t,
         Err(_) => return balasan::galat(500, "Serah terima tidak bisa dibaca"),
     };
-    match q.order_by(SerahTerima::id.desc()).limit(daftar.per_halaman()).offset(daftar.offset()).get().await {
+    match q
+        .order_by(SerahTerima::id.desc())
+        .limit(daftar.per_halaman())
+        .offset(daftar.offset())
+        .get()
+        .await
+    {
         Ok(semua) => {
             let mut items = Vec::new();
             for s in &semua {

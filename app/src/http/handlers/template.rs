@@ -23,6 +23,7 @@ pub struct ParamTemplate {
     pub cari: Option<String>,
     pub urut: Option<String>,
     pub usaha_id: Option<u64>,
+    pub termasuk_nonaktif: Option<bool>,
 }
 
 pub async fn index(auth: Auth<User>, Query(param): Query<ParamTemplate>) -> Response {
@@ -34,8 +35,12 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamTemplate>) -> Resp
         per_halaman: param.per_halaman,
         cari: param.cari.clone(),
         urut: param.urut.clone(),
+        termasuk_nonaktif: None,
     };
-    let mut q = TemplatePesan::query().filter(TemplatePesan::aktif.eq(true));
+    let mut q = TemplatePesan::query();
+    if param.termasuk_nonaktif != Some(true) {
+        q = q.filter(TemplatePesan::aktif.eq(true));
+    }
     if let Some(uid) = param.usaha_id {
         q = q.filter(TemplatePesan::usaha_id.eq(uid));
     }
@@ -184,12 +189,13 @@ pub async fn destroy(auth: Auth<User>, Params(id): Params<u64>) -> Response {
     if let Err(r) = wajib_login(&auth).await {
         return r;
     }
-    let mut t = match TemplatePesan::find(id).await {
+    let t = match TemplatePesan::find(id).await {
         Ok(Some(t)) => t,
         Ok(None) => return balasan::galat(404, "Template tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Template tidak bisa dibaca"),
     };
-    match update!(t { aktif: false }).await {
+    // HAPUS permanen. Menonaktifkan lewat PATCH { aktif: false }.
+    match t.delete().await {
         Ok(_) => StatusCode::NO_CONTENT.into_response(),
         Err(_) => balasan::galat(500, "Template tidak bisa dihapus"),
     }

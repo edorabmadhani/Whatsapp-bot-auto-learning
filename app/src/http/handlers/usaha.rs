@@ -26,7 +26,10 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamDaftar>) -> Respon
     // Mode satu: pastikan usaha Utama selalu ada.
     let _ = Usaha::utama().await;
 
-    let mut q = Usaha::query().filter(Usaha::aktif.eq(true));
+    let mut q = Usaha::query();
+    if param.termasuk_nonaktif != Some(true) {
+        q = q.filter(Usaha::aktif.eq(true));
+    }
     if let Some(c) = param.cari.as_deref().filter(|s| !s.trim().is_empty()) {
         q = q.filter(Usaha::nama.contains(c.to_owned()));
     }
@@ -75,7 +78,13 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<SimpanUsaha>) -> Respon
         Ok(s) => s,
         Err(_) => return balasan::galat(500, "Usaha tidak bisa disimpan"),
     };
-    match create!(Usaha { nama: nama.as_str(), slug: slug.as_str(), dibuat_pada: laravel::now() }).await {
+    match create!(Usaha {
+        nama: nama.as_str(),
+        slug: slug.as_str(),
+        dibuat_pada: laravel::now()
+    })
+    .await
+    {
         Ok(u) => (StatusCode::CREATED, balasan::ok(ringkasan(&u))).into_response(),
         Err(_) => balasan::galat(500, "Usaha tidak bisa disimpan"),
     }
@@ -106,8 +115,18 @@ pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Val
         // Slug hanya berubah bila nama berubah dari slug lama secara material;
         // slug_unik mengembalikan slug yang sama bila belum dipakai orang lain —
         // tapi usaha ini sendiri memakai slug lamanya, jadi pertahankan bila nama sama.
-        let slug = if crate::models::usaha::buat_slug(nama) == u.slug { u.slug.clone() } else { slug };
-        if update!(u { nama: nama, slug: slug.as_str() }).await.is_err() {
+        let slug = if crate::models::usaha::buat_slug(nama) == u.slug {
+            u.slug.clone()
+        } else {
+            slug
+        };
+        if update!(u {
+            nama: nama,
+            slug: slug.as_str()
+        })
+        .await
+        .is_err()
+        {
             return balasan::galat(500, "Usaha tidak bisa disimpan");
         }
     }
@@ -124,7 +143,7 @@ pub async fn destroy(auth: Auth<User>, Params(id): Params<u64>) -> Response {
         return r;
     }
     let ditemukan = Usaha::find(id).await;
-    let mut u = match ditemukan {
+    let u = match ditemukan {
         Ok(Some(u)) => u,
         Ok(None) => return balasan::galat(404, "Usaha tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Usaha tidak bisa dibaca"),
@@ -136,7 +155,10 @@ pub async fn destroy(auth: Auth<User>, Params(id): Params<u64>) -> Response {
             }
         }
     }
-    match update!(u { aktif: false }).await {
+    // HAPUS permanen (FK cascade: bank/sumber/template/latihan ikut
+    // terhapus; nomor & percakapan usaha_id-nya null). Menonaktifkan
+    // lewat PATCH { aktif: false }.
+    match u.delete().await {
         Ok(_) => StatusCode::NO_CONTENT.into_response(),
         Err(_) => balasan::galat(500, "Usaha tidak bisa dihapus"),
     }

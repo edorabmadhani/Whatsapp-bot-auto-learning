@@ -73,6 +73,7 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamPercakapan>) -> Re
         per_halaman: param.per_halaman,
         cari: param.cari.clone(),
         urut: param.urut.clone(),
+        termasuk_nonaktif: None,
     };
     let mut q = Percakapan::query();
     if let Some(uid) = param.usaha_id {
@@ -82,9 +83,7 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamPercakapan>) -> Re
         q = q.filter(Percakapan::nomor_id.eq(nid));
     }
     if let Some(c) = param.cari.as_deref().filter(|s| !s.trim().is_empty()) {
-        q = q.filter(
-            Percakapan::kontak.contains(c.to_owned()) | Percakapan::nama_kontak.contains(c.to_owned()),
-        );
+        q = q.filter(Percakapan::kontak.contains(c.to_owned()) | Percakapan::nama_kontak.contains(c.to_owned()));
     }
     let total = match q.count().await {
         Ok(t) => t,

@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { Building2, Plus, Save, Trash2 } from 'lucide-react'
+import { Building2, Plus, Power, PowerOff, Save, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { KolomForm } from '@/components/form/kolom'
@@ -23,7 +23,7 @@ function HalamanUsaha() {
     try {
       const [s, u] = await Promise.all([
         minta<SetelanUltiwa>('/api/pengaturan'),
-        minta<Daftar<Usaha>>('/api/usaha?per_halaman=100'),
+        minta<Daftar<Usaha>>('/api/usaha?per_halaman=100&termasuk_nonaktif=1'),
       ])
       setSetelan(s)
       setDaftar(u.items)
@@ -65,14 +65,29 @@ function HalamanUsaha() {
     }
   }
 
-  async function nonaktifkan(u: Usaha) {
+  /** Nonaktifkan/Aktifkan: PATCH aktif — semua data usaha utuh. */
+  async function alihAktif(u: Usaha, aktif: boolean) {
+    setSibuk(true)
+    try {
+      await minta(`/api/usaha/${u.id}`, { method: 'PATCH', body: JSON.stringify({ aktif }) })
+      toast.success(aktif ? 'Usaha diaktifkan.' : 'Usaha dinonaktifkan.')
+      await muat()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Gagal mengubah status usaha')
+    } finally {
+      setSibuk(false)
+    }
+  }
+
+  /** Hapus: DELETE — usaha hilang permanen dari server. */
+  async function hapus(u: Usaha) {
     setSibuk(true)
     try {
       await minta(`/api/usaha/${u.id}`, { method: 'DELETE' })
-      toast.success('Usaha dinonaktifkan.')
+      toast.success('Usaha dihapus permanen.')
       await muat()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Gagal menonaktifkan usaha')
+      toast.error(e instanceof Error ? e.message : 'Gagal menghapus usaha')
     } finally {
       setSibuk(false)
     }
@@ -134,26 +149,47 @@ function HalamanUsaha() {
                       void gantiNama(u, String(nilai ?? ''))
                     }}
                   >
-                    <KolomForm id={`usaha-nama-${u.id}`} label={`Nama usaha (${u.slug})`}>
+                    <KolomForm id={`usaha-nama-${u.id}`} label={`Nama usaha (${u.slug})${u.aktif ? '' : ' — nonaktif'}`}>
                       <Masukan id={`usaha-nama-${u.id}`} name={`nama-${u.id}`} defaultValue={u.nama} />
                     </KolomForm>
                     <Tombol type="submit" varian="garis" disabled={sibuk}>
                       <Save /> Simpan
                     </Tombol>
                   </form>
-                  <Konfirmasi>
-                    <PemicuKonfirmasi asChild>
-                      <Tombol type="button" varian="bahaya" disabled={sibuk}>
-                        <Trash2 /> Nonaktifkan
+                  <div className="flex flex-wrap gap-2">
+                    {u.aktif ? (
+                      <Konfirmasi>
+                        <PemicuKonfirmasi asChild>
+                          <Tombol type="button" varian="garis" disabled={sibuk}>
+                            <PowerOff /> Nonaktifkan
+                          </Tombol>
+                        </PemicuKonfirmasi>
+                        <IsiKonfirmasi
+                          judul={`Nonaktifkan usaha "${u.nama}"?`}
+                          deskripsi="Usaha tidak lagi muncul di pemilih. Data nomor, bank, dan percakapan yang menempel tidak dihapus — aktifkan lagi kapan saja dari halaman ini."
+                          labelLanjut="Nonaktifkan"
+                          onLanjut={() => void alihAktif(u, false)}
+                        />
+                      </Konfirmasi>
+                    ) : (
+                      <Tombol type="button" varian="garis" disabled={sibuk} onClick={() => void alihAktif(u, true)}>
+                        <Power /> Aktifkan
                       </Tombol>
-                    </PemicuKonfirmasi>
-                    <IsiKonfirmasi
-                      judul={`Nonaktifkan usaha "${u.nama}"?`}
-                      deskripsi="Usaha tidak lagi muncul di pemilih. Data nomor, bank, dan percakapan yang menempel tidak dihapus."
-                      labelLanjut="Nonaktifkan"
-                      onLanjut={() => void nonaktifkan(u)}
-                    />
-                  </Konfirmasi>
+                    )}
+                    <Konfirmasi>
+                      <PemicuKonfirmasi asChild>
+                        <Tombol type="button" varian="bahaya" disabled={sibuk}>
+                          <Trash2 /> Hapus
+                        </Tombol>
+                      </PemicuKonfirmasi>
+                      <IsiKonfirmasi
+                        judul={`Hapus usaha "${u.nama}" secara permanen?`}
+                        deskripsi="Usaha DIHAPUS PERMANEN dari server: bank jawaban, sumber data, template, dan sesi latihan milik usaha ini ikut terhapus; nomor dan percakapan kehilangan tempelan usahanya. Tidak bisa dikembalikan. Untuk berhenti sementara, pakai Nonaktifkan."
+                        labelLanjut="Hapus"
+                        onLanjut={() => void hapus(u)}
+                      />
+                    </Konfirmasi>
+                  </div>
                 </li>
               ))}
             </ul>

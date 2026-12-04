@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { FileText, Pencil, Plus, Save, Trash2, X } from 'lucide-react'
+import { FileText, Pencil, Plus, Power, PowerOff, Save, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { KolomForm } from '@/components/form/kolom'
@@ -30,7 +30,9 @@ function HalamanTemplate() {
       const aktif = usahaId ?? u.items[0]?.id ?? null
       setUsahaId(aktif)
       const t = await minta<Daftar<TemplatePesan>>(
-        aktif ? `/api/template?usaha_id=${aktif}&per_halaman=100` : '/api/template?per_halaman=100',
+        aktif
+          ? `/api/template?usaha_id=${aktif}&per_halaman=100&termasuk_nonaktif=1`
+          : '/api/template?per_halaman=100&termasuk_nonaktif=1',
       )
       setDaftar(t.items)
     } catch (e) {
@@ -87,14 +89,29 @@ function HalamanTemplate() {
     }
   }
 
+  /** Nonaktifkan/Aktifkan: PATCH aktif — template tetap tersimpan. */
+  async function alihAktif(t: TemplatePesan, aktif: boolean) {
+    setSibuk(true)
+    try {
+      await minta(`/api/template/${t.id}`, { method: 'PATCH', body: JSON.stringify({ aktif }) })
+      toast.success(aktif ? 'Template diaktifkan.' : 'Template dinonaktifkan.')
+      await muat()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Gagal mengubah status template')
+    } finally {
+      setSibuk(false)
+    }
+  }
+
+  /** Hapus: DELETE — template hilang permanen dari server. */
   async function hapus(t: TemplatePesan) {
     setSibuk(true)
     try {
       await minta(`/api/template/${t.id}`, { method: 'DELETE' })
-      toast.success('Template dinonaktifkan.')
+      toast.success('Template dihapus permanen.')
       await muat()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Gagal menonaktifkan template')
+      toast.error(e instanceof Error ? e.message : 'Gagal menghapus template')
     } finally {
       setSibuk(false)
     }
@@ -137,6 +154,9 @@ function HalamanTemplate() {
                   <div>
                     <div className="font-medium">
                       {t.nama} <span className="text-xs text-muted-foreground">({t.bahasa})</span>
+                      {t.aktif ? null : (
+                        <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">nonaktif</span>
+                      )}
                     </div>
                     <div className="text-sm text-muted-foreground">{t.isi}</div>
                   </div>
@@ -144,16 +164,35 @@ function HalamanTemplate() {
                     <Tombol ukuran="sm" varian="garis" onClick={() => mulaiEdit(t)} disabled={sibuk}>
                       <Pencil className="h-4 w-4" />
                     </Tombol>
+                    {t.aktif ? (
+                      <Konfirmasi>
+                        <PemicuKonfirmasi asChild>
+                          <Tombol ukuran="sm" varian="garis" disabled={sibuk}>
+                            <PowerOff className="h-4 w-4" />
+                          </Tombol>
+                        </PemicuKonfirmasi>
+                        <IsiKonfirmasi
+                          judul={`Nonaktifkan template "${t.nama}"?`}
+                          deskripsi="Template tidak lagi bisa dipilih untuk balasan di luar jendela 24 jam. Template tetap tersimpan — aktifkan lagi kapan saja dari halaman ini."
+                          labelLanjut="Nonaktifkan"
+                          onLanjut={() => void alihAktif(t, false)}
+                        />
+                      </Konfirmasi>
+                    ) : (
+                      <Tombol ukuran="sm" varian="garis" disabled={sibuk} onClick={() => void alihAktif(t, true)}>
+                        <Power className="h-4 w-4" />
+                      </Tombol>
+                    )}
                     <Konfirmasi>
                       <PemicuKonfirmasi asChild>
-                        <Tombol ukuran="sm" varian="garis" disabled={sibuk}>
+                        <Tombol ukuran="sm" varian="bahaya" disabled={sibuk}>
                           <Trash2 className="h-4 w-4" />
                         </Tombol>
                       </PemicuKonfirmasi>
                       <IsiKonfirmasi
-                        judul={`Nonaktifkan template "${t.nama}"?`}
-                        deskripsi="Template tidak lagi bisa dipilih untuk balasan di luar jendela 24 jam."
-                        labelLanjut="Nonaktifkan"
+                        judul={`Hapus template "${t.nama}" secara permanen?`}
+                        deskripsi="Template DIHAPUS PERMANEN dari server dan tidak bisa dikembalikan. Untuk berhenti sementara, pakai Nonaktifkan."
+                        labelLanjut="Hapus"
                         onLanjut={() => void hapus(t)}
                       />
                     </Konfirmasi>

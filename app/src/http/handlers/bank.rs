@@ -34,6 +34,7 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamBank>) -> Response
         per_halaman: param.per_halaman,
         cari: param.cari.clone(),
         urut: param.urut.clone(),
+        termasuk_nonaktif: None,
     };
     let mut q = BankJawaban::query();
     if let Some(uid) = param.usaha_id {
@@ -46,7 +47,13 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamBank>) -> Response
         Ok(t) => t,
         Err(_) => return balasan::galat(500, "Bank jawaban tidak bisa dibaca"),
     };
-    match q.order_by(BankJawaban::id.asc()).limit(daftar.per_halaman()).offset(daftar.offset()).get().await {
+    match q
+        .order_by(BankJawaban::id.asc())
+        .limit(daftar.per_halaman())
+        .offset(daftar.offset())
+        .get()
+        .await
+    {
         Ok(semua) => {
             let items: Vec<_> = semua.iter().map(ringkasan).collect();
             bungkus(items, total, &daftar).into_response()
@@ -139,12 +146,13 @@ pub async fn destroy(auth: Auth<User>, Params(id): Params<u64>) -> Response {
     if let Err(r) = wajib_login(&auth).await {
         return r;
     }
-    let mut b = match BankJawaban::find(id).await {
+    let b = match BankJawaban::find(id).await {
         Ok(Some(b)) => b,
         Ok(None) => return balasan::galat(404, "Bank jawaban tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Bank jawaban tidak bisa dibaca"),
     };
-    match update!(b { aktif: false }).await {
+    // HAPUS permanen. Menonaktifkan lewat PATCH { aktif: false }.
+    match b.delete().await {
         Ok(_) => StatusCode::NO_CONTENT.into_response(),
         Err(_) => balasan::galat(500, "Bank jawaban tidak bisa dihapus"),
     }

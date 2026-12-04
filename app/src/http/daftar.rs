@@ -9,6 +9,9 @@ pub struct ParamDaftar {
     pub per_halaman: Option<u64>,
     pub cari: Option<String>,
     pub urut: Option<String>,
+    /// Halaman kelola menyetel ini agar baris nonaktif ikut tampil (dan
+    /// bisa diaktifkan lagi); pemilih di halaman lain hanya melihat aktif.
+    pub termasuk_nonaktif: Option<bool>,
 }
 
 impl ParamDaftar {

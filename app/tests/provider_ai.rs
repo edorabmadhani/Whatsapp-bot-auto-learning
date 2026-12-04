@@ -382,8 +382,8 @@ async fn deteksi_model_oauth_kurasi_claude(app: Application) {
         .assert_ok()
         .assert_json_path("data.metode", "oauth")
         .assert_json_path("data.sumber", "kurasi")
-        .assert_json_path("data.model.0", "claude-opus-4-5")
-        .assert_json_path("data.model.1", "claude-sonnet-4-5");
+        .assert_json_path("data.model.0", "claude-fable-5-2")
+        .assert_json_path("data.model.1", "claude-mythos-5-2");
 }
 
 #[laravel::test]
@@ -572,4 +572,85 @@ async fn fungsi_ai_put_validasi_dan_oauth(app: Application) {
         .await
         .assert_status(422);
     app.get("/api/fungsi-ai").await.assert_status(401);
+}
+
+// ---------- Perbaikan 2026-12-04 malam: Nonaktifkan ≠ Hapus ----------
+// Temuan pemilik: tombol "Nonaktifkan" memanggil DELETE dan tidak ada
+// jalan mengaktifkan lagi. Sekarang: PATCH {aktif} = nonaktif/aktifkan
+// (token utuh), DELETE = hapus permanen.
+
+#[laravel::test]
+async fn patch_aktif_toggle_token_utuh(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let p = provider_oauth_terhubung("claude").await;
+
+    app.patch(&format!("/api/provider-ai/{}", p.id))
+        .acting_as(&user)
+        .json(serde_json::json!({ "aktif": false }))
+        .await
+        .assert_ok()
+        .assert_json_path("data.aktif", false);
+
+    // Baris dan token OAuth TIDAK hilang saat dinonaktifkan.
+    let segar = ProviderAi::find(p.id).await.unwrap().expect("provider masih ada");
+    assert!(!segar.aktif);
+    assert_eq!(
+        segar.oauth_access.as_ref().map(|v| v.as_str()),
+        Some("akses-uji-5555")
+    );
+    assert_eq!(
+        segar.oauth_refresh.as_ref().map(|v| v.as_str()),
+        Some("refresh-uji-6666")
+    );
+    assert_eq!(segar.status_koneksi, "terhubung");
+
+    app.patch(&format!("/api/provider-ai/{}", p.id))
+        .acting_as(&user)
+        .json(serde_json::json!({ "aktif": true }))
+        .await
+        .assert_ok()
+        .assert_json_path("data.aktif", true);
+}
+
+#[laravel::test]
+async fn delete_provider_hapus_permanen(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let p = provider_oauth_terhubung("claude").await;
+
+    app.delete(&format!("/api/provider-ai/{}", p.id))
+        .acting_as(&user)
+        .await
+        .assert_no_content();
+
+    // Baris benar-benar hilang — bukan sekadar aktif=false.
+    assert!(ProviderAi::find(p.id).await.unwrap().is_none());
+    app.get(&format!("/api/provider-ai/{}", p.id))
+        .acting_as(&user)
+        .await
+        .assert_status(404);
+}
+
+#[test]
+fn kurasi_penuh_dan_tanpa_yang_retired() {
+    let claude = app::ai::model_kurasi("claude");
+    assert_eq!(claude.len(), 19);
+    assert_eq!(claude[0], "claude-fable-5-2");
+    // Yang sudah Retired di tabel resmi Anthropic tidak boleh tampil.
+    for retired in [
+        "claude-sonnet-4-5",
+        "claude-sonnet-4-5-20250929",
+        "claude-opus-4-1",
+        "claude-opus-4",
+        "claude-sonnet-4",
+        "claude-3-7-sonnet-20250219",
+        "claude-3-5-sonnet-20241022",
+        "claude-3-5-haiku-20241022",
+        "claude-3-opus-20240229",
+        "claude-3-haiku-20240307",
+    ] {
+        assert!(!claude.iter().any(|m| m == retired), "{retired} retired, jangan tampil");
+    }
+    assert_eq!(app::ai::model_kurasi("codex").len(), 6);
+    assert_eq!(app::ai::model_kurasi("antigravity").len(), 16);
+    assert_eq!(app::ai::model_kurasi("grok").len(), 8);
 }

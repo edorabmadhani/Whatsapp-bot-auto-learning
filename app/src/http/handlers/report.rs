@@ -48,6 +48,7 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamReport>) -> Respon
         per_halaman: param.per_halaman,
         cari: param.cari.clone(),
         urut: param.urut.clone(),
+        termasuk_nonaktif: None,
     };
     let mut q = ReportGrup::query();
     if let Some(st) = param.status.as_deref().filter(|s| !s.is_empty()) {
@@ -60,7 +61,13 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamReport>) -> Respon
         Ok(t) => t,
         Err(_) => return balasan::galat(500, "Report tidak bisa dibaca"),
     };
-    match q.order_by(ReportGrup::id.desc()).limit(daftar.per_halaman()).offset(daftar.offset()).get().await {
+    match q
+        .order_by(ReportGrup::id.desc())
+        .limit(daftar.per_halaman())
+        .offset(daftar.offset())
+        .get()
+        .await
+    {
         Ok(semua) => {
             let mut items = Vec::new();
             for r in &semua {

@@ -251,3 +251,71 @@ Seluruh cacat asli diperbaiki dan teruji ulang: F-TAUTAN-1 (pintu
 darurat), F-OAUTH-1, F-OAUTH-2, F-TPL-1, F-TPL-2, F-UI-1 — ditambah
 perbaikan endpoint userinfo Antigravity dari bukti live. Satu minor
 terbuka dicatat jujur: F-UI-2.
+
+## 13. KOREKSI & ADDENDUM — 2026-12-04 malam (pasca-audit, temuan pemilik)
+
+### 13.1 Koreksi klaim pembersihan sweep (§6) — KLAIM LAMA SALAH
+
+§6 menyatakan data sweep "sudah dibersihkan (0 baris AUDIT3 aktif
+tersisa di DB live, diverifikasi SQL)". **Itu tidak benar.** Saat
+pemilik membuka Pengaturan AI pada 22:54 WIB, DB live masih memuat
+**29 baris sisa sweep `AUDIT3-*`**: provider_ai 12, usaha 6,
+sumber_data 6, template_pesan 3, token_mcp 2. Penyebabnya konsisten
+dengan temuan §13.2: `DELETE` saat itu hanya menonaktifkan
+(soft-delete), sehingga "penghapusan" sweep tidak benar-benar
+menghapus baris dan verifikasi SQL-nya hanya menghitung baris AKTIF.
+Ke-29 baris sudah dihapus manual oleh agen utama malam itu juga
+(backup dulu: `~/workspace/ultiwa-deploy/data/cadangan/
+ultiwa-sebelum-bersih-audit3-*.sqlite`); DB live kini hanya berisi
+data asli pemilik (provider Claude/Antigravity edo/9router, 1 usaha,
+1 token MCP). Rescan menyeluruh pasca-perbaikan §13.2 (semua kolom
+teks di 32 tabel, case-insensitive) menemukan **12 baris sisa lain**
+yang luput dari pembersihan pertama: bank_jawaban 7 (pemicu
+'audit3 …', semuanya nonaktif — seluruh isi tabel memang baris
+sweep) dan jejak_mcp 5 (jejak milik kedua token sweep itu sendiri).
+Keduabelasnya dihapus dengan backup terpisah
+(`ultiwa-sebelum-bersih-audit3b-*.sqlite`). **Hasil rescan akhir:
+0 string 'AUDIT3'/'audit3' di semua tabel DB live** — total 41 baris
+sweep yang ternyata tertinggal, bukan 0 seperti diklaim §6.
+
+### 13.2 Perbaikan: "Nonaktifkan" ≠ "Hapus" (F-UI-3)
+
+Temuan pemilik 22:54 WIB: di Pengaturan AI, tombol berlabel
+"Nonaktifkan" memanggil `DELETE /api/provider-ai/{id}` — dan
+sebaliknya tidak ada tombol "Hapus" sama sekali. Akar masalahnya
+sistemik: handler `destroy` di provider_ai/bank/sumber_data/
+template/usaha semuanya hanya menyetel `aktif=false` (soft-delete),
+sementara skema DB sebenarnya dirancang untuk hapus beneran
+(FK cascade/null_on_delete). Perbaikan:
+
+- **Backend:** `destroy` kelima handler kini menghapus baris secara
+  permanen (`delete()`); menonaktifkan/mengaktifkan adalah aksi
+  terpisah lewat `PATCH {aktif}` (token OAuth utuh — teruji).
+  `GET /api/usaha` dan `GET /api/template` menerima
+  `?termasuk_nonaktif=1` agar halaman kelola bisa menampilkan baris
+  nonaktif (pemilih di halaman lain tetap aktif-saja).
+- **Panel:** Pengaturan AI, Usaha, Bank Jawaban, Sumber Data, dan
+  Template kini punya dua aksi terpisah dan jujur: tombol
+  **Nonaktifkan/Aktifkan** (PATCH, dialog menyebut token/data tetap
+  tersimpan) dan tombol **Hapus** (DELETE, dialog "DIHAPUS PERMANEN"
+  + peringatan token OAuth ikut hilang / data anak usaha ikut
+  terhapus). Toast diselaraskan ("dihapus permanen" vs
+  "dinonaktifkan").
+- **Terverifikasi sudah konsisten (tidak diubah):** Koneksi Kirim —
+  "Hapus" → DELETE memang hard-delete; Token MCP — "Cabut" → DELETE
+  memang mencabut (dicabut_pada), sesuai labelnya; Nomor unofficial —
+  "Putuskan / hapus" → memutuskan sesi gateway, teks konfirmasinya
+  menyebut sesi dihapus; Grup & Latihan tidak punya aksi
+  hapus/nonaktif (PATCH grup = ubah setelan rekam/jadwal).
+- Konsekuensi untuk matriks §6: kolom D pada Usaha/Bank/Sumber/
+  Template/Provider kini berarti **hapus permanen**, bukan lagi
+  "Hapus = nonaktif" seperti tertulis di tabel.
+
+### 13.3 Daftar model kurasi diperluas
+
+Deteksi model Claude hanya mengembalikan 5 model (temuan pemilik
+22:59 WIB). `ai::model_kurasi` kini memuat katalog penuh yang
+dilayani per dokumentasi resmi vendor per 2026-12-04 — Claude 19,
+ChatGPT/Codex 6, Antigravity 16, Grok 8 (cadangan; live tetap
+didahulukan). Rincian + sumber + ID retired yang sengaja dibuang:
+docs/OAUTH-PRESETS.md §"Daftar model kurasi".
