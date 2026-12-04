@@ -1,0 +1,105 @@
+//! Pemanggil AI tunggal: `panggil(provider, model, sistem, user)`.
+//! Dipakai auto-reply sekarang; latihan/juri/report memakai pintu yang sama.
+
+use laravel::http::client;
+use laravel::time::ToSpan;
+
+use super::{GalatAi, oauth, preset};
+use crate::models::ProviderAi;
+
+async fn chat_completion(url: &str, token: &str, model: &str, sistem: &str, user: &str) -> Result<String, GalatAi> {
+    let response = client::post(url)
+        .token(token)
+        .accept_json()
+        .json(serde_json::json!({
+            "model": model,
+            "messages": [
+                { "role": "system", "content": sistem },
+                { "role": "user", "content": user },
+            ],
+        }))
+        .timeout(30.seconds())
+        .await
+        .map_err(|_| GalatAi::baru("Provider AI tidak bisa dihubungi"))?;
+    let status = response.status().as_u16();
+    let body: serde_json::Value = response.json().unwrap_or(serde_json::Value::Null);
+    if status == 401 || status == 403 {
+        return Err(GalatAi::baru("Kredensial provider AI ditolak"));
+    }
+    if !(200..300).contains(&status) {
+        return Err(GalatAi::baru(format!("Provider AI membalas status {status}")));
+    }
+    body["choices"][0]["message"]["content"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| GalatAi::baru("Balasan provider AI tidak memuat teks"))
+}
+
+/// Panggil model pada provider. Untuk oauth, token disegarkan dulu;
+/// kegagalan refresh membatalkan panggilan (status provider ditandai).
+pub async fn panggil(
+    provider: &ProviderAi,
+    model: &str,
+    pesan_sistem: &str,
+    pesan_user: &str,
+) -> Result<String, GalatAi> {
+    if !provider.aktif {
+        return Err(GalatAi::baru("Provider AI tidak aktif"));
+    }
+    if provider.oauth() {
+        let mut p = provider.clone();
+        let token = oauth::access_token_segresh(&mut p).await?;
+        let jenis = p.jenis_preset.clone().unwrap_or_default();
+        let cfg = preset(&jenis);
+        let Some(chat_url) = cfg.chat_url else {
+            return Err(GalatAi::baru(
+                "Preset OAuth ini tidak punya endpoint chat yang dikonfigurasi — menunggu pemilik",
+            ));
+        };
+        return chat_completion(&chat_url, &token, model, pesan_sistem, pesan_user).await;
+    }
+    let base = provider
+        .base_url
+        .clone()
+        .filter(|b| !b.trim().is_empty())
+        .ok_or_else(|| GalatAi::baru("Provider AI belum punya base_url"))?;
+    let kunci: String = provider.api_key.as_deref().cloned().unwrap_or_default();
+    if kunci.is_empty() {
+        return Err(GalatAi::baru("Provider AI belum punya API key"));
+    }
+    let url = format!("{}/chat/completions", base.trim_end_matches('/'));
+    chat_completion(&url, &kunci, model, pesan_sistem, pesan_user).await
+}
+
+/// Daftar model dari provider api_key (`GET <base>/models`).
+pub async fn deteksi_model_api_key(provider: &ProviderAi) -> Result<Vec<String>, GalatAi> {
+    let base = provider
+        .base_url
+        .clone()
+        .filter(|b| !b.trim().is_empty())
+        .ok_or_else(|| GalatAi::baru("Provider AI belum punya base_url"))?;
+    let kunci: String = provider.api_key.as_deref().cloned().unwrap_or_default();
+    let response = client::get(format!("{}/models", base.trim_end_matches('/')))
+        .token(&kunci)
+        .accept_json()
+        .timeout(20.seconds())
+        .await
+        .map_err(|_| GalatAi::baru("Provider AI tidak bisa dihubungi"))?;
+    let status = response.status().as_u16();
+    if status == 401 || status == 403 {
+        return Err(GalatAi::baru("API key provider AI ditolak"));
+    }
+    if !(200..300).contains(&status) {
+        return Err(GalatAi::baru(format!("Provider AI membalas status {status}")));
+    }
+    let body: serde_json::Value = response.json().unwrap_or(serde_json::Value::Null);
+    let model = body["data"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|m| m["id"].as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(model)
+}

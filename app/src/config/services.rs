@@ -17,3 +17,60 @@ pub struct Ultiwa {
     #[env("GATEWAY_TOKEN")]
     pub gateway_token: Option<String>,
 }
+
+/// Slot kredensial OAuth preset langganan (Rencana 4). Semua kosong secara
+/// bawaan: diisi pemilik lewat `.env` deploy. TIDAK ada nilai bawaan yang
+/// dikarang — preset tanpa client_id/authorize/token = belum dikonfigurasi.
+#[derive(Debug, Clone, Section)]
+pub struct OAuth {
+    #[env("ULTIWA_OAUTH_CLAUDE_CLIENT_ID")]
+    pub claude_client_id: Option<String>,
+    #[env("ULTIWA_OAUTH_CLAUDE_AUTHORIZE_URL")]
+    pub claude_authorize_url: Option<String>,
+    #[env("ULTIWA_OAUTH_CLAUDE_TOKEN_URL")]
+    pub claude_token_url: Option<String>,
+    #[env("ULTIWA_OAUTH_CLAUDE_CHAT_URL")]
+    pub claude_chat_url: Option<String>,
+    #[env("ULTIWA_OAUTH_CLAUDE_SCOPES")]
+    pub claude_scopes: Option<String>,
+    #[env("ULTIWA_OAUTH_CLAUDE_PKCE")]
+    pub claude_pkce: Option<String>,
+    #[env("ULTIWA_OAUTH_CODEX_CLIENT_ID")]
+    pub codex_client_id: Option<String>,
+    #[env("ULTIWA_OAUTH_CODEX_AUTHORIZE_URL")]
+    pub codex_authorize_url: Option<String>,
+    #[env("ULTIWA_OAUTH_CODEX_TOKEN_URL")]
+    pub codex_token_url: Option<String>,
+    #[env("ULTIWA_OAUTH_CODEX_CHAT_URL")]
+    pub codex_chat_url: Option<String>,
+    #[env("ULTIWA_OAUTH_CODEX_SCOPES")]
+    pub codex_scopes: Option<String>,
+    #[env("ULTIWA_OAUTH_CODEX_PKCE")]
+    pub codex_pkce: Option<String>,
+    #[env("ULTIWA_OAUTH_ANTIGRAVITY_CLIENT_ID")]
+    pub antigravity_client_id: Option<String>,
+    #[env("ULTIWA_OAUTH_ANTIGRAVITY_AUTHORIZE_URL")]
+    pub antigravity_authorize_url: Option<String>,
+    #[env("ULTIWA_OAUTH_ANTIGRAVITY_TOKEN_URL")]
+    pub antigravity_token_url: Option<String>,
+    #[env("ULTIWA_OAUTH_ANTIGRAVITY_CHAT_URL")]
+    pub antigravity_chat_url: Option<String>,
+    #[env("ULTIWA_OAUTH_ANTIGRAVITY_SCOPES")]
+    pub antigravity_scopes: Option<String>,
+    #[env("ULTIWA_OAUTH_ANTIGRAVITY_PKCE")]
+    pub antigravity_pkce: Option<String>,
+    #[env("ULTIWA_OAUTH_GROK_CLIENT_ID")]
+    pub grok_client_id: Option<String>,
+    #[env("ULTIWA_OAUTH_GROK_AUTHORIZE_URL")]
+    pub grok_authorize_url: Option<String>,
+    #[env("ULTIWA_OAUTH_GROK_TOKEN_URL")]
+    pub grok_token_url: Option<String>,
+    #[env("ULTIWA_OAUTH_GROK_CHAT_URL")]
+    pub grok_chat_url: Option<String>,
+    #[env("ULTIWA_OAUTH_GROK_SCOPES")]
+    pub grok_scopes: Option<String>,
+    #[env("ULTIWA_OAUTH_GROK_PKCE")]
+    pub grok_pkce: Option<String>,
+    #[env("APP_URL", default = "https://chat.ozolab.id")]
+    pub app_url: String,
+}

@@ -1,8 +1,17 @@
+pub mod autoreply;
+pub mod bank;
+pub mod fungsi_ai;
+pub mod provider_ai;
+pub mod sumber_data;
 pub mod gateway_internal;
+pub mod grup;
 pub mod kirim;
+pub mod latihan;
 pub mod masuk;
 pub mod mcp;
 pub mod nomor;
+pub mod report;
+pub mod ringkasan;
 pub mod percakapan;
 pub mod pengaturan;
 pub mod tautan;

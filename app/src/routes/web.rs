@@ -1,7 +1,7 @@
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::{gateway_internal, kirim, masuk, mcp, pengaturan, tautan, token_mcp, usaha, nomor, template, webhook_kirim, percakapan};
+use crate::http::handlers::{autoreply, bank, fungsi_ai, gateway_internal, grup, kirim, latihan, masuk, mcp, pengaturan, provider_ai, report, ringkasan, sumber_data, tautan, token_mcp, usaha, nomor, template, webhook_kirim, percakapan};
 
 
 async fn spa_index() -> Response {
@@ -24,6 +24,43 @@ pub fn routes(route: &mut Router) {
     route.post("/api/auth/keluar", masuk::keluar);
     route.get("/masuk/tautan/{nonce}", tautan::buka);
     route.get("/api/pengaturan", pengaturan::index);
+    route.get("/api/provider-ai", provider_ai::index);
+    route.post("/api/provider-ai", provider_ai::store);
+    route.get("/api/provider-ai/{id}", provider_ai::show);
+    route.patch("/api/provider-ai/{id}", provider_ai::update);
+    route.delete("/api/provider-ai/{id}", provider_ai::destroy);
+    route.post("/api/provider-ai/{id}/deteksi-model", provider_ai::deteksi_model);
+    route.post("/api/provider-ai/{id}/tes", provider_ai::tes);
+    route.get("/api/provider-ai/{id}/oauth/mulai", provider_ai::oauth_mulai);
+    route.get("/auth/provider/{preset}/callback", provider_ai::oauth_callback);
+    route.get("/api/fungsi-ai", fungsi_ai::index);
+    route.put("/api/fungsi-ai", fungsi_ai::update);
+    route.get("/api/bank", bank::index);
+    route.post("/api/bank", bank::store);
+    route.patch("/api/bank/{id}", bank::update);
+    route.delete("/api/bank/{id}", bank::destroy);
+    route.get("/api/sumber-data", sumber_data::index);
+    route.post("/api/sumber-data", sumber_data::store);
+    route.patch("/api/sumber-data/{id}", sumber_data::update);
+    route.delete("/api/sumber-data/{id}", sumber_data::destroy);
+    route.get("/api/log-autoreply", autoreply::log_index);
+    route.get("/api/latihan", latihan::index);
+    route.post("/api/latihan", latihan::store);
+    route.get("/api/latihan/{id}", latihan::show);
+    route.post("/api/latihan/{id}/usulan/{usulan_id}/setujui", latihan::setujui);
+    route.post("/api/latihan/{id}/usulan/{usulan_id}/tolak", latihan::tolak);
+    route.get("/api/serah-terima", autoreply::serah_index);
+    route.get("/api/grup", grup::index);
+    route.post("/api/grup/sinkron", grup::sinkron);
+    route.patch("/api/grup/{id}", grup::update);
+    route.get("/api/grup/{id}/pesan", grup::pesan);
+    route.get("/api/ringkasan", ringkasan::index);
+    route.get("/api/report", report::index);
+    route.post("/api/report/buat", report::buat);
+    route.get("/api/report/{id}", report::show);
+    route.post("/api/report/{id}/setujui", report::setujui);
+    route.post("/api/report/{id}/tolak", report::tolak);
+    route.post("/api/report/{id}/buat-ulang", report::buat_ulang);
     route.patch("/api/pengaturan", pengaturan::update);
     route.get("/api/usaha", usaha::index);
     route.post("/api/usaha", usaha::store);

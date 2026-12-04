@@ -8,6 +8,7 @@ pub struct Usaha {
     pub slug: String,
     #[default]
     pub aktif: bool,
+    pub gaya_bahasa: Option<String>,
     pub dibuat_pada: Timestamp,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

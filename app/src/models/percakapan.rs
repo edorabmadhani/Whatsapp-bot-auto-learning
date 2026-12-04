@@ -13,6 +13,7 @@ pub struct Percakapan {
     pub jendela_kedaluwarsa_pada: Option<Timestamp>,
     #[default]
     pub status_bot: String,
+    pub terakhir_dibalas_pada: Option<Timestamp>,
     pub dibuat_pada: Timestamp,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
