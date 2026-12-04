@@ -1,7 +1,7 @@
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::{kirim, masuk, mcp, pengaturan, tautan, token_mcp, usaha, nomor, template, webhook_kirim};
+use crate::http::handlers::{kirim, masuk, mcp, pengaturan, tautan, token_mcp, usaha, nomor, template, webhook_kirim, percakapan};
 
 
 async fn spa_index() -> Response {
@@ -33,6 +33,10 @@ pub fn routes(route: &mut Router) {
     route.post("/api/template", template::store);
     route.patch("/api/template/{id}", template::update);
     route.delete("/api/template/{id}", template::destroy);
+    route.get("/api/percakapan", percakapan::index);
+    route.get("/api/percakapan/{id}", percakapan::show);
+    route.post("/api/percakapan/{id}/balas", percakapan::balas);
+    route.post("/api/percakapan/{id}/balas-template", percakapan::balas_template);
     route.get("/api/nomor", nomor::index);
     route.patch("/api/nomor/{id}", nomor::update);
     route.post("/api/kirim", kirim::store);

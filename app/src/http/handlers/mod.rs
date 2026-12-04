@@ -2,6 +2,7 @@ pub mod kirim;
 pub mod masuk;
 pub mod mcp;
 pub mod nomor;
+pub mod percakapan;
 pub mod pengaturan;
 pub mod tautan;
 pub mod template;
