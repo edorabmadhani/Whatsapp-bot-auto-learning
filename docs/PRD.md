@@ -329,6 +329,16 @@ mengoperasikan ULTIWA. Polanya sama dengan MCP Komunitas AI dan Etour milik pemi
     memicu pemblokiran akun pribadi pemilik.
 - Ditulis di Rencana 4, bersama auto-reply.
 
+> **Addendum 2026-12-04 (perintah pemilik, mengubah §9.6 dan §5 di atas):** Pengaturan AI ULTIWA
+> ditambah metode **OAuth** untuk akun langganan (preset claude, codex, antigravity, grok) "seperti
+> DANWA/OSC", di samping provider custom OpenAI-compatible. Token OAuth (access/refresh) disimpan
+> terenkripsi di ULTIWA, tampil tersamar, di-refresh sebelum panggilan AI, dengan status koneksi
+> dan aksi reconnect yang jelas di panel; pemilik consent sendiri di browser. Rute
+> OpenAI-compatible/9Router di §9.6 TETAP berlaku utuh — OAuth adalah tambahan, bukan pengganti.
+> Parameter client OAuth per preset tidak dikarang: diisi pemilik lewat konfigurasi deploy;
+> preset yang belum dikonfigurasi menampilkan status "menunggu pemilik". Rincian: Rencana 4
+> (`docs/superpowers/plans/2026-12-04-ultiwa-p4-autoreply-bank-ai.md`).
+
 ## 10. Keputusan yang diambil penyusun (pemilik boleh koreksi)
 
 - Mode jalur dan mode usaha berupa pengaturan global di panel, bukan pengaturan per usaha.
