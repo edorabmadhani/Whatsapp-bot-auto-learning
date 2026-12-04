@@ -23,6 +23,7 @@ pub fn configure() -> ApplicationBuilder {
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
+            ("ULTIWA_SUPERADMIN_EMAIL", "pemilik@contoh.id"),
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()
