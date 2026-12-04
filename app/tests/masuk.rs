@@ -58,6 +58,40 @@ async fn email_belum_terverifikasi_ditolak(app: Application) {
 }
 
 #[laravel::test]
+async fn redirect_google_memakai_redirect_uri_dari_konfigurasi() {
+    // Tanpa social::fake: redirect asli dibangun dari kredensial env.
+    // GOOGLE_REDIRECT_URI lengkap (sesuai APP_URL https) harus dipakai apa
+    // adanya, bukan dibangun dari skema request asal (http di balik tunnel).
+    let app = app::testing::configure()
+        .with_envs([
+            ("APP_URL", "https://chat.ozolab.id"),
+            ("GOOGLE_CLIENT_ID", "client-id-uji"),
+            ("GOOGLE_CLIENT_SECRET", "client-secret-uji"),
+            (
+                "GOOGLE_REDIRECT_URI",
+                "https://chat.ozolab.id/auth/google/callback",
+            ),
+        ])
+        .create();
+
+    let response = app.get("/api/auth/google").await;
+    response.assert_redirect();
+    response.assert_header_contains(
+        "location",
+        "redirect_uri=https%3A%2F%2Fchat.ozolab.id%2Fauth%2Fgoogle%2Fcallback",
+    );
+    let lokasi = response.header("location").unwrap_or_default();
+    assert!(
+        lokasi.starts_with("https://accounts.google.com/"),
+        "lokasi tak terduga: {lokasi}"
+    );
+    assert!(
+        !lokasi.contains("redirect_uri=http%3A"),
+        "redirect_uri masih memakai skema http: {lokasi}"
+    );
+}
+
+#[laravel::test]
 async fn saya_tanpa_login_401(app: Application) {
     app.get("/api/auth/saya")
         .await
