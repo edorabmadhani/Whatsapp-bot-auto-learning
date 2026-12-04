@@ -32,6 +32,8 @@ pub fn routes(route: &mut Router) {
     route.patch("/api/provider-ai/{id}", provider_ai::update);
     route.delete("/api/provider-ai/{id}", provider_ai::destroy);
     route.post("/api/provider-ai/{id}/deteksi-model", provider_ai::deteksi_model);
+    route.post("/api/provider-ai/{id}/cek-akun", provider_ai::cek_akun);
+    route.post("/api/provider-ai/{id}/refresh-akun", provider_ai::refresh_akun);
     route.post("/api/provider-ai/{id}/tes", provider_ai::tes);
     route.get("/api/provider-ai/{id}/oauth/mulai", provider_ai::oauth_mulai);
     route.post("/api/provider-ai/{id}/oauth/kode", provider_ai::oauth_kode);

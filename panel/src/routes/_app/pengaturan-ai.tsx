@@ -3,7 +3,7 @@ import { Bot, Link2, Plus, RefreshCw, Save, Trash2, Zap } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { KolomForm } from '@/components/form/kolom'
-import { KeadaanKosong } from '@/components/ui/keadaan'
+import { IsiKonfirmasi, KeadaanKosong, Konfirmasi, PemicuKonfirmasi } from '@/components/ui/keadaan'
 import { DeskripsiKartu, IsiKartu, JudulKartu, Kartu, KepalaKartu } from '@/components/ui/kartu'
 import { Masukan } from '@/components/ui/masukan'
 import { Tombol } from '@/components/ui/tombol'
@@ -22,6 +22,39 @@ const LABEL_PRESET: Record<string, string> = {
 }
 const FUNGSI = ['balas', 'siswa', 'juri', 'report'] as const
 
+/** Daftar model terdeteksi dengan kotak pencarian (permintaan pemilik
+ * 2026-12-04): filter klien substring case-insensitive saat mengetik;
+ * klik chip memilih model itu. Dipakai di kartu provider (→ model tes)
+ * dan di pemilih model Fungsi AI. */
+function DaftarModel({ model, onPilih }: { model: string[]; onPilih: (m: string) => void }) {
+  const [cari, setCari] = useState('')
+  const tampil = model.filter((m) => m.toLowerCase().includes(cari.trim().toLowerCase()))
+  return (
+    <div className="space-y-1">
+      <Masukan
+        placeholder="Cari model…"
+        value={cari}
+        onChange={(e) => setCari(e.target.value)}
+        className="w-56"
+        aria-label="Cari model"
+      />
+      <div className="flex max-h-28 flex-wrap gap-1 overflow-y-auto">
+        {tampil.map((m) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => onPilih(m)}
+            className="rounded-md border px-2 py-0.5 text-xs hover:bg-accent"
+          >
+            {m}
+          </button>
+        ))}
+        {tampil.length === 0 ? <span className="text-xs text-muted-foreground">Tidak ada model yang cocok.</span> : null}
+      </div>
+    </div>
+  )
+}
+
 function HalamanPengaturanAi() {
   const [daftar, setDaftar] = useState<ProviderAi[]>([])
   const [fungsi, setFungsi] = useState<FungsiAi[]>([])
@@ -32,6 +65,8 @@ function HalamanPengaturanAi() {
   const [apiKey, setApiKey] = useState('')
   const [sibuk, setSibuk] = useState(false)
   const [modelTes, setModelTes] = useState<Record<number, string>>({})
+  const [modelTerdeteksi, setModelTerdeteksi] = useState<Record<number, { model: string[]; sumber: string }>>({})
+  const [sibukAksi, setSibukAksi] = useState<string | null>(null)
   const [kodeManual, setKodeManual] = useState<Record<number, string>>({})
   const [pilihan, setPilihan] = useState<Record<string, { provider: string; model: string }>>({})
 
@@ -95,6 +130,58 @@ function HalamanPengaturanAi() {
       toast.error(e instanceof Error ? e.message : 'Aksi gagal')
     } finally {
       setSibuk(false)
+    }
+  }
+
+  async function deteksiModel(p: ProviderAi) {
+    setSibukAksi(`${p.id}:deteksi`)
+    try {
+      const hasil = await minta<{ model: string[]; sumber?: string }>(`/api/provider-ai/${p.id}/deteksi-model`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      })
+      setModelTerdeteksi({ ...modelTerdeteksi, [p.id]: { model: hasil.model ?? [], sumber: hasil.sumber ?? 'live' } })
+      toast.success(
+        `${hasil.model?.length ?? 0} model ditemukan untuk ${p.nama} (sumber: ${hasil.sumber ?? 'live'}). Pilih lewat kolom model di Tes / Fungsi AI.`,
+      )
+      await muat()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Deteksi model gagal')
+    } finally {
+      setSibukAksi(null)
+    }
+  }
+
+  async function cekAkun(p: ProviderAi) {
+    setSibukAksi(`${p.id}:cek`)
+    try {
+      const hasil = await minta<ProviderAi>(`/api/provider-ai/${p.id}/cek-akun`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      })
+      toast.success(
+        `Akun ${p.preset_label ?? p.nama} terhubung${hasil.akun_email ? `: ${hasil.akun_email}` : ''}.`,
+      )
+      await muat()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Cek akun gagal')
+      await muat()
+    } finally {
+      setSibukAksi(null)
+    }
+  }
+
+  async function refreshAkun(p: ProviderAi) {
+    setSibukAksi(`${p.id}:refresh`)
+    try {
+      await minta(`/api/provider-ai/${p.id}/refresh-akun`, { method: 'POST', body: JSON.stringify({}) })
+      toast.success(`Token ${p.preset_label ?? p.nama} berhasil disegarkan.`)
+      await muat()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Refresh token gagal')
+      await muat()
+    } finally {
+      setSibukAksi(null)
     }
   }
 
@@ -195,6 +282,10 @@ function HalamanPengaturanAi() {
                     <>
                       Token: {p.oauth_access ?? '—'} · Refresh: {p.oauth_refresh ?? '—'} · Kedaluwarsa:{' '}
                       {formatWaktu(p.oauth_kedaluwarsa_pada)}
+                      <span className="block">
+                        Akun: {p.akun_email ?? '—'}
+                        {p.akun_nama ? ` (${p.akun_nama})` : ''} · Cek terakhir: {formatWaktu(p.terakhir_cek_pada)}
+                      </span>
                       {!p.oauth_terkonfigurasi && (
                         <span className="block text-amber-600">
                           {p.oauth_alasan_belum ??
@@ -218,10 +309,34 @@ function HalamanPengaturanAi() {
                     value={modelTes[p.id] ?? ''}
                     onChange={(e) => setModelTes({ ...modelTes, [p.id]: e.target.value })}
                     className="w-48"
+                    list={`model-tes-${p.id}`}
                   />
-                  <Tombol ukuran="sm" varian="garis" onClick={() => void aksi(p, `/api/provider-ai/${p.id}/deteksi-model`, 'Deteksi model')}>
-                    <RefreshCw className="mr-1 h-4 w-4" /> Deteksi model
+                  <datalist id={`model-tes-${p.id}`}>
+                    {(modelTerdeteksi[p.id]?.model ?? []).map((m) => (
+                      <option key={m} value={m}>{m}</option>
+                    ))}
+                  </datalist>
+                  <Tombol
+                    ukuran="sm"
+                    varian="garis"
+                    onClick={() => void deteksiModel(p)}
+                    disabled={sibukAksi === `${p.id}:deteksi`}
+                  >
+                    <RefreshCw className="mr-1 h-4 w-4" /> {sibukAksi === `${p.id}:deteksi` ? 'Mendeteksi…' : 'Deteksi model'}
                   </Tombol>
+                  {modelTerdeteksi[p.id] ? (
+                    <span className="text-xs text-muted-foreground">
+                      {modelTerdeteksi[p.id]!.model.length} model (sumber: {modelTerdeteksi[p.id]!.sumber})
+                    </span>
+                  ) : null}
+                </div>
+                {modelTerdeteksi[p.id] ? (
+                  <DaftarModel
+                    model={modelTerdeteksi[p.id]!.model}
+                    onPilih={(m) => setModelTes({ ...modelTes, [p.id]: m })}
+                  />
+                ) : null}
+                <div className="flex flex-wrap items-center gap-2">
                   <Tombol ukuran="sm" varian="garis" onClick={() => void aksi(p, `/api/provider-ai/${p.id}/tes`, 'Tes provider')}>
                     <Zap className="mr-1 h-4 w-4" /> Tes
                   </Tombol>
@@ -250,15 +365,54 @@ function HalamanPengaturanAi() {
                         </>
                       )}
                       {(p.status_koneksi === 'terhubung' || p.oauth_access) && (
-                        <Tombol ukuran="sm" varian="garis" onClick={() => void putuskan(p)} disabled={sibuk}>
-                          <Trash2 className="mr-1 h-4 w-4" /> Putuskan
-                        </Tombol>
+                        <>
+                          <Tombol
+                            ukuran="sm"
+                            varian="garis"
+                            onClick={() => void cekAkun(p)}
+                            disabled={sibukAksi === `${p.id}:cek`}
+                          >
+                            <Zap className="mr-1 h-4 w-4" /> {sibukAksi === `${p.id}:cek` ? 'Mengecek…' : 'Cek akun'}
+                          </Tombol>
+                          <Tombol
+                            ukuran="sm"
+                            varian="garis"
+                            onClick={() => void refreshAkun(p)}
+                            disabled={sibukAksi === `${p.id}:refresh`}
+                          >
+                            <RefreshCw className="mr-1 h-4 w-4" />{' '}
+                            {sibukAksi === `${p.id}:refresh` ? 'Menyegarkan…' : 'Refresh token'}
+                          </Tombol>
+                          <Konfirmasi>
+                            <PemicuKonfirmasi asChild>
+                              <Tombol ukuran="sm" varian="garis" disabled={sibuk}>
+                                <Trash2 className="mr-1 h-4 w-4" /> Putuskan
+                              </Tombol>
+                            </PemicuKonfirmasi>
+                            <IsiKonfirmasi
+                              judul={`Putuskan ${p.preset_label ?? p.nama}?`}
+                              deskripsi="Token OAuth tersimpan dihapus. Fungsi AI yang memakai provider ini berhenti sampai akun dihubungkan ulang."
+                              labelLanjut="Putuskan"
+                              onLanjut={() => void putuskan(p)}
+                            />
+                          </Konfirmasi>
+                        </>
                       )}
                     </>
                   )}
-                  <Tombol ukuran="sm" varian="garis" onClick={() => void hapus(p)} disabled={sibuk}>
-                    <Trash2 className="mr-1 h-4 w-4" /> Nonaktifkan
-                  </Tombol>
+                  <Konfirmasi>
+                    <PemicuKonfirmasi asChild>
+                      <Tombol ukuran="sm" varian="garis" disabled={sibuk}>
+                        <Trash2 className="mr-1 h-4 w-4" /> Nonaktifkan
+                      </Tombol>
+                    </PemicuKonfirmasi>
+                    <IsiKonfirmasi
+                      judul={`Nonaktifkan provider "${p.nama}"?`}
+                      deskripsi="Provider tidak lagi dipakai fungsi AI sampai diaktifkan kembali lewat API."
+                      labelLanjut="Nonaktifkan"
+                      onLanjut={() => void hapus(p)}
+                    />
+                  </Konfirmasi>
                 </div>
               </div>
             ))
@@ -339,11 +493,25 @@ function HalamanPengaturanAi() {
                   placeholder="nama model"
                   value={p.model}
                   onChange={(e) => setPilihan({ ...pilihan, [namaFungsi]: { ...p, model: e.target.value } })}
+                  list={`model-fungsi-${namaFungsi}`}
                 />
+                <datalist id={`model-fungsi-${namaFungsi}`}>
+                  {(modelTerdeteksi[Number(p.provider)]?.model ?? []).map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </datalist>
                 <Tombol ukuran="sm" onClick={() => void simpanFungsi(namaFungsi)} disabled={sibuk}>
                   <Save className="mr-1 h-4 w-4" /> Simpan
                 </Tombol>
                 {saat?.provider_ai_id ? null : <span className="text-sm text-muted-foreground">belum diatur</span>}
+                {modelTerdeteksi[Number(p.provider)] ? (
+                  <div className="w-full">
+                    <DaftarModel
+                      model={modelTerdeteksi[Number(p.provider)]!.model}
+                      onPilih={(m) => setPilihan({ ...pilihan, [namaFungsi]: { ...p, model: m } })}
+                    />
+                  </div>
+                ) : null}
               </div>
             )
           })}

@@ -40,6 +40,10 @@ pub struct PresetOAuth {
     pub client_secret: Option<String>,
     /// Vendor mewajibkan client_secret di token endpoint (Google).
     pub butuh_secret: bool,
+    /// Endpoint identitas akun untuk "Cek akun" (F-OAUTH-2): profil /
+    /// userinfo OIDC vendor. Kosong untuk codex — identitasnya dibaca dari
+    /// klaim id_token balasan token (tidak ada userinfo yang cocok).
+    pub profil_url: Option<String>,
     /// Token endpoint meminta body JSON, bukan form (Anthropic).
     pub token_json: bool,
     /// Parameter tambahan authorize URL (mis. code=true, access_type=offline).
@@ -99,6 +103,9 @@ fn bawaan(jenis: &str) -> PresetOAuth {
             p.token_url = Some("https://console.anthropic.com/v1/oauth/token".into());
             p.scopes = Some("user:profile user:inference".into());
             p.redirect_uri = Some("https://console.anthropic.com/oauth/code/callback".into());
+            // Endpoint profil OAuth Anthropic (dipakai Claude Code untuk
+            // menampilkan akun; scope user:profile).
+            p.profil_url = Some("https://api.anthropic.com/api/oauth/profile".into());
             p.token_json = true;
             p.param_tambahan = vec![("code".into(), "true".into())];
         }
@@ -134,6 +141,10 @@ fn bawaan(jenis: &str) -> PresetOAuth {
                     .join(" "),
             );
             p.redirect_uri = Some("http://localhost:51121/callback".into());
+            // Userinfo OIDC Google. Memakai www.googleapis.com/oauth2/v3:
+            // host openidconnect.googleapis.com terbukti timeout lewat
+            // egress proxy VM MUSE (uji live Audit #3, 2026-12-04).
+            p.profil_url = Some("https://www.googleapis.com/oauth2/v3/userinfo".into());
             p.butuh_secret = true;
             p.param_tambahan = vec![
                 ("access_type".into(), "offline".into()),
@@ -149,6 +160,8 @@ fn bawaan(jenis: &str) -> PresetOAuth {
             p.token_url = Some("https://auth.x.ai/oauth2/token".into());
             p.chat_url = Some("https://cli-chat-proxy.grok.com/v1/chat/completions".into());
             p.scopes = Some("openid profile email offline_access grok-cli:access api:access".into());
+            // Userinfo dari dokumen discovery resmi auth.x.ai.
+            p.profil_url = Some("https://auth.x.ai/oauth2/userinfo".into());
             p.redirect_uri = Some("http://127.0.0.1:56121/callback".into());
         }
         _ => {}
@@ -164,7 +177,7 @@ pub fn preset(jenis: &str) -> PresetOAuth {
     }
     let ikatan = laravel::config();
     let cfg = ikatan.section::<crate::config::services::OAuth>();
-    let (cid, auth, token, chat, scopes, pkce, secret, redirect) = match jenis {
+    let (cid, auth, token, chat, scopes, pkce, secret, redirect, profil) = match jenis {
         "claude" => (
             &cfg.claude_client_id,
             &cfg.claude_authorize_url,
@@ -174,6 +187,7 @@ pub fn preset(jenis: &str) -> PresetOAuth {
             &cfg.claude_pkce,
             &cfg.claude_client_secret,
             &cfg.claude_redirect_uri,
+            &cfg.claude_profil_url,
         ),
         "codex" => (
             &cfg.codex_client_id,
@@ -184,6 +198,7 @@ pub fn preset(jenis: &str) -> PresetOAuth {
             &cfg.codex_pkce,
             &cfg.codex_client_secret,
             &cfg.codex_redirect_uri,
+            &cfg.codex_profil_url,
         ),
         "antigravity" => (
             &cfg.antigravity_client_id,
@@ -194,6 +209,7 @@ pub fn preset(jenis: &str) -> PresetOAuth {
             &cfg.antigravity_pkce,
             &cfg.antigravity_client_secret,
             &cfg.antigravity_redirect_uri,
+            &cfg.antigravity_profil_url,
         ),
         _ => (
             &cfg.grok_client_id,
@@ -204,6 +220,7 @@ pub fn preset(jenis: &str) -> PresetOAuth {
             &cfg.grok_pkce,
             &cfg.grok_client_secret,
             &cfg.grok_redirect_uri,
+            &cfg.grok_profil_url,
         ),
     };
     let mut p = bawaan(jenis);
@@ -231,7 +248,47 @@ pub fn preset(jenis: &str) -> PresetOAuth {
     if let Some(v) = bersih(redirect) {
         p.redirect_uri = Some(v);
     }
+    if let Some(v) = bersih(profil) {
+        p.profil_url = Some(v);
+    }
     p
+}
+
+/// Daftar model KURASI per preset OAuth (F-OAUTH-1). Backend langganan
+/// Claude/ChatGPT/Antigravity tidak menyediakan `GET /models`
+/// OpenAI-style, jadi Deteksi model mengembalikan daftar bawaan ini —
+/// keluarga model yang benar-benar bisa dipilih akun langganan lewat
+/// CLI resmi masing-masing vendor. Sumber + tanggal cek:
+/// docs/OAUTH-PRESETS.md §"Daftar model kurasi". Grok TIDAK di sini:
+/// proxy CLI xAI punya endpoint model live (dipakai lebih dulu, daftar
+/// ini hanya cadangannya bila endpoint live gagal).
+pub fn model_kurasi(jenis: &str) -> Vec<String> {
+    let daftar: &[&str] = match jenis {
+        "claude" => &[
+            "claude-opus-4-5",
+            "claude-sonnet-4-5",
+            "claude-haiku-4-5",
+            "claude-opus-4-1",
+            "claude-sonnet-4",
+        ],
+        "codex" => &[
+            "gpt-5.1-codex",
+            "gpt-5.1-codex-mini",
+            "gpt-5.1",
+            "gpt-5-codex",
+            "gpt-5",
+        ],
+        "antigravity" => &[
+            "gemini-3-pro",
+            "gemini-2.5-pro",
+            "gemini-2.5-flash",
+            "claude-sonnet-4-5",
+            "claude-opus-4-5",
+        ],
+        "grok" => &["grok-4", "grok-4-fast", "grok-code-fast-1"],
+        _ => &[],
+    };
+    daftar.iter().map(|s| s.to_string()).collect()
 }
 
 pub fn app_url() -> String {

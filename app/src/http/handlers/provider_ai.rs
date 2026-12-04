@@ -27,6 +27,9 @@ pub fn ringkasan(p: &ProviderAi) -> serde_json::Value {
         "oauth_access": p.oauth_access.as_deref().map(|k| samarkan(k)),
         "oauth_refresh": p.oauth_refresh.as_deref().map(|k| samarkan(k)),
         "oauth_kedaluwarsa_pada": p.oauth_kedaluwarsa_pada.map(|t| t.as_second()),
+        "akun_email": p.akun_email,
+        "akun_nama": p.akun_nama,
+        "terakhir_cek_pada": p.terakhir_cek_pada.map(|t| t.as_second()),
         "status_koneksi": p.status_koneksi,
         "aktif": p.aktif,
         "oauth_terkonfigurasi": cfg.as_ref().map(|c| c.terkonfigurasi()).unwrap_or(false),
@@ -230,9 +233,17 @@ pub async fn deteksi_model(auth: Auth<User>, Params(id): Params<u64>) -> Respons
         Err(r) => return r,
     };
     if p.oauth() {
-        // OAuth: deteksi = tes koneksi (token segar + status).
-        return match crate::ai::oauth::access_token_segresh(&mut p).await {
-            Ok(_) => balasan::ok(json!({ "terhubung": true, "model": [], "metode": "oauth" })).into_response(),
+        // OAuth (F-OAUTH-1): model dari endpoint live vendor bila ada
+        // (Grok), selain itu daftar kurasi per preset — bukan lagi
+        // daftar kosong. Token tetap disegarkan dulu.
+        return match crate::ai::pemanggil::deteksi_model_oauth(&mut p).await {
+            Ok((model, sumber)) => {
+                crate::ai::tandai_status(p.id, "terhubung").await;
+                balasan::ok(json!({
+                    "terhubung": true, "model": model, "metode": "oauth", "sumber": sumber
+                }))
+                .into_response()
+            }
             Err(e) => balasan::galat(422, &e.pesan),
         };
     }
@@ -284,6 +295,100 @@ pub async fn tes(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<
             balasan::ok(json!({ "terhubung": true, "status_koneksi": "terhubung", "balasan": teks })).into_response()
         }
         Err(e) => balasan::galat(422, &e.pesan),
+    }
+}
+
+/// Catat aksi provider ke jejak audit (pola jejak_mcp).
+async fn catat_jejak(p: &ProviderAi, aktor: &str, aksi: &str, hasil: &str, keterangan: Option<&str>) {
+    use crate::models::JejakProvider;
+    let _ = create!(JejakProvider {
+        provider_ai_id: p.id,
+        nama_provider: p.nama.as_str(),
+        aktor: aktor,
+        aksi: aksi,
+        hasil: hasil,
+        keterangan: keterangan,
+        waktu: laravel::now(),
+    })
+    .await;
+}
+
+/// POST /api/provider-ai/{id}/cek-akun — F-OAUTH-2: validasi token
+/// (refresh dulu bila perlu), ambil identitas akun dari vendor, simpan
+/// email/nama + cap waktu cek. Gagal → status `gagal` + alasan di UI.
+pub async fn cek_akun(auth: Auth<User>, Params(id): Params<u64>) -> Response {
+    let mut p = match cari(&auth, id).await {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if !p.oauth() {
+        return balasan::galat(422, "Cek akun hanya untuk provider oauth");
+    }
+    let aktor = wajib_login(&auth).await.map(|u| u.email).unwrap_or_default();
+    match crate::ai::oauth::cek_akun(&mut p).await {
+        Ok(info) => {
+            let email = info.email.clone();
+            let nama = info.nama.clone();
+            let mut segar = p.clone();
+            let _ = update!(segar {
+                akun_email: email.as_deref(),
+                akun_nama: nama.as_deref(),
+                terakhir_cek_pada: Some(laravel::now()),
+                status_koneksi: "terhubung",
+            })
+            .await;
+            catat_jejak(
+                &p,
+                &aktor,
+                "cek-akun",
+                "ok",
+                Some(&format!("sumber {}", info.sumber)),
+            )
+            .await;
+            let segar = ProviderAi::find(p.id).await.ok().flatten().unwrap_or(p);
+            let mut data = ringkasan(&segar);
+            data["akun_sumber"] = json!(info.sumber);
+            balasan::ok(data).into_response()
+        }
+        Err(e) => {
+            crate::ai::tandai_status(p.id, "gagal").await;
+            let mut segar = p.clone();
+            let _ = update!(segar {
+                terakhir_cek_pada: Some(laravel::now())
+            })
+            .await;
+            catat_jejak(&p, &aktor, "cek-akun", "gagal", Some(&e.pesan)).await;
+            balasan::galat(422, &e.pesan)
+        }
+    }
+}
+
+/// POST /api/provider-ai/{id}/refresh-akun — F-OAUTH-2: refresh token
+/// paksa sekarang. Gagal → status `gagal` + alasan, tanpa sukses palsu.
+pub async fn refresh_akun(auth: Auth<User>, Params(id): Params<u64>) -> Response {
+    let mut p = match cari(&auth, id).await {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if !p.oauth() {
+        return balasan::galat(422, "Refresh token hanya untuk provider oauth");
+    }
+    let aktor = wajib_login(&auth).await.map(|u| u.email).unwrap_or_default();
+    match crate::ai::oauth::refresh_paksa(&mut p).await {
+        Ok(()) => {
+            let mut segar = p.clone();
+            let _ = update!(segar {
+                terakhir_cek_pada: Some(laravel::now())
+            })
+            .await;
+            catat_jejak(&p, &aktor, "refresh-token", "ok", None).await;
+            let segar = ProviderAi::find(p.id).await.ok().flatten().unwrap_or(p);
+            balasan::ok(ringkasan(&segar)).into_response()
+        }
+        Err(e) => {
+            catat_jejak(&p, &aktor, "refresh-token", "gagal", Some(&e.pesan)).await;
+            balasan::galat(422, &e.pesan)
+        }
     }
 }
 

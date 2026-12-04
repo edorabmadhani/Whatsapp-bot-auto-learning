@@ -351,6 +351,196 @@ async fn oauth_callback_simpan_token_terenkripsi(app: Application) {
         .assert_status(422);
 }
 
+// ---------- Audit #3: F-OAUTH-1 (deteksi model OAuth) + F-OAUTH-2 (cek/refresh akun) ----------
+
+use laravel::time::ToSpan;
+
+async fn provider_oauth_terhubung(jenis: &str) -> ProviderAi {
+    create!(ProviderAi {
+        nama: format!("Provider {jenis}"),
+        metode_auth: "oauth",
+        jenis_preset: Some(jenis),
+        oauth_access: Some("akses-uji-5555"),
+        oauth_refresh: Some("refresh-uji-6666"),
+        oauth_kedaluwarsa_pada: Some(laravel::now().plus(3600.seconds())),
+        status_koneksi: "terhubung",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap()
+}
+
+#[laravel::test]
+async fn deteksi_model_oauth_kurasi_claude(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let p = provider_oauth_terhubung("claude").await;
+    // Claude tidak punya endpoint model untuk token langganan → kurasi.
+    app.post(&format!("/api/provider-ai/{}/deteksi-model", p.id))
+        .acting_as(&user)
+        .json(serde_json::json!({}))
+        .await
+        .assert_ok()
+        .assert_json_path("data.metode", "oauth")
+        .assert_json_path("data.sumber", "kurasi")
+        .assert_json_path("data.model.0", "claude-opus-4-5")
+        .assert_json_path("data.model.1", "claude-sonnet-4-5");
+}
+
+#[laravel::test]
+async fn deteksi_model_oauth_live_grok(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let p = provider_oauth_terhubung("grok").await;
+    let _http = client::fake().with(
+        "cli-chat-proxy.grok.com/v1/models",
+        client::response().json(serde_json::json!({ "data": [{ "id": "grok-live-1" }] })),
+    );
+    app.post(&format!("/api/provider-ai/{}/deteksi-model", p.id))
+        .acting_as(&user)
+        .json(serde_json::json!({}))
+        .await
+        .assert_ok()
+        .assert_json_path("data.sumber", "live")
+        .assert_json_path("data.model.0", "grok-live-1");
+}
+
+#[laravel::test]
+async fn cek_akun_claude_dari_profil(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let p = provider_oauth_terhubung("claude").await;
+    let _http = client::fake().with(
+        "api.anthropic.com/api/oauth/profile",
+        client::response().json(serde_json::json!({
+            "account": { "email": "edo@contoh.id", "name": "Edo Uji" }
+        })),
+    );
+    app.post(&format!("/api/provider-ai/{}/cek-akun", p.id))
+        .acting_as(&user)
+        .json(serde_json::json!({}))
+        .await
+        .assert_ok()
+        .assert_json_path("data.akun_email", "edo@contoh.id")
+        .assert_json_path("data.akun_nama", "Edo Uji")
+        .assert_json_path("data.akun_sumber", "profil")
+        .assert_json_path("data.status_koneksi", "terhubung");
+    let segar = ProviderAi::find(p.id).await.unwrap().unwrap();
+    assert_eq!(segar.akun_email.as_deref(), Some("edo@contoh.id"));
+    assert!(segar.terakhir_cek_pada.is_some());
+    // Jejak audit tercatat.
+    let jejak = app::models::JejakProvider::query().get().await.unwrap();
+    assert_eq!(jejak.len(), 1);
+    assert_eq!(jejak[0].aksi, "cek-akun");
+    assert_eq!(jejak[0].hasil, "ok");
+}
+
+fn b64url(data: &[u8]) -> String {
+    let tabel = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::new();
+    for chunk in data.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
+        out.push(tabel[(n >> 18) as usize & 63] as char);
+        out.push(tabel[(n >> 12) as usize & 63] as char);
+        if chunk.len() > 1 {
+            out.push(tabel[(n >> 6) as usize & 63] as char);
+        }
+        if chunk.len() > 2 {
+            out.push(tabel[n as usize & 63] as char);
+        }
+    }
+    out
+}
+
+#[laravel::test]
+async fn cek_akun_codex_dari_id_token(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let jwt = format!(
+        "{}.{}.sig",
+        b64url(b"{\"alg\":\"none\"}"),
+        b64url(b"{\"email\":\"gpt@contoh.id\",\"name\":\"Edo GPT\"}")
+    );
+    let mut p = provider_oauth_terhubung("codex").await;
+    laravel::model::update!(p {
+        oauth_id_token: Some(jwt.as_str())
+    })
+    .await
+    .unwrap();
+    app.post(&format!("/api/provider-ai/{}/cek-akun", p.id))
+        .acting_as(&user)
+        .json(serde_json::json!({}))
+        .await
+        .assert_ok()
+        .assert_json_path("data.akun_email", "gpt@contoh.id")
+        .assert_json_path("data.akun_nama", "Edo GPT")
+        .assert_json_path("data.akun_sumber", "id_token");
+}
+
+#[laravel::test]
+async fn cek_akun_gagal_menandai_gagal(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let p = provider_oauth_terhubung("claude").await;
+    let _http = client::fake().with(
+        "api.anthropic.com/api/oauth/profile",
+        client::response().status(401).json(serde_json::json!({ "error": "ditolak" })),
+    );
+    app.post(&format!("/api/provider-ai/{}/cek-akun", p.id))
+        .acting_as(&user)
+        .json(serde_json::json!({}))
+        .await
+        .assert_status(422);
+    let segar = ProviderAi::find(p.id).await.unwrap().unwrap();
+    assert_eq!(segar.status_koneksi, "gagal");
+    assert!(segar.terakhir_cek_pada.is_some());
+    let jejak = app::models::JejakProvider::query().get().await.unwrap();
+    assert_eq!(jejak.len(), 1);
+    assert_eq!(jejak[0].hasil, "gagal");
+}
+
+#[laravel::test]
+async fn refresh_akun_paksa_sukses_dan_gagal(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    // Sukses: token endpoint (override env uji claude) membalas token baru.
+    let p = provider_oauth_terhubung("claude").await;
+    let sebelum = p.oauth_kedaluwarsa_pada.map(|t| t.as_second());
+    let _http = client::fake().with(
+        "oauth.contoh.id/claude/token",
+        client::response().json(serde_json::json!({
+            "access_token": "akses-baru-7777", "refresh_token": "refresh-baru-8888", "expires_in": 7200
+        })),
+    );
+    app.post(&format!("/api/provider-ai/{}/refresh-akun", p.id))
+        .acting_as(&user)
+        .json(serde_json::json!({}))
+        .await
+        .assert_ok()
+        .assert_json_path("data.status_koneksi", "terhubung")
+        .assert_json_path("data.oauth_access", "****7777");
+    let segar = ProviderAi::find(p.id).await.unwrap().unwrap();
+    assert!(segar.oauth_kedaluwarsa_pada.map(|t| t.as_second()) > sebelum);
+    assert!(segar.terakhir_cek_pada.is_some());
+
+    // Gagal: vendor menolak refresh → 422 + status gagal + jejak gagal.
+    let p2 = provider_oauth_terhubung("claude").await;
+    let _http2 = client::fake().with(
+        "oauth.contoh.id/claude/token",
+        client::response().status(400).json(serde_json::json!({ "error": "invalid_grant" })),
+    );
+    app.post(&format!("/api/provider-ai/{}/refresh-akun", p2.id))
+        .acting_as(&user)
+        .json(serde_json::json!({}))
+        .await
+        .assert_status(422);
+    let segar2 = ProviderAi::find(p2.id).await.unwrap().unwrap();
+    assert_eq!(segar2.status_koneksi, "gagal");
+    let jejak = app::models::JejakProvider::query()
+        .filter(app::models::JejakProvider::aksi.eq("refresh-token"))
+        .get()
+        .await
+        .unwrap();
+    assert_eq!(jejak.len(), 2);
+    assert!(jejak.iter().any(|j| j.hasil == "ok"));
+    assert!(jejak.iter().any(|j| j.hasil == "gagal"));
+}
+
 #[laravel::test]
 async fn fungsi_ai_put_validasi_dan_oauth(app: Application) {
     let user = User::factory().create().await.unwrap();

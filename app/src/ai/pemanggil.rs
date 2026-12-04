@@ -71,6 +71,37 @@ pub async fn panggil(
     chat_completion(&url, &kunci, model, pesan_sistem, pesan_user).await
 }
 
+/// Deteksi model provider OAuth (F-OAUTH-1). Mengembalikan daftar model
+/// + sumbernya: "live" bila endpoint model vendor menjawab (proxy CLI
+/// Grok: `GET <dasar>/models` dengan token langganan), "kurasi" bila
+/// memakai daftar bawaan per preset (backend Claude/ChatGPT/Antigravity
+/// tidak menyediakan endpoint model untuk kredensial langganan).
+/// Token disegarkan dulu; kegagalan refresh = galat (jujur, bukan daftar
+/// kosong seperti perilaku lama).
+pub async fn deteksi_model_oauth(provider: &mut ProviderAi) -> Result<(Vec<String>, &'static str), GalatAi> {
+    let token = oauth::access_token_segresh(provider).await?;
+    let jenis = provider.jenis_preset.clone().unwrap_or_default();
+    let cfg = preset(&jenis);
+    if let Some(chat_url) = cfg.chat_url.as_deref() {
+        let dasar = chat_url.strip_suffix("/chat/completions").unwrap_or(chat_url);
+        let url = format!("{}/models", dasar.trim_end_matches('/'));
+        if let Ok(response) = client::get(url).token(&token).accept_json().timeout(20.seconds()).await {
+            let status = response.status().as_u16();
+            let body: serde_json::Value = response.json().unwrap_or(serde_json::Value::Null);
+            if (200..300).contains(&status) {
+                let model: Vec<String> = body["data"]
+                    .as_array()
+                    .map(|arr| arr.iter().filter_map(|m| m["id"].as_str().map(str::to_owned)).collect())
+                    .unwrap_or_default();
+                if !model.is_empty() {
+                    return Ok((model, "live"));
+                }
+            }
+        }
+    }
+    Ok((super::model_kurasi(&jenis), "kurasi"))
+}
+
 /// Daftar model dari provider api_key (`GET <base>/models`).
 pub async fn deteksi_model_api_key(provider: &ProviderAi) -> Result<Vec<String>, GalatAi> {
     let base = provider
@@ -95,11 +126,7 @@ pub async fn deteksi_model_api_key(provider: &ProviderAi) -> Result<Vec<String>,
     let body: serde_json::Value = response.json().unwrap_or(serde_json::Value::Null);
     let model = body["data"]
         .as_array()
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|m| m["id"].as_str().map(str::to_owned))
-                .collect()
-        })
+        .map(|arr| arr.iter().filter_map(|m| m["id"].as_str().map(str::to_owned)).collect())
         .unwrap_or_default();
     Ok(model)
 }

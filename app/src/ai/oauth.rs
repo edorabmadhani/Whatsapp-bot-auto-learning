@@ -125,6 +125,7 @@ struct BalasanToken {
     access: String,
     refresh: Option<String>,
     expires_in: Option<i64>,
+    id_token: Option<String>,
 }
 
 async fn tukar_token(cfg: &super::PresetOAuth, form: serde_json::Value) -> Result<BalasanToken, GalatAi> {
@@ -153,6 +154,7 @@ async fn tukar_token(cfg: &super::PresetOAuth, form: serde_json::Value) -> Resul
         access,
         refresh: body["refresh_token"].as_str().map(str::to_owned),
         expires_in: body["expires_in"].as_i64(),
+        id_token: body["id_token"].as_str().map(str::to_owned),
     })
 }
 
@@ -162,9 +164,13 @@ async fn simpan_token(provider: &mut ProviderAi, t: BalasanToken) -> Result<(), 
         .map(|d| dari_epoch(laravel::now().timestamp().as_second() + d));
     let refresh = t.refresh;
     let refresh_ref = refresh.as_deref();
+    // id_token lama dipertahankan bila balasan refresh tidak mengirim baru.
+    let id_token = t.id_token.or_else(|| provider.oauth_id_token.as_ref().map(|v| v.as_str().to_owned()));
+    let id_ref = id_token.as_deref();
     update!(provider {
         oauth_access: Some(t.access.as_str()),
         oauth_refresh: refresh_ref,
+        oauth_id_token: id_ref,
         oauth_kedaluwarsa_pada: kedaluwarsa,
         oauth_state: None::<String>,
         oauth_verifier: None::<&str>,
@@ -289,6 +295,9 @@ pub async fn putuskan(provider: &mut ProviderAi) -> Result<(), GalatAi> {
     update!(provider {
         oauth_access: None::<&str>,
         oauth_refresh: None::<&str>,
+        oauth_id_token: None::<&str>,
+        akun_email: None::<&str>,
+        akun_nama: None::<&str>,
         oauth_kedaluwarsa_pada: None::<laravel::time::Timestamp>,
         oauth_state: None::<String>,
         oauth_verifier: None::<&str>,
@@ -297,6 +306,149 @@ pub async fn putuskan(provider: &mut ProviderAi) -> Result<(), GalatAi> {
     .await
     .map_err(|_| GalatAi::baru("Koneksi OAuth tidak bisa diputuskan"))?;
     Ok(())
+}
+
+fn form_refresh(cfg: &super::PresetOAuth, refresh: &str) -> serde_json::Value {
+    let mut form = serde_json::json!({
+        "grant_type": "refresh_token",
+        "refresh_token": refresh,
+        "client_id": cfg.client_id.clone().unwrap_or_default(),
+    });
+    if let Some(secret) = &cfg.client_secret {
+        form["client_secret"] = serde_json::Value::String(secret.clone());
+    }
+    form
+}
+
+/// Refresh PAKSA atas permintaan pemilik (tombol Refresh, F-OAUTH-2):
+/// menukar refresh token sekarang juga, apa pun sisa umur access token.
+/// Sukses → token + kedaluwarsa + status `terhubung` diperbarui.
+/// Gagal → status `gagal` dan galat berisi alasan vendor.
+pub async fn refresh_paksa(provider: &mut ProviderAi) -> Result<(), GalatAi> {
+    let refresh: String = provider.oauth_refresh.as_deref().cloned().unwrap_or_default();
+    if refresh.is_empty() {
+        super::tandai_status(provider.id, "gagal").await;
+        return Err(GalatAi::baru(
+            "Tidak ada refresh token tersimpan — hubungkan ulang provider",
+        ));
+    }
+    let jenis = provider.jenis_preset.clone().unwrap_or_default();
+    let cfg = preset(&jenis);
+    match tukar_token(&cfg, form_refresh(&cfg, &refresh)).await {
+        Ok(token) => {
+            let token = BalasanToken {
+                refresh: token.refresh.or(Some(refresh)),
+                ..token
+            };
+            simpan_token(provider, token).await
+        }
+        Err(e) => {
+            super::tandai_status(provider.id, "gagal").await;
+            Err(GalatAi::baru(format!("Refresh token gagal: {}", e.pesan)))
+        }
+    }
+}
+
+fn base64url_decode(s: &str) -> Option<Vec<u8>> {
+    let mut tabel = [255u8; 256];
+    for (i, c) in b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".iter().enumerate() {
+        tabel[*c as usize] = i as u8;
+    }
+    let mut out = Vec::new();
+    let mut buf = 0u32;
+    let mut bit = 0u32;
+    for c in s.bytes() {
+        if c == b'=' {
+            break;
+        }
+        let v = tabel[c as usize];
+        if v == 255 {
+            return None;
+        }
+        buf = (buf << 6) | v as u32;
+        bit += 6;
+        if bit >= 8 {
+            bit -= 8;
+            out.push((buf >> bit) as u8);
+        }
+    }
+    Some(out)
+}
+
+/// Klaim JSON dari JWT (id_token / access token) — TANPA verifikasi tanda
+/// tangan: token ini diterima langsung dari token endpoint vendor lewat
+/// TLS pada penukaran kode/refresh, jadi klaimnya hanya dibaca sebagai
+/// identitas tampilan, bukan bukti otentikasi baru.
+pub fn klaim_jwt(token: &str) -> Option<serde_json::Value> {
+    let payload = token.split('.').nth(1)?;
+    let mentah = base64url_decode(payload)?;
+    serde_json::from_slice(&mentah).ok()
+}
+
+/// Identitas akun hasil cek (F-OAUTH-2).
+#[derive(Debug, Default)]
+pub struct InfoAkun {
+    pub email: Option<String>,
+    pub nama: Option<String>,
+    /// Sumber identitas: "profil" (endpoint vendor) atau "id_token".
+    pub sumber: &'static str,
+}
+
+fn ambil_str(v: &serde_json::Value, kunci: &[&str]) -> Option<String> {
+    kunci.iter().find_map(|k| v[k].as_str().map(str::to_owned).filter(|s| !s.is_empty()))
+}
+
+/// Cek akun terhubung (F-OAUTH-2): segarkan token dulu bila perlu, lalu
+/// ambil identitas dari vendor — endpoint profil/userinfo bila preset
+/// punya, selain itu klaim id_token (ChatGPT). Hasil dipersistensikan
+/// handler (akun_email/akun_nama/terakhir_cek_pada). Kegagalan di sini
+/// TIDAK mengubah status; handler yang menandai `gagal` agar alasannya
+/// tercatat di jejak.
+pub async fn cek_akun(provider: &mut ProviderAi) -> Result<InfoAkun, GalatAi> {
+    let token = access_token_segresh(provider).await?;
+    let jenis = provider.jenis_preset.clone().unwrap_or_default();
+    let cfg = preset(&jenis);
+    if let Some(url) = cfg.profil_url.clone() {
+        let response = client::get(url)
+            .token(&token)
+            .accept_json()
+            .timeout(20.seconds())
+            .await
+            .map_err(|_| GalatAi::baru("Endpoint profil vendor tidak bisa dihubungi"))?;
+        let status = response.status().as_u16();
+        let body: serde_json::Value = response.json().unwrap_or(serde_json::Value::Null);
+        if !(200..300).contains(&status) {
+            return Err(GalatAi::baru(format!(
+                "Endpoint profil vendor membalas status {status}"
+            )));
+        }
+        // Bentuk profil Anthropic bersarang di `account`; OIDC datar.
+        let akun = if body["account"].is_object() { &body["account"] } else { &body };
+        let email = ambil_str(akun, &["email", "email_address"]).or_else(|| ambil_str(&body, &["email"]));
+        let nama = ambil_str(akun, &["name", "full_name", "display_name"]).or_else(|| ambil_str(&body, &["name"]));
+        return Ok(InfoAkun {
+            email,
+            nama,
+            sumber: "profil",
+        });
+    }
+    // ChatGPT/Codex: identitas dari klaim id_token (disimpan saat
+    // penukaran); cadangan: klaim access token (juga JWT).
+    let klaim = provider
+        .oauth_id_token
+        .as_ref()
+        .and_then(|t| klaim_jwt(t.as_str()))
+        .or_else(|| klaim_jwt(&token));
+    let Some(klaim) = klaim else {
+        return Err(GalatAi::baru(
+            "Token balasan vendor tidak memuat id_token — identitas akun tidak tersedia",
+        ));
+    };
+    Ok(InfoAkun {
+        email: ambil_str(&klaim, &["email"]),
+        nama: ambil_str(&klaim, &["name"]),
+        sumber: "id_token",
+    })
 }
 
 /// Segarkan access token bila kedaluwarsa / <60 detik lagi. Kegagalan
@@ -319,14 +471,7 @@ pub async fn access_token_segresh(provider: &mut ProviderAi) -> Result<String, G
     }
     let jenis = provider.jenis_preset.clone().unwrap_or_default();
     let cfg = preset(&jenis);
-    let mut form = serde_json::json!({
-        "grant_type": "refresh_token",
-        "refresh_token": refresh,
-        "client_id": cfg.client_id.clone().unwrap_or_default(),
-    });
-    if let Some(secret) = &cfg.client_secret {
-        form["client_secret"] = serde_json::Value::String(secret.clone());
-    }
+    let form = form_refresh(&cfg, &refresh);
     match tukar_token(&cfg, form).await {
         Ok(token) => {
             let access_baru = token.access.clone();

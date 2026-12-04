@@ -18,6 +18,11 @@ pub struct ProviderAi {
     pub oauth_refresh: Option<Encrypted<String>>,
     #[serde(skip)]
     pub oauth_verifier: Option<Encrypted<String>>,
+    #[serde(skip)]
+    pub oauth_id_token: Option<Encrypted<String>>,
+    pub akun_email: Option<String>,
+    pub akun_nama: Option<String>,
+    pub terakhir_cek_pada: Option<Timestamp>,
     pub oauth_state: Option<String>,
     pub oauth_kedaluwarsa_pada: Option<Timestamp>,
     #[default]

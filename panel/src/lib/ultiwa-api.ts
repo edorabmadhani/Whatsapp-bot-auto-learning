@@ -25,6 +25,9 @@ export interface ProviderAi {
   oauth_access: string | null
   oauth_refresh: string | null
   oauth_kedaluwarsa_pada: number | null
+  akun_email: string | null
+  akun_nama: string | null
+  terakhir_cek_pada: number | null
   status_koneksi: string
   aktif: boolean
   oauth_terkonfigurasi: boolean

@@ -125,6 +125,48 @@ Sumber:
 - DeepWiki `vbgate/opencode-mystatus` (Google Cloud Integration):
   client_id + token refresh URL identik.
 
+## Deteksi model & cek akun (Audit #3, F-OAUTH-1/F-OAUTH-2)
+
+**Deteksi model** (`POST /api/provider-ai/{id}/deteksi-model`, semua
+preset OAuth): backend langganan tidak menyediakan `GET /models`
+OpenAI-style (chat_url Claude/ChatGPT kosong by design), jadi:
+
+- **Grok — live:** proxy CLI xAI menjawab `GET
+  https://cli-chat-proxy.grok.com/v1/models` dengan token langganan;
+  hasilnya dipakai langsung (respons `sumber: "live"`). Bila endpoint
+  live gagal/kosong, jatuh ke daftar kurasi Grok (`sumber: "kurasi"`).
+- **Claude / ChatGPT / Antigravity — kurasi:** daftar bawaan di
+  `ai::model_kurasi` (respons `sumber: "kurasi"`), keluarga model yang
+  bisa dipilih akun langganan lewat CLI resmi vendor per 2026-12-04:
+  Claude `claude-opus-4-5, claude-sonnet-4-5, claude-haiku-4-5,
+  claude-opus-4-1, claude-sonnet-4`; ChatGPT/Codex `gpt-5.1-codex,
+  gpt-5.1-codex-mini, gpt-5.1, gpt-5-codex, gpt-5`; Antigravity
+  `gemini-3-pro, gemini-2.5-pro, gemini-2.5-flash, claude-sonnet-4-5,
+  claude-opus-4-5`; cadangan Grok `grok-4, grok-4-fast,
+  grok-code-fast-1`. Hasil deteksi mengisi pilihan model di Tes dan di
+  Fungsi AI (balas/siswa/juri/report) lewat datalist panel.
+
+**Cek akun** (`POST /api/provider-ai/{id}/cek-akun`): token disegarkan
+dulu bila <60 detik dari kedaluwarsa, lalu identitas diambil dari:
+Claude → `GET https://api.anthropic.com/api/oauth/profile` (scope
+`user:profile`; email/nama dari objek `account`); Grok → userinfo OIDC
+`https://auth.x.ai/oauth2/userinfo` (dari discovery resmi auth.x.ai);
+Antigravity → userinfo Google
+`https://www.googleapis.com/oauth2/v3/userinfo` (host
+openidconnect.googleapis.com terbukti timeout lewat egress proxy VM
+pada uji live Audit #3); ChatGPT → klaim
+`id_token` dari balasan token (disimpan terenkripsi di kolom
+`oauth_id_token`; cadangan: klaim access token). Email/nama +
+`terakhir_cek_pada` dipersistensikan di baris provider; kegagalan
+mengubah status menjadi `gagal` dengan alasan. URL profil bisa ditimpa
+per preset lewat env `ULTIWA_OAUTH_<PRESET>_PROFIL_URL`.
+
+**Refresh paksa** (`POST /api/provider-ai/{id}/refresh-akun`): menukar
+refresh token saat itu juga; sukses memperbarui access/refresh token,
+kedaluwarsa, dan status `terhubung`; gagal → status `gagal` + pesan
+alasan vendor (tanpa sukses palsu). Cek akun dan refresh tercatat di
+tabel `jejak_provider` (pola jejak audit yang sama dengan jejak_mcp).
+
 ## Perilaku lifecycle (semua preset)
 
 - `mulai` membangun authorize URL dengan client_id asli + PKCE S256 +
