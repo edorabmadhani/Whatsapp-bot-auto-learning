@@ -124,7 +124,9 @@ pub async fn callback(auth: Auth<User>, session: Session) -> laravel::Result<Red
 pub async fn saya(auth: Auth<User>) -> Response {
     match auth.user().await {
         Ok(Some(user)) => balasan::ok(json!({
-            "id": user.id,
+            "id": user.id.to_string(),
+            "created_at": user.created_at.to_string(),
+            "updated_at": user.updated_at.to_string(),
             "nama": user.name,
             "email": user.email,
             "peran": "superadmin",
