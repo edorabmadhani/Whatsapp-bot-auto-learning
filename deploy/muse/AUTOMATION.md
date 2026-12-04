@@ -28,3 +28,11 @@ mini-dns (127.0.0.2:53) dan edge-forwarder (127.0.0.1:7844) BERBAGI dengan
 DANWA — watchdog ULTIWA tidak menyentuhnya. cloudflared ULTIWA (metrik
 127.0.0.1:20242) aktif hanya setelah pemilik memberi token tunnel +
 subdomain; sebelum itu cek publik dilewati.
+
+cloudflared ULTIWA WAJIB jalan di dalam chroot DANWA (rootfs), sama seperti
+cloudflared DANWA: DNS host/sandbox SERVFAIL untuk SRV argotunnel sehingga
+cloudflared di host mati di edge discovery. Token disalin start-ultiwa.sh
+ke rootfs/etc/cloudflared-token-ultiwa (chmod 600, di luar repo).
+`tunnel-watchdog.sh` (dinyalakan start-ultiwa.sh, ber-flock) membaca
+metrik 20242 tiap 60 detik: ha_connections=0 dua kali berurutan -> hanya
+cloudflared ULTIWA yang dimatikan agar loop me-restart bersih.

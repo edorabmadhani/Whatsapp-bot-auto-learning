@@ -53,16 +53,27 @@ mulai_bila_mati mini-dns 127.0.0.2 53 python3 "$DANWA/mini-dns.py"
 mulai_bila_mati edge-forwarder 127.0.0.1 7844 python3 "$DANWA/edge-forwarder.py"
 
 # --- 4. cloudflared ULTIWA: hanya bila token tunnel sudah diberikan pemilik.
+# WAJIB jalan di dalam chroot DANWA (pelajaran DANWA): DNS host/sandbox
+# SERVFAIL untuk query SRV argotunnel, jadi cloudflared di host PASTI mati
+# di edge discovery ("server misbehaving"). Di dalam chroot, resolv.conf
+# menunjuk mini-dns 127.0.0.2 (TCP) yang menjawab SRV/A argotunnel secara
+# lokal, dan edge-forwarder 127.0.0.1:7844 memproksi koneksi keluarnya.
 if [ -s "$DATA/cloudflared-token.txt" ]; then
-  TOKEN="$(cat "$DATA/cloudflared-token.txt")"
+  ROOT="$DANWA/rootfs"
+  cp -f "$DANWA/cloudflared" "$ROOT/usr/local/bin/cloudflared"
+  cp -f "$DATA/cloudflared-token.txt" "$ROOT/etc/cloudflared-token-ultiwa" && chmod 600 "$ROOT/etc/cloudflared-token-ultiwa"
   if port_terbuka 127.0.0.1 20242; then
     log "cloudflared ULTIWA sudah jalan — dilewati"
   else
-    nohup bash "$DEPLOY/tunnel-loop.sh" cloudflared "$LOGS/cloudflared.log" \
-      "$DANWA/cloudflared" tunnel --protocol http2 --metrics 127.0.0.1:20242 run --token "$TOKEN" \
+    ULTIWA_RUN_DIR="$RUN" nohup bash "$DEPLOY/tunnel-loop.sh" cloudflared "$LOGS/cloudflared.log" \
+      chroot "$ROOT" /bin/bash -c 'exec /usr/local/bin/cloudflared tunnel --no-autoupdate --protocol http2 --metrics 127.0.0.1:20242 run --token "$(cat /etc/cloudflared-token-ultiwa)"' \
       >>"$LOGS/cloudflared.log" 2>&1 &
-    log "cloudflared ULTIWA dinyalakan"
+    log "cloudflared ULTIWA dinyalakan (di dalam chroot DANWA, metrik 20242)"
   fi
+  # Watchdog tunnel: menjaga kasus "proses hidup tapi tunnel putus"
+  # (ha_connections=0). Skripnya sendiri ber-flock, jadi aman dipanggil
+  # berulang — instance kedua langsung keluar.
+  nohup bash "$DEPLOY/tunnel-watchdog.sh" >>"$LOGS/tunnel-watchdog.log" 2>&1 &
 else
   log "PERINGATAN: data/cloudflared-token.txt belum ada — tunnel publik dilewati (subdomain menunggu pemilik)"
 fi
