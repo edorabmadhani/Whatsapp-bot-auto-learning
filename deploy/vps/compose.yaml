@@ -1,0 +1,31 @@
+services:
+  web:
+    build:
+      context: ../..
+      dockerfile: deploy/Dockerfile
+    image: ultiwa:lokal
+    command: ["./ultiwa"]
+    ports:
+      - "127.0.0.1:9010:8000"
+    volumes:
+      - ./data:/srv/ultiwa/storage
+      - ./.env:/srv/ultiwa/.env:ro
+    restart: unless-stopped
+  worker:
+    image: ultiwa:lokal
+    command: ["./ultiwa", "queue:work"]
+    volumes:
+      - ./data:/srv/ultiwa/storage
+      - ./.env:/srv/ultiwa/.env:ro
+    restart: unless-stopped
+    depends_on:
+      - web
+  scheduler:
+    image: ultiwa:lokal
+    command: ["./ultiwa", "schedule:work"]
+    volumes:
+      - ./data:/srv/ultiwa/storage
+      - ./.env:/srv/ultiwa/.env:ro
+    restart: unless-stopped
+    depends_on:
+      - web
