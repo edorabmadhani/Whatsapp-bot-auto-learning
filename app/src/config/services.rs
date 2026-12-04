@@ -16,6 +16,13 @@ pub struct Ultiwa {
     pub gateway_url: String,
     #[env("GATEWAY_TOKEN")]
     pub gateway_token: Option<String>,
+    /// Proxy yang header `X-Forwarded-*`-nya dipercaya kernel (daftar IP/CIDR
+    /// dipisah koma). Bawaan hanya loopback: binary selalu di belakang
+    /// cloudflared/nginx lokal. Tanpa ini header forward dibuang kernel dan
+    /// validasi URL bertanda tangan (pintu darurat `masuk:tautan`) merekonstruksi
+    /// skema http dari request asal, bukan https dari APP_URL — tautan selalu 403.
+    #[env("TRUSTED_PROXIES", default = "127.0.0.1,::1")]
+    pub trusted_proxies: String,
 }
 
 /// Konfigurasi OAuth preset langganan. Nilai bawaan publik per vendor
@@ -42,6 +49,8 @@ pub struct OAuth {
     pub claude_client_secret: Option<String>,
     #[env("ULTIWA_OAUTH_CLAUDE_REDIRECT_URI")]
     pub claude_redirect_uri: Option<String>,
+    #[env("ULTIWA_OAUTH_CLAUDE_PROFIL_URL")]
+    pub claude_profil_url: Option<String>,
     #[env("ULTIWA_OAUTH_CODEX_CLIENT_ID")]
     pub codex_client_id: Option<String>,
     #[env("ULTIWA_OAUTH_CODEX_AUTHORIZE_URL")]
@@ -58,6 +67,8 @@ pub struct OAuth {
     pub codex_client_secret: Option<String>,
     #[env("ULTIWA_OAUTH_CODEX_REDIRECT_URI")]
     pub codex_redirect_uri: Option<String>,
+    #[env("ULTIWA_OAUTH_CODEX_PROFIL_URL")]
+    pub codex_profil_url: Option<String>,
     #[env("ULTIWA_OAUTH_ANTIGRAVITY_CLIENT_ID")]
     pub antigravity_client_id: Option<String>,
     #[env("ULTIWA_OAUTH_ANTIGRAVITY_AUTHORIZE_URL")]
@@ -74,6 +85,8 @@ pub struct OAuth {
     pub antigravity_client_secret: Option<String>,
     #[env("ULTIWA_OAUTH_ANTIGRAVITY_REDIRECT_URI")]
     pub antigravity_redirect_uri: Option<String>,
+    #[env("ULTIWA_OAUTH_ANTIGRAVITY_PROFIL_URL")]
+    pub antigravity_profil_url: Option<String>,
     #[env("ULTIWA_OAUTH_GROK_CLIENT_ID")]
     pub grok_client_id: Option<String>,
     #[env("ULTIWA_OAUTH_GROK_AUTHORIZE_URL")]
@@ -90,6 +103,8 @@ pub struct OAuth {
     pub grok_client_secret: Option<String>,
     #[env("ULTIWA_OAUTH_GROK_REDIRECT_URI")]
     pub grok_redirect_uri: Option<String>,
+    #[env("ULTIWA_OAUTH_GROK_PROFIL_URL")]
+    pub grok_profil_url: Option<String>,
     #[env("APP_URL", default = "https://chat.ozolab.id")]
     pub app_url: String,
 }

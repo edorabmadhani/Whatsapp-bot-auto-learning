@@ -21,7 +21,16 @@ pub fn configure() -> ApplicationBuilder {
                 .channels(routes::channels::routes)
                 .health("/up");
         })
-        .with_middleware(|middleware, _| {
+        .with_middleware(|middleware, config| {
+            // Percaya X-Forwarded-* hanya dari proxy tepercaya (env
+            // TRUSTED_PROXIES, bawaan loopback). Wajib agar URL bertanda
+            // tangan yang ditandatangani terhadap APP_URL (https publik)
+            // tetap valid saat request tiba lewat tunnel/proxy lokal.
+            let proxies = config.section::<crate::config::services::Ultiwa>().trusted_proxies.clone();
+            let proxies = if proxies.trim().is_empty() { "127.0.0.1,::1".to_owned() } else { proxies };
+            if middleware.try_trust_proxies(proxies.split(',')).is_err() {
+                let _ = middleware.try_trust_proxies(["127.0.0.1", "::1"]);
+            }
             middleware.web(|web| {
                 web.append(example_middleware);
             });
