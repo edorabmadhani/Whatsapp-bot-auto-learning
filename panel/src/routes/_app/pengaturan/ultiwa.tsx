@@ -1,0 +1,281 @@
+import { createFileRoute } from '@tanstack/react-router'
+import { KeyRound, Save, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import { KolomForm } from '@/components/form/kolom'
+import {
+  DeskripsiKartu,
+  IsiKartu,
+  JudulKartu,
+  Kartu,
+  KakiKartu,
+  KepalaKartu,
+} from '@/components/ui/kartu'
+import { Masukan } from '@/components/ui/masukan'
+import { Tombol } from '@/components/ui/tombol'
+
+export const Route = createFileRoute('/_app/pengaturan/ultiwa')({
+  component: PengaturanUltiwa,
+})
+
+type ModeJalur = 'cloud' | 'baileys' | 'campuran'
+type ModeUsaha = 'satu' | 'multi'
+
+interface Setelan {
+  mode_jalur: ModeJalur
+  mode_usaha: ModeUsaha
+  nomor_pemilik: string | null
+}
+
+interface KoneksiKirim {
+  id: number
+  nomor: string
+  api_key: string
+  cakupan: string[]
+}
+
+function tokenXsrf(): string | null {
+  const cocok = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)
+  return cocok ? decodeURIComponent(cocok[1]!) : null
+}
+
+async function minta<T>(jalur: string, opsi: RequestInit = {}): Promise<T> {
+  const metode = (opsi.method ?? 'GET').toUpperCase()
+  const xsrf = metode === 'GET' ? null : tokenXsrf()
+  const resp = await fetch(`${window.location.origin}${jalur}`, {
+    ...opsi,
+    credentials: 'include',
+    headers: {
+      Accept: 'application/json',
+      ...(opsi.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}),
+      ...opsi.headers,
+    },
+  })
+  if (resp.status === 204) return undefined as T
+  const isi = (await resp.json()) as { success: boolean; data: T; message: string | null }
+  if (!resp.ok || !isi.success) {
+    throw new Error(isi.message ?? `Gagal (${resp.status})`)
+  }
+  return isi.data
+}
+
+const OPSI_JALUR: { nilai: ModeJalur; label: string; ket: string }[] = [
+  { nilai: 'cloud', label: 'Cloud API saja', ket: 'Hanya nomor official lewat Kirim' },
+  { nilai: 'baileys', label: 'Baileys saja', ket: 'Hanya nomor unofficial lewat gateway' },
+  { nilai: 'campuran', label: 'Campuran', ket: 'Kedua jalur aktif, tiap nomor punya jalurnya' },
+]
+
+const OPSI_USAHA: { nilai: ModeUsaha; label: string }[] = [
+  { nilai: 'satu', label: 'Satu usaha' },
+  { nilai: 'multi', label: 'Multi usaha' },
+]
+
+function PengaturanUltiwa() {
+  const [setelan, setSetelan] = useState<Setelan | null>(null)
+  const [koneksi, setKoneksi] = useState<KoneksiKirim[]>([])
+  const [kunciBaru, setKunciBaru] = useState('')
+  const [sibuk, setSibuk] = useState(false)
+
+  const muat = useCallback(async () => {
+    try {
+      const [s, k] = await Promise.all([
+        minta<Setelan>('/api/pengaturan'),
+        minta<KoneksiKirim[]>('/api/kirim'),
+      ])
+      setSetelan(s)
+      setKoneksi(k)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Pengaturan tidak bisa dimuat')
+    }
+  }, [])
+
+  useEffect(() => {
+    void muat()
+  }, [muat])
+
+  async function simpan(patch: Partial<Setelan>) {
+    setSibuk(true)
+    try {
+      const hasil = await minta<Setelan>('/api/pengaturan', {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      })
+      setSetelan(hasil)
+      toast.success('Pengaturan ULTIWA tersimpan.')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Gagal menyimpan')
+    } finally {
+      setSibuk(false)
+    }
+  }
+
+  async function tambahKirim() {
+    if (!kunciBaru.trim()) return
+    setSibuk(true)
+    try {
+      await minta('/api/kirim', { method: 'POST', body: JSON.stringify({ api_key: kunciBaru.trim() }) })
+      setKunciBaru('')
+      toast.success('Koneksi Kirim tersimpan.')
+      await muat()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Gagal menyimpan koneksi Kirim')
+    } finally {
+      setSibuk(false)
+    }
+  }
+
+  async function hapusKirim(id: number) {
+    setSibuk(true)
+    try {
+      await minta(`/api/kirim/${id}`, { method: 'DELETE' })
+      toast.success('Koneksi Kirim dihapus.')
+      await muat()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Gagal menghapus')
+    } finally {
+      setSibuk(false)
+    }
+  }
+
+  if (!setelan) {
+    return (
+      <Kartu>
+        <IsiKartu>Memuat pengaturan…</IsiKartu>
+      </Kartu>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <Kartu>
+        <KepalaKartu>
+          <div>
+            <JudulKartu>Mode jalur</JudulKartu>
+            <DeskripsiKartu>Cara ULTIWA tersambung ke WhatsApp</DeskripsiKartu>
+          </div>
+        </KepalaKartu>
+        <IsiKartu className="space-y-2">
+          {OPSI_JALUR.map((o) => (
+            <label key={o.nilai} className="flex cursor-pointer items-start gap-3 rounded-control border p-3">
+              <input
+                type="radio"
+                name="mode_jalur"
+                className="mt-1"
+                checked={setelan.mode_jalur === o.nilai}
+                onChange={() => void simpan({ mode_jalur: o.nilai })}
+              />
+              <span>
+                <span className="block text-sm font-semibold">{o.label}</span>
+                <span className="block text-xs text-muted-foreground">{o.ket}</span>
+              </span>
+            </label>
+          ))}
+        </IsiKartu>
+      </Kartu>
+
+      <Kartu>
+        <KepalaKartu>
+          <div>
+            <JudulKartu>Mode usaha &amp; nomor pemilik</JudulKartu>
+            <DeskripsiKartu>Nomor pemilik adalah tujuan draf report dan notifikasi handoff</DeskripsiKartu>
+          </div>
+        </KepalaKartu>
+        <IsiKartu className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            {OPSI_USAHA.map((o) => (
+              <label key={o.nilai} className="flex cursor-pointer items-center gap-2 rounded-control border px-3 py-2">
+                <input
+                  type="radio"
+                  name="mode_usaha"
+                  checked={setelan.mode_usaha === o.nilai}
+                  onChange={() => void simpan({ mode_usaha: o.nilai })}
+                />
+                <span className="text-sm font-medium">{o.label}</span>
+              </label>
+            ))}
+          </div>
+          <form
+            className="flex flex-wrap items-end gap-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const nilai = new FormData(e.currentTarget).get('nomor_pemilik')
+              void simpan({ nomor_pemilik: String(nilai ?? '') })
+            }}
+          >
+            <KolomForm id="ultiwa-nomor" label="Nomor WA pemilik (format 62…)">
+              <Masukan
+                id="ultiwa-nomor"
+                name="nomor_pemilik"
+                inputMode="tel"
+                placeholder="6281234567890"
+                defaultValue={setelan.nomor_pemilik ?? ''}
+              />
+            </KolomForm>
+            <Tombol type="submit" disabled={sibuk}>
+              <Save /> Simpan nomor
+            </Tombol>
+          </form>
+        </IsiKartu>
+        <KakiKartu>
+          <span className="text-xs text-muted-foreground">Perubahan mode langsung tersimpan saat dipilih.</span>
+        </KakiKartu>
+      </Kartu>
+
+      {setelan.mode_jalur !== 'baileys' && (
+        <Kartu>
+          <KepalaKartu>
+            <div>
+              <JudulKartu>Koneksi Kirim (nomor official)</JudulKartu>
+              <DeskripsiKartu>Satu API key mewakili satu nomor resmi. Key disimpan terenkripsi dan hanya tampil tersamar.</DeskripsiKartu>
+            </div>
+          </KepalaKartu>
+          <IsiKartu className="space-y-4">
+            {koneksi.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Belum ada koneksi Kirim.</p>
+            ) : (
+              <ul className="divide-y">
+                {koneksi.map((k) => (
+                  <li key={k.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <div>
+                      <p className="text-sm font-semibold">{k.nomor}</p>
+                      <p className="text-xs text-muted-foreground">
+                        <KeyRound className="mr-1 inline size-3" />
+                        {k.api_key}
+                        {k.cakupan.length > 0 ? ` · ${k.cakupan.join(', ')}` : ''}
+                      </p>
+                    </div>
+                    <Tombol type="button" varian="bahaya" disabled={sibuk} onClick={() => void hapusKirim(k.id)}>
+                      <Trash2 /> Hapus
+                    </Tombol>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form
+              className="flex flex-wrap items-end gap-3"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void tambahKirim()
+              }}
+            >
+              <KolomForm id="ultiwa-kirim-key" label="API key Kirim baru">
+                <Masukan
+                  id="ultiwa-kirim-key"
+                  type="password"
+                  autoComplete="off"
+                  placeholder="Tempel API key dari kirim.ozolab.id"
+                  value={kunciBaru}
+                  onChange={(e) => setKunciBaru(e.target.value)}
+                />
+              </KolomForm>
+              <Tombol type="submit" disabled={sibuk || !kunciBaru.trim()}>
+                <KeyRound /> Tambah koneksi
+              </Tombol>
+            </form>
+          </IsiKartu>
+        </Kartu>
+      )}
+    </div>
+  )
+}
