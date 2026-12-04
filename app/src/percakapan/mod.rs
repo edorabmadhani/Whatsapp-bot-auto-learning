@@ -128,3 +128,114 @@ pub async fn balas_template(
         .await
         .map_err(|_| GalatKirimPesan::Lain("Template terkirim tapi gagal disimpan".into()))
 }
+
+// ---------- Sinkronisasi dari Kirim (cadangan webhook, PRD §7) ----------
+
+fn ambil_str(v: &serde_json::Value, kunci: &[&str]) -> Option<String> {
+    kunci
+        .iter()
+        .find_map(|k| v.get(*k).and_then(|x| x.as_str()))
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().filter(|c| c.is_ascii_digit()).collect())
+}
+
+fn ambil_teks(v: &serde_json::Value, kunci: &[&str]) -> Option<String> {
+    kunci
+        .iter()
+        .find_map(|k| v.get(*k).and_then(|x| x.as_str()))
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
+fn ambil_waktu(v: &serde_json::Value, kunci: &[&str]) -> Option<i64> {
+    kunci.iter().find_map(|k| {
+        let x = v.get(*k)?;
+        x.as_i64().or_else(|| x.as_str().and_then(|s| s.parse().ok()))
+    })
+}
+
+/// Normalisasi satu pesan mentah Kirim → (PesanMasuk, id eksternal, nama kontak).
+fn normalisasi_pesan(
+    nomor_id: u64,
+    kontak: &str,
+    nama: Option<&str>,
+    m: &serde_json::Value,
+) -> Option<(PesanMasuk, Option<String>, Option<String>)> {
+    let teks = m
+        .get("text")
+        .and_then(|t| t.get("body"))
+        .and_then(|x| x.as_str())
+        .map(str::to_owned)
+        .or_else(|| ambil_teks(m, &["text", "body", "isi", "caption"]));
+    let media = ["image", "document", "audio", "video", "sticker"]
+        .iter()
+        .find_map(|k| m.get(*k).map(|v| serde_json::json!({ *k: v })));
+    if teks.is_none() && media.is_none() {
+        return None;
+    }
+    let waktu = ambil_waktu(m, &["timestamp", "waktu", "created_at"])
+        .unwrap_or_else(|| laravel::now().timestamp().as_second());
+    let id = ambil_teks(m, &["id", "message_id", "wamid"]);
+    Some((
+        PesanMasuk {
+            nomor_id,
+            pengirim: kontak.to_owned(),
+            grup: false,
+            grup_id: None,
+            teks,
+            media,
+            waktu,
+        },
+        id,
+        nama.map(str::to_owned),
+    ))
+}
+
+/// Impor semua pesan masuk dari GET /conversations satu koneksi.
+/// Mengembalikan jumlah pesan yang benar-benar baru.
+pub async fn sinkron_koneksi(k: &crate::models::KoneksiKirim) -> laravel::Result<usize> {
+    let nomor = Nomor::dari_koneksi(k).await?;
+    let klien = crate::kirim::KlienKirim::baru(&k.api_key);
+    let daftar = klien
+        .daftar_percakapan()
+        .await
+        .map_err(|_| laravel::Error::msg("Kirim tidak bisa dihubungi saat sinkron"))?;
+
+    let mut baru = 0usize;
+    for conv in &daftar {
+        let Some(kontak) = ambil_str(conv, &["wa_id", "kontak", "phone", "contact", "from"]) else {
+            continue;
+        };
+        if kontak.is_empty() || kontak == nomor.nomor {
+            continue;
+        }
+        let nama = ambil_teks(conv, &["nama", "name", "profile_name"]);
+
+        // Bentuk A: ada daftar "messages". Bentuk B: hanya pesan terakhir.
+        let mut kandidat: Vec<&serde_json::Value> = Vec::new();
+        if let Some(arr) = conv.get("messages").and_then(|m| m.as_array()) {
+            kandidat.extend(arr.iter());
+        }
+        if let Some(terakhir) = conv.get("last_message").or_else(|| conv.get("pesan_terakhir")) {
+            kandidat.push(terakhir);
+        }
+        if kandidat.is_empty() {
+            // Percakapan itu sendiri mungkin sekaligus pesan terakhirnya.
+            kandidat.push(conv);
+        }
+
+        for m in kandidat {
+            // Lewati pesan keluar bila arahnya ditandai.
+            let arah = ambil_teks(m, &["arah", "direction", "from_me"]);
+            if arah.as_deref() == Some("keluar") || arah.as_deref() == Some("outbound") {
+                continue;
+            }
+            if let Some((masuk, id, nama_k)) = normalisasi_pesan(nomor.id, &kontak, nama.as_deref(), m) {
+                if impor(&nomor, &masuk, id.as_deref(), nama_k.as_deref()).await? {
+                    baru += 1;
+                }
+            }
+        }
+    }
+    Ok(baru)
+}
