@@ -327,6 +327,9 @@ export interface Nomor {
   aktif: boolean
   status: string
   status_koneksi?: string
+  /** True bila nomor punya riwayat percakapan — Hapus hanya menandainya
+   * terputus (riwayat dipertahankan), bukan menghilangkan barisnya. */
+  punya_percakapan?: boolean
 }
 
 export interface StatusUnofficial {

@@ -131,13 +131,7 @@ impl KlienGateway {
     }
 
     /// Kirim teks 1-on-1 lewat nomor unofficial. Mengembalikan id pesan WA.
-    pub async fn kirim(
-        &self,
-        nomor: &str,
-        tujuan: &str,
-        isi: &str,
-        idempotensi: &str,
-    ) -> Result<String, GalatGateway> {
+    pub async fn kirim(&self, nomor: &str, tujuan: &str, isi: &str, idempotensi: &str) -> Result<String, GalatGateway> {
         let data = self
             .tangani(
                 client::post(format!("{}/nomor/{}/kirim", self.base, nomor))
@@ -207,6 +201,24 @@ impl KlienGateway {
             )
             .await?;
         Ok(data["id"].as_str().unwrap_or_default().to_owned())
+    }
+
+    /// Putuskan sesi nomor di gateway TANPA menghapus kredensial —
+    /// nomor bisa disambungkan ulang tanpa QR selama kredensial masih sah.
+    pub async fn putus(&self, nomor: &str) -> Result<(), GalatGateway> {
+        let hasil = client::post(format!("{}/nomor/{}/putus", self.base, nomor))
+            .header("x-gateway-token", &self.token)
+            .accept_json()
+            .json(serde_json::json!({}))
+            .timeout(20.seconds())
+            .await;
+        match hasil {
+            Ok(r) if r.status().as_u16() == 404 => Ok(()),
+            hasil => {
+                self.tangani(hasil).await?;
+                Ok(())
+            }
+        }
     }
 
     /// Logout + hapus sesi nomor di gateway.

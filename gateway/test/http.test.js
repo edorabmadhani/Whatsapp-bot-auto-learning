@@ -118,6 +118,24 @@ test('grup lewat HTTP: daftar + kirim-grup + dedupe, token wajib', async () => {
   await panggil('/nomor/628111000222', { method: 'DELETE', token: TOKEN });
 });
 
+test('putus lewat HTTP: sesi berhenti, nomor hilang dari daftar, bisa mulai lagi', async () => {
+  const mulai = await panggil('/nomor', { method: 'POST', token: TOKEN, body: { nomor: '628111000333' } });
+  assert.equal(mulai.status, 200);
+  const tanpaToken = await panggil('/nomor/628111000333/putus', { method: 'POST' });
+  assert.equal(tanpaToken.status, 401);
+  const putus = await panggil('/nomor/628111000333/putus', { method: 'POST', token: TOKEN });
+  assert.equal(putus.status, 200);
+  assert.equal(putus.json.data.terputus, true);
+  const st = await panggil('/nomor/628111000333/status', { token: TOKEN });
+  assert.equal(st.status, 404);
+  // Putus idempoten: nomor tanpa entri pun dibalas 200.
+  const putusLagi = await panggil('/nomor/628111000333/putus', { method: 'POST', token: TOKEN });
+  assert.equal(putusLagi.status, 200);
+  const mulaiLagi = await panggil('/nomor', { method: 'POST', token: TOKEN, body: { nomor: '628111000333' } });
+  assert.equal(mulaiLagi.status, 200);
+  await panggil('/nomor/628111000333', { method: 'DELETE', token: TOKEN });
+});
+
 test('nomor pada daftar tolak ditolak lewat HTTP 422', async () => {
   const r = await panggil('/nomor', { method: 'POST', token: TOKEN, body: { nomor: '620000000001' } });
   assert.equal(r.status, 422);

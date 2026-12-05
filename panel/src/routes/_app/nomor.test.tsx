@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Nomor } from '@/lib/ultiwa-api'
 import { Route } from './nomor'
 
 const mintaMock = vi.fn()
@@ -120,5 +121,144 @@ describe('Nomor — sakelar aktif menerima chat', () => {
       ).not.toBeInTheDocument(),
     )
     expect(sakelarAktif()).toHaveAttribute('data-state', 'checked')
+  })
+})
+
+// ---------- Tiga aksi unofficial: Putuskan / Sambungkan ulang / Hapus ----------
+
+function nomorUnofficial(status: string, extra: Partial<Nomor> = {}): Nomor {
+  return {
+    id: 3,
+    nomor: '6285110504778',
+    jalur: 'unofficial',
+    usaha_id: null,
+    usaha_nama: null,
+    koneksi_kirim_id: null,
+    label: null,
+    dipakai_sistem_lama: false,
+    auto_reply: false,
+    aktif: false,
+    status,
+    punya_percakapan: false,
+    ...extra,
+  }
+}
+
+function pasangMintaUnofficial(items: Nomor[]) {
+  mintaMock.mockImplementation(async (url: string, opsi?: { method?: string }) => {
+    if (url === '/api/pengaturan') return SETELAN
+    if (url.startsWith('/api/nomor?')) {
+      return { items, total: items.length, halaman: 1, per_halaman: 100 }
+    }
+    if (url.startsWith('/api/usaha?')) {
+      return { items: [], total: 0, halaman: 1, per_halaman: 100 }
+    }
+    if (url === '/api/nomor/unofficial' && opsi?.method === 'POST') {
+      return { nomor: '6285110504778', status: 'qr', qr: 'QR-BARU', pairing_code: null, status_pada: null }
+    }
+    if (opsi?.method === 'POST' || opsi?.method === 'DELETE' || opsi?.method === 'PATCH') return {}
+    throw new Error(`minta tak terduga: ${url} ${opsi?.method ?? 'GET'}`)
+  })
+}
+
+async function renderHalamanUnofficial() {
+  await act(async () => {
+    render(<Halaman />)
+  })
+  await screen.findByText('6285110504778', undefined, { timeout: 15000 })
+}
+
+function panggilanKe(url: string, method: string) {
+  return mintaMock.mock.calls.filter(
+    (c) => c[0] === url && (c[1] as { method?: string } | undefined)?.method === method,
+  )
+}
+
+describe('Nomor unofficial — tiga aksi terpisah sadar-status', () => {
+  it('connected: tampil Putuskan + Hapus, TANPA Sambungkan ulang dan TANPA tombol gabungan lama', async () => {
+    pasangMintaUnofficial([nomorUnofficial('connected')])
+    await renderHalamanUnofficial()
+
+    expect(screen.getByRole('button', { name: 'Putuskan' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hapus' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sambungkan ulang' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Putuskan \/ hapus/ })).not.toBeInTheDocument()
+  })
+
+  it('terputus: tampil Sambungkan ulang + Hapus, TANPA Putuskan', async () => {
+    pasangMintaUnofficial([nomorUnofficial('terputus')])
+    await renderHalamanUnofficial()
+
+    expect(screen.getByRole('button', { name: 'Sambungkan ulang' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hapus' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Putuskan' })).not.toBeInTheDocument()
+  })
+
+  it('needs-manual: tampil Sambungkan ulang + Hapus, TANPA Putuskan', async () => {
+    pasangMintaUnofficial([nomorUnofficial('needs-manual')])
+    await renderHalamanUnofficial()
+
+    expect(screen.getByRole('button', { name: 'Sambungkan ulang' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hapus' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Putuskan' })).not.toBeInTheDocument()
+  })
+
+  it('Putuskan: dialog menegaskan kredensial TETAP tersimpan, lalu POST /putus terkirim', async () => {
+    pasangMintaUnofficial([nomorUnofficial('connected')])
+    await renderHalamanUnofficial()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Putuskan' }))
+    const dialog = await screen.findByRole('alertdialog', undefined, { timeout: 15000 })
+    expect(within(dialog).getByText(/kredensial TETAP tersimpan/)).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Putuskan' }))
+
+    await waitFor(() => {
+      expect(panggilanKe('/api/nomor/unofficial/6285110504778/putus', 'POST')).toHaveLength(1)
+    })
+    expect(panggilanKe('/api/nomor/unofficial/6285110504778', 'DELETE')).toHaveLength(0)
+  })
+
+  it('Hapus nomor BERriwayat: dialog bilang ditandai terputus + riwayat dipertahankan, lalu DELETE terkirim', async () => {
+    pasangMintaUnofficial([nomorUnofficial('connected', { punya_percakapan: true })])
+    await renderHalamanUnofficial()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus' }))
+    const dialog = await screen.findByRole('alertdialog', undefined, { timeout: 15000 })
+    expect(within(dialog).getByText(/DIHAPUS PERMANEN/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/ditandai terputus dan riwayatnya dipertahankan/)).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hapus' }))
+
+    await waitFor(() => {
+      expect(panggilanKe('/api/nomor/unofficial/6285110504778', 'DELETE')).toHaveLength(1)
+    })
+  })
+
+  it('Hapus nomor TANPA riwayat: dialog bilang baris hilang dari panel, lalu DELETE terkirim', async () => {
+    pasangMintaUnofficial([nomorUnofficial('terputus', { punya_percakapan: false })])
+    await renderHalamanUnofficial()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus' }))
+    const dialog = await screen.findByRole('alertdialog', undefined, { timeout: 15000 })
+    expect(within(dialog).getByText(/baris nomor ini hilang dari panel/)).toBeInTheDocument()
+    expect(within(dialog).queryByText(/riwayatnya dipertahankan/)).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hapus' }))
+
+    await waitFor(() => {
+      expect(panggilanKe('/api/nomor/unofficial/6285110504778', 'DELETE')).toHaveLength(1)
+    })
+  })
+
+  it('Sambungkan ulang: POST /api/nomor/unofficial terkirim dengan nomor baris ini', async () => {
+    pasangMintaUnofficial([nomorUnofficial('needs-manual')])
+    await renderHalamanUnofficial()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sambungkan ulang' }))
+
+    await waitFor(() => {
+      const p = panggilanKe('/api/nomor/unofficial', 'POST')
+      expect(p).toHaveLength(1)
+      const [, opsiSambung] = p[0] as unknown as [string, { body: string }]
+      expect(JSON.parse(opsiSambung.body)).toEqual({ nomor: '6285110504778' })
+    })
   })
 })

@@ -1,10 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { KeyRound, Pencil, Phone, Plus, Save, Unplug } from 'lucide-react'
+import { KeyRound, Pencil, Phone, PlugZap, Plus, Save, Trash2, Unplug } from 'lucide-react'
 import qrcode from 'qrcode-generator'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { KolomForm } from '@/components/form/kolom'
-import { KeadaanKosong } from '@/components/ui/keadaan'
+import { IsiKonfirmasi, KeadaanKosong, Konfirmasi } from '@/components/ui/keadaan'
 import { DeskripsiKartu, IsiKartu, JudulKartu, Kartu, KepalaKartu } from '@/components/ui/kartu'
 import { PilihanRingkas, Sakelar } from '@/components/ui/kendali'
 import { Lencana } from '@/components/ui/lencana'
@@ -27,6 +27,18 @@ function svgQr(teks: string): string {
 }
 
 const STATUS_AKTIF = new Set(['qr', 'reconnecting', 'slow-retry'])
+
+// Status yang menawarkan Sambungkan ulang: sesi tidak hidup, mulai lagi
+// memakai alur tautan yang sama (kredensial sah -> connected tanpa QR;
+// tidak sah/hilang -> jatuh ke QR pairing).
+const STATUS_SAMBUNG = new Set([
+  'terputus',
+  'needs-manual',
+  'qr',
+  'reconnecting',
+  'slow-retry',
+  'belum-terhubung',
+])
 
 function SakelarAktif({
   n,
@@ -60,19 +72,25 @@ function BarisUnofficial({
   n,
   sibuk,
   onSegar,
-  onPutuskan,
+  onPutus,
+  onHapus,
+  onSambung,
   onUbah,
 }: {
   n: Nomor
   sibuk?: boolean
   onSegar: () => Promise<void>
-  onPutuskan: (nomor: string) => Promise<void>
+  onPutus: (nomor: string) => Promise<void>
+  onHapus: (n: Nomor) => Promise<void>
+  onSambung: (nomor: string) => Promise<StatusUnofficial>
   onUbah: (id: number, patch: Partial<Nomor>) => Promise<void>
 }) {
   const [status, setStatus] = useState(n.status)
   const [qr, setQr] = useState<string | null>(null)
   const [kode, setKode] = useState<string | null>(null)
   const [sibukKode, setSibukKode] = useState(false)
+  const [sibukSambung, setSibukSambung] = useState(false)
+  const [konfirmasi, setKonfirmasi] = useState<'putus' | 'hapus' | null>(null)
 
   useEffect(() => {
     if (!STATUS_AKTIF.has(status)) return
@@ -99,6 +117,33 @@ function BarisUnofficial({
     () => (qr ? `data:image/svg+xml;utf8,${encodeURIComponent(svgQr(qr))}` : null),
     [qr],
   )
+
+  async function sambung() {
+    setSibukSambung(true)
+    try {
+      const s = await onSambung(n.nomor)
+      setStatus(s.status)
+      setQr(s.qr)
+      if (s.pairing_code) setKode(s.pairing_code)
+      toast.success(
+        s.status === 'connected'
+          ? 'Nomor tersambung lagi dari kredensial tersimpan — tanpa QR.'
+          : 'Penautan dimulai — pindai QR bila tampil.',
+      )
+      if (!STATUS_AKTIF.has(s.status)) void onSegar()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Gagal menyambungkan ulang')
+    } finally {
+      setSibukSambung(false)
+    }
+  }
+
+  function jalankanKonfirmasi() {
+    const jenis = konfirmasi
+    setKonfirmasi(null)
+    if (jenis === 'putus') void onPutus(n.nomor)
+    else if (jenis === 'hapus') void onHapus(n)
+  }
 
   async function mintaKode() {
     setSibukKode(true)
@@ -153,7 +198,8 @@ function BarisUnofficial({
       {status === 'needs-manual' ? (
         <p className="max-w-md text-sm text-destructive">
           Nomor ini butuh tindakan manual (sesi ditolak WhatsApp atau digantikan perangkat lain).
-          Putuskan dulu, lalu tautkan ulang.
+          Klik Sambungkan ulang untuk menautkan lagi — QR baru tampil bila sesi lama sudah tidak
+          berlaku.
         </p>
       ) : null}
       {status === 'connected' && !n.aktif ? (
@@ -163,20 +209,59 @@ function BarisUnofficial({
         </p>
       ) : null}
       <SakelarAktif n={n} sibuk={sibuk} onUbah={onUbah} />
-      <div>
+      {/* Tiga aksi terpisah & sadar-status: Putuskan (sesi berhenti,
+          kredensial tetap) / Sambungkan ulang / Hapus (permanen, merah,
+          terpisah di kanan dengan dialog peringatan). */}
+      <div className="flex flex-wrap items-center gap-2">
+        {status === 'connected' ? (
+          <Tombol type="button" varian="garis" ukuran="sm" disabled={sibuk} onClick={() => setKonfirmasi('putus')}>
+            <Unplug /> Putuskan
+          </Tombol>
+        ) : null}
+        {STATUS_SAMBUNG.has(status) ? (
+          <Tombol
+            type="button"
+            varian="garis"
+            ukuran="sm"
+            disabled={sibuk || sibukSambung}
+            onClick={() => void sambung()}
+          >
+            <PlugZap /> Sambungkan ulang
+          </Tombol>
+        ) : null}
         <Tombol
           type="button"
-          varian="garis"
+          varian="bahaya"
           ukuran="sm"
-          onClick={() => {
-            if (window.confirm(`Putuskan nomor ${n.nomor}? Sesi di gateway akan dihapus.`)) {
-              void onPutuskan(n.nomor)
-            }
-          }}
+          className="ml-auto"
+          disabled={sibuk}
+          onClick={() => setKonfirmasi('hapus')}
         >
-          <Unplug /> Putuskan / hapus
+          <Trash2 /> Hapus
         </Tombol>
       </div>
+      <Konfirmasi open={konfirmasi !== null} onOpenChange={(buka) => { if (!buka) setKonfirmasi(null) }}>
+        {konfirmasi === 'putus' ? (
+          <IsiKonfirmasi
+            judul={`Putuskan nomor ${n.nomor}?`}
+            deskripsi="Sesi WhatsApp di gateway dihentikan, tetapi kredensial TETAP tersimpan — nomor bisa disambungkan ulang tanpa QR selama kredensial masih sah. Baris nomor dan riwayat percakapan tidak berubah."
+            labelLanjut="Putuskan"
+            bahaya={false}
+            onLanjut={jalankanKonfirmasi}
+          />
+        ) : konfirmasi === 'hapus' ? (
+          <IsiKonfirmasi
+            judul={`Hapus nomor ${n.nomor}?`}
+            deskripsi={
+              n.punya_percakapan
+                ? 'Sesi dan kredensial nomor ini di gateway DIHAPUS PERMANEN dan tidak bisa dikembalikan — penautan ulang butuh QR baru. Nomor ini punya riwayat percakapan, jadi barisnya TIDAK hilang: ditandai terputus dan riwayatnya dipertahankan.'
+                : 'Sesi dan kredensial nomor ini di gateway DIHAPUS PERMANEN, dan baris nomor ini hilang dari panel. Tindakan ini tidak bisa dibatalkan — penautan ulang butuh QR baru.'
+            }
+            labelLanjut="Hapus"
+            onLanjut={jalankanKonfirmasi}
+          />
+        ) : null}
+      </Konfirmasi>
     </li>
   )
 }
@@ -337,17 +422,44 @@ function HalamanNomor() {
     }
   }
 
-  async function putuskan(nomor: string) {
+  async function putus(nomor: string) {
     setSibuk(true)
     try {
-      await minta(`/api/nomor/unofficial/${nomor}`, { method: 'DELETE' })
-      toast.success('Nomor diputuskan dari gateway.')
+      await minta(`/api/nomor/unofficial/${nomor}/putus`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      })
+      toast.success('Nomor diputuskan — kredensial tersimpan, bisa disambungkan ulang.')
       await muat()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal memutuskan nomor')
     } finally {
       setSibuk(false)
     }
+  }
+
+  async function hapus(n: Nomor) {
+    setSibuk(true)
+    try {
+      await minta(`/api/nomor/unofficial/${n.nomor}`, { method: 'DELETE' })
+      toast.success(
+        n.punya_percakapan
+          ? 'Sesi & kredensial dihapus — baris ditandai terputus, riwayat dipertahankan.'
+          : 'Nomor dihapus permanen dari gateway & panel.',
+      )
+      await muat()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal menghapus nomor')
+    } finally {
+      setSibuk(false)
+    }
+  }
+
+  async function sambung(nomor: string): Promise<StatusUnofficial> {
+    return minta<StatusUnofficial>('/api/nomor/unofficial', {
+      method: 'POST',
+      body: JSON.stringify({ nomor }),
+    })
   }
 
   async function ubah(id: number, patch: Partial<Nomor>) {
@@ -443,7 +555,9 @@ function HalamanNomor() {
                     n={n}
                     sibuk={sibuk}
                     onSegar={muat}
-                    onPutuskan={putuskan}
+                    onPutus={putus}
+                    onHapus={hapus}
+                    onSambung={sambung}
                     onUbah={ubah}
                   />
                 ))}

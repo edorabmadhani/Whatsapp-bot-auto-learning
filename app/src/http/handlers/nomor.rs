@@ -11,6 +11,14 @@ use crate::http::handlers::usaha::wajib_login;
 use crate::models::{KoneksiKirim, ModeJalur, Nomor, Pengaturan, Percakapan, Usaha, User, nomor_valid};
 
 async fn ringkasan(n: &Nomor, usaha_nama: &HashMap<u64, String>) -> serde_json::Value {
+    // Panel perlu tahu ini SEBELUM dialog Hapus: nomor berriwayat hanya
+    // ditandai terputus (riwayat dipertahankan), bukan hilang permanen.
+    let punya_percakapan = Percakapan::query()
+        .filter(Percakapan::nomor_id.eq(n.id))
+        .count()
+        .await
+        .unwrap_or(0)
+        > 0;
     json!({
         "id": n.id,
         "nomor": n.nomor,
@@ -24,6 +32,7 @@ async fn ringkasan(n: &Nomor, usaha_nama: &HashMap<u64, String>) -> serde_json::
         "aktif": n.aktif,
         "status": n.status,
         "status_koneksi": n.status,
+        "punya_percakapan": punya_percakapan,
     })
 }
 
@@ -294,6 +303,46 @@ pub async fn kode_unofficial(auth: Auth<User>, Params(nomor): Params<String>) ->
     }
 }
 
+/// Kegagalan memanggil gateway saat putus/hapus dicatat sebagai
+/// peringatan — sesi yang sudah mati di gateway (mis. needs-manual)
+/// tidak boleh memveto hasil lokal.
+async fn catat_gagal_gateway(e: &GalatGateway, n: &Nomor, aksi: &str) {
+    crate::log_error::catat(
+        crate::log_error::PERINGATAN,
+        crate::log_error::GATEWAY,
+        &format!(
+            "Panggilan sesi gateway gagal saat {aksi} nomor {} — hasil lokal tetap dijalankan: {e:?}",
+            n.nomor
+        ),
+        Some(json!({ "nomor": n.nomor, "aksi": aksi })),
+        n.usaha_id,
+        Some(n.id),
+    )
+    .await;
+}
+
+pub async fn putus_unofficial(auth: Auth<User>, Params(nomor): Params<String>) -> Response {
+    let mut n = match cari_unofficial(&auth, &nomor).await {
+        Ok(n) => n,
+        Err(r) => return r,
+    };
+    // Putuskan SAJA (best-effort): sesi di gateway berhenti, kredensial
+    // DIPERTAHANKAN — Sambungkan ulang bisa menyambung lagi tanpa QR
+    // selama kredensial masih sah. Baris selalu dipertahankan.
+    if let Err(e) = KlienGateway::baru().putus(&nomor).await {
+        catat_gagal_gateway(&e, &n, "putus_unofficial").await;
+    }
+    match update!(n {
+        status: "terputus",
+        status_pada: Some(laravel::now())
+    })
+    .await
+    {
+        Ok(_) => laravel::http::StatusCode::NO_CONTENT.into_response(),
+        Err(_) => balasan::galat(500, "Nomor tidak bisa diperbarui"),
+    }
+}
+
 pub async fn hapus_unofficial(auth: Auth<User>, Params(nomor): Params<String>) -> Response {
     let n = match cari_unofficial(&auth, &nomor).await {
         Ok(n) => n,
@@ -304,17 +353,7 @@ pub async fn hapus_unofficial(auth: Auth<User>, Params(nomor): Params<String>) -
     // timeout/gagal — itu tidak boleh memveto hasil lokal. Kegagalannya
     // dicatat sebagai peringatan; putusan lokal di bawah tetap berjalan.
     if let Err(e) = KlienGateway::baru().hapus(&nomor).await {
-        crate::log_error::catat(
-            crate::log_error::PERINGATAN,
-            crate::log_error::GATEWAY,
-            &format!(
-                "Pembersihan sesi gateway gagal saat putuskan/hapus nomor {nomor} — hasil lokal tetap dijalankan: {e:?}"
-            ),
-            Some(json!({ "nomor": nomor, "aksi": "hapus_unofficial" })),
-            n.usaha_id,
-            Some(n.id),
-        )
-        .await;
+        catat_gagal_gateway(&e, &n, "hapus_unofficial").await;
     }
     // Riwayat percakapan tidak boleh yatim: nomor yang sudah punya percakapan
     // hanya ditandai terputus; baris dihapus hanya bila belum ada percakapan.

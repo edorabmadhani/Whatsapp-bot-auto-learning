@@ -613,3 +613,64 @@ async fn tambah_nomor_mcp_dua_jalur(app: Application) {
     assert_eq!(Nomor::query().count().await.unwrap(), 2);
     assert!(Nomor::cari("6281234567890", "unofficial").await.unwrap().is_some());
 }
+
+#[laravel::test]
+async fn putus_nomor_mcp_menandai_terputus_dan_tercatat(app: Application) {
+    use laravel::http::client;
+    let user = User::factory().create().await.unwrap();
+    let token = buat_token(&app, &user).await;
+    let n = create!(Nomor {
+        nomor: "6289876543210",
+        jalur: "unofficial",
+        status: "connected",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    let http = client::fake().with(
+        "127.0.0.1:13716/nomor/6289876543210/putus",
+        client::response().json(json!({"success":true,"data":{"terputus":true},"message":null})),
+    );
+    let h = hasil(
+        &panggil(
+            &app,
+            &token,
+            "putus_nomor",
+            json!({ "nomor_id": n.id, "alasan": alasan() }),
+        )
+        .await,
+    );
+    assert_eq!(h["terputus"], true);
+    http.assert_sent_count(1);
+    // Baris DIPERTAHANKAN sebagai terputus (beda dengan hapus_nomor).
+    let segar = Nomor::find(n.id).await.unwrap().unwrap();
+    assert_eq!(segar.status, "terputus");
+    let jejak = JejakMcp::query().get().await.unwrap();
+    assert!(
+        jejak.iter().any(|j| j.tool == "putus_nomor" && j.hasil == "ok"),
+        "panggilan putus_nomor harus tercatat di jejak"
+    );
+}
+
+#[laravel::test]
+async fn putus_nomor_mcp_menolak_official(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let token = buat_token(&app, &user).await;
+    let n = create!(Nomor {
+        nomor: "6289876543211",
+        jalur: "official",
+        status: "terhubung",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    let body = panggil(
+        &app,
+        &token,
+        "putus_nomor",
+        json!({ "nomor_id": n.id, "alasan": alasan() }),
+    )
+    .await;
+    assert!(body["error"].is_object(), "nomor official harus ditolak: {body}");
+    assert_eq!(Nomor::find(n.id).await.unwrap().unwrap().status, "terhubung");
+}

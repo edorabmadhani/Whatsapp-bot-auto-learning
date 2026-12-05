@@ -268,33 +268,36 @@ export class NomorManager {
 
   async berhenti(nomor, { hapusSesi = false } = {}) {
     const e = this.entri.get(nomor);
-    if (!e) return false;
-    e.berhenti = true;
-    if (e.timer) clearTimeout(e.timer);
-    try {
-      if (hapusSesi && typeof e.socket?.logout === 'function') {
-        // Logout dibatasi waktu: pada sesi mati (mis. needs-manual yang
-        // socketnya terus dibuat ulang) logout() bisa menggantung
-        // selamanya — itu tidak boleh memblokir penghapusan sesi.
-        await Promise.race([
-          e.socket.logout(),
-          new Promise((resolve) => {
-            const t = setTimeout(resolve, this.batasLogoutMs);
-            t.unref?.();
-          }),
-        ]);
-      }
-    } catch { /* sesi mungkin sudah mati */ }
-    try { e.socket?.end?.(new Error('dihentikan')); } catch { /* abaikan */ }
-    this.entri.delete(nomor);
+    if (e) {
+      e.berhenti = true;
+      if (e.timer) clearTimeout(e.timer);
+      try {
+        if (hapusSesi && typeof e.socket?.logout === 'function') {
+          // Logout dibatasi waktu: pada sesi mati (mis. needs-manual yang
+          // socketnya terus dibuat ulang) logout() bisa menggantung
+          // selamanya — itu tidak boleh memblokir penghapusan sesi.
+          await Promise.race([
+            e.socket.logout(),
+            new Promise((resolve) => {
+              const t = setTimeout(resolve, this.batasLogoutMs);
+              t.unref?.();
+            }),
+          ]);
+        }
+      } catch { /* sesi mungkin sudah mati */ }
+      try { e.socket?.end?.(new Error('dihentikan')); } catch { /* abaikan */ }
+      this.entri.delete(nomor);
+    }
+    // Pembersihan hapusSesi berjalan WALAU tidak ada entri hidup (mis.
+    // Hapus diklik setelah Putuskan): berkas status + kredensial sisa
+    // tetap harus hilang, kalau tidak nomor "terhapus" hidup lagi saat
+    // gateway restart (pemulihan boot memindai dirSesi).
     if (hapusSesi && this.dirStatus) {
       try { fs.rmSync(path.join(this.dirStatus, `${nomor}.json`), { force: true }); } catch { /* abaikan */ }
     }
     if (hapusSesi && this.dirSesi) {
-      // Kredensial ikut dihapus: pemulihan saat boot memindai dirSesi,
-      // jadi sisa kredensial akan menghidupkan lagi nomor yang dihapus.
       try { fs.rmSync(path.join(this.dirSesi, nomor), { recursive: true, force: true }); } catch { /* abaikan */ }
     }
-    return true;
+    return !!e;
   }
 }

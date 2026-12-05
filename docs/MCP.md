@@ -102,7 +102,7 @@ jadi keduanya dijaga berlapis (audit A2A 2026-12-05):
 
 ## Aturan tool
 
-- **98 tool** (daftar lengkap di bawah).
+- **99 tool** (daftar lengkap di bawah).
 - Setiap tool ubah/tambah/hapus **wajib** menyertakan parameter `alasan` (string
   bebas) — tanpa alasan, panggilan ditolak (`-32602`). Alasan tersimpan di jejak.
   Alasan juga divalidasi **anti-placeholder**: ditolak (`-32602`) bila kurang
@@ -127,7 +127,7 @@ jadi keduanya dijaga berlapis (audit A2A 2026-12-05):
 - Rahasia (API key provider, token sumber data, nomor WA) selalu tersamar
   `****` + 4 karakter terakhir di keluaran tool.
 
-## Katalog tool (98)
+## Katalog tool (99)
 
 ### Baca (mcp:baca)
 `ringkasan`, `daftar_usaha`, `baca_usaha`, `daftar_nomor`, `baca_nomor`,
@@ -143,7 +143,7 @@ jadi keduanya dijaga berlapis (audit A2A 2026-12-05):
 `log_error_daftar`, `log_error_ambil`, `jadwal_latihan_daftar`, `ambil_persona`.
 
 ### Tulis (mcp:tulis)
-`tambah_usaha`, `ubah_usaha`, `tambah_nomor`, `ubah_nomor`, `jeda_percakapan`,
+`tambah_usaha`, `ubah_usaha`, `tambah_nomor`, `ubah_nomor`, `putus_nomor` *(putuskan sesi gateway — kredensial dipertahankan, baris ditandai terputus)*, `jeda_percakapan`,
 `lanjutkan_percakapan`, `ambil_alih`, `kirim_balasan`, `kirim_balasan_template`,
 `tambah_provider`, `ubah_provider`, `ubah_fungsi_ai`, `tambah_bank`, `ubah_bank`,
 `tambah_sumber`, `ubah_sumber`, `ubah_fakta`, `setujui_usulan_sumber`,

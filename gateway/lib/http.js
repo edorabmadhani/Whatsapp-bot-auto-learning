@@ -96,6 +96,13 @@ export function buatServer({ manager, token }) {
         const hasil = await manager.kirimGrup(cocokKirimGrup[1], String(body.jid), String(body.isi), body.idempotency_key || null);
         return kirim(res, 200, hasil);
       }
+      const cocokPutus = path.match(/^\/nomor\/(\d+)\/putus$/);
+      if (req.method === 'POST' && cocokPutus) {
+        // Putuskan SAJA: sesi berhenti, kredensial DIPERTAHANKAN — nomor
+        // bisa disambungkan ulang tanpa QR selama kredensial masih sah.
+        await manager.berhenti(cocokPutus[1], { hapusSesi: false });
+        return kirim(res, 200, { nomor: cocokPutus[1], terputus: true });
+      }
       const cocokHapus = path.match(/^\/nomor\/(\d+)$/);
       if (req.method === 'DELETE' && cocokHapus) {
         await manager.berhenti(cocokHapus[1], { hapusSesi: true });

@@ -199,6 +199,43 @@ test('pairing code diminta lewat socket dan tersimpan di status', async () => {
   assert.equal(m.status('628111000111').pairing_code, 'KODE1234');
 });
 
+test('berhenti hapusSesi TANPA entri hidup: status + kredensial sisa tetap terhapus', async () => {
+  // Kasus Hapus diklik setelah Putuskan: tidak ada entri di manager,
+  // tapi berkas status + direktori kredensial sisa tidak boleh tertinggal
+  // (kalau tidak, nomor bangkit lagi saat gateway restart).
+  const dirSesi = fs.mkdtempSync(path.join(os.tmpdir(), 'ultiwa-sesi-'));
+  const { m, dirStatus } = manajerUji({ dirSesi });
+  const nomor = '628111000999';
+  fs.mkdirSync(path.join(dirSesi, nomor), { recursive: true });
+  fs.writeFileSync(path.join(dirSesi, nomor, 'creds.json'), '{}');
+  fs.writeFileSync(path.join(dirStatus, `${nomor}.json`), '{"status":"connected"}');
+  const hasil = await m.berhenti(nomor, { hapusSesi: true });
+  assert.equal(hasil, false); // memang tidak ada entri hidup
+  assert.ok(!fs.existsSync(path.join(dirStatus, `${nomor}.json`)), 'berkas status harus terhapus');
+  assert.ok(!fs.existsSync(path.join(dirSesi, nomor)), 'direktori kredensial harus terhapus');
+});
+
+test('berhenti TANPA hapusSesi (putuskan): entri berhenti, kredensial DIPERTAHANKAN', async () => {
+  const dirSesi = fs.mkdtempSync(path.join(os.tmpdir(), 'ultiwa-sesi-'));
+  const { m, pabrik } = manajerUji({ dirSesi });
+  const nomor = '628111000111';
+  fs.mkdirSync(path.join(dirSesi, nomor), { recursive: true });
+  fs.writeFileSync(path.join(dirSesi, nomor, 'creds.json'), '{}');
+  await m.mulai(nomor);
+  pabrik.daftar[0].handlers.onUpdate({ connection: 'open' });
+  assert.equal(m.status(nomor).status, 'connected');
+  const hasil = await m.berhenti(nomor, { hapusSesi: false });
+  assert.equal(hasil, true);
+  assert.equal(m.status(nomor), null);
+  assert.equal(pabrik.daftar[0].logoutDipanggil, false, 'putuskan tidak boleh logout');
+  assert.ok(fs.existsSync(path.join(dirSesi, nomor, 'creds.json')), 'kredensial harus tetap ada');
+  // Sambungkan ulang dari kredensial yang sama: entri baru bisa dibuat.
+  await m.mulai(nomor);
+  pabrik.daftar[1].handlers.onUpdate({ connection: 'open' });
+  assert.equal(m.status(nomor).status, 'connected');
+  await m.berhenti(nomor);
+});
+
 test('berhenti hapusSesi: logout menggantung dibatasi waktu, status + kredensial terhapus', async () => {
   const dirSesi = fs.mkdtempSync(path.join(os.tmpdir(), 'ultiwa-sesi-'));
   const buatSocketGantung = async (nomor, handlers) => ({

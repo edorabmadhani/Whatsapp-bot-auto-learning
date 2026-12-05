@@ -129,6 +129,7 @@ pub fn routes(route: &mut Router) {
     route.post("/api/nomor/unofficial", nomor::mulai_unofficial);
     route.get("/api/nomor/unofficial/{nomor}/status", nomor::status_unofficial);
     route.post("/api/nomor/unofficial/{nomor}/kode", nomor::kode_unofficial);
+    route.post("/api/nomor/unofficial/{nomor}/putus", nomor::putus_unofficial);
     route.delete("/api/nomor/unofficial/{nomor}", nomor::hapus_unofficial);
     route.post("/api/kirim", kirim::store);
     route.get("/api/kirim", kirim::index);

@@ -341,6 +341,42 @@ pub async fn ubah_nomor(arg: Value) -> laravel::Result<Value> {
     Ok(nomor_json(&n))
 }
 
+pub async fn putus_nomor(arg: Value) -> laravel::Result<Value> {
+    wajib_alasan(&arg)?;
+    let id = arg_u64(&arg, "nomor_id")?;
+    let mut n = Nomor::find(id).await?.ok_or_else(|| galat("nomor tidak ditemukan"))?;
+    if n.jalur != "unofficial" {
+        return Err(galat(
+            "Nomor official tidak diputuskan dari sini — kelola koneksi Kirim-nya di panel",
+        ));
+    }
+    // Best-effort, sama seperti panel: kegagalan menghentikan sesi di
+    // gateway (sesi mati/timeout) tidak memveto hasil lokal; dicatat
+    // sebagai peringatan di Log Error. Kredensial di gateway
+    // DIPERTAHANKAN — nomor bisa ditautkan ulang tanpa QR.
+    if let Err(e) = crate::gateway::KlienGateway::baru().putus(&n.nomor).await {
+        crate::log_error::catat(
+            crate::log_error::PERINGATAN,
+            crate::log_error::GATEWAY,
+            &format!(
+                "Panggilan sesi gateway gagal saat putus_nomor MCP {} — hasil lokal tetap dijalankan: {}",
+                n.nomor,
+                pesan_gateway(e)
+            ),
+            Some(json!({ "nomor": n.nomor, "aksi": "putus_nomor_mcp" })),
+            n.usaha_id,
+            Some(n.id),
+        )
+        .await;
+    }
+    update!(n {
+        status: "terputus",
+        status_pada: Some(laravel::now())
+    })
+    .await?;
+    Ok(json!({ "terputus": true, "nomor_id": id }))
+}
+
 pub async fn hapus_nomor(arg: Value) -> laravel::Result<Value> {
     wajib_alasan(&arg)?;
     let id = arg_u64(&arg, "nomor_id")?;
@@ -1677,6 +1713,12 @@ pub fn daftar() -> Vec<AlatDef> {
             ubah_nomor
         ),
         alat!(
+            "putus_nomor",
+            "Putuskan sesi nomor unofficial di gateway (kredensial dipertahankan, baris tetap ada)",
+            Tulis,
+            putus_nomor
+        ),
+        alat!(
             "hapus_nomor",
             "Lepas nomor unofficial dari gateway & ULTIWA",
             Hapus,
@@ -2047,7 +2089,7 @@ pub fn skema(nama: &str) -> Option<Value> {
             props.push(alasan());
             wajib.extend(["nomor_id", "alasan"]);
         }
-        "hapus_nomor" => {
+        "putus_nomor" | "hapus_nomor" => {
             props.push(angka("nomor_id", "ID nomor"));
             props.push(alasan());
             wajib.extend(["nomor_id", "alasan"]);

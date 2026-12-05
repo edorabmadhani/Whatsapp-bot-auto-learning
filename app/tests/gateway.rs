@@ -295,6 +295,171 @@ async fn hapus_unofficial_gateway_rusak_baris_dengan_percakapan_jadi_terputus(ap
     assert_eq!(log[0].nomor_id, Some(n.id));
 }
 
+// ---------- Putuskan (sesi berhenti, kredensial + baris dipertahankan) ----------
+
+#[laravel::test]
+async fn putus_unofficial_menandai_terputus_dan_memanggil_gateway(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    create!(Nomor {
+        nomor: NOMOR_UJI,
+        jalur: "unofficial",
+        status: "connected",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    // Rute /putus di gateway = berhenti(hapusSesi:false): kredensial
+    // dipertahankan di sisi gateway; di sini cukup buktikan rute itu
+    // yang dipanggil dan baris beralih ke terputus TANPA terhapus.
+    let http = client::fake().with(
+        &format!("127.0.0.1:13716/nomor/{NOMOR_UJI}/putus"),
+        client::response().json(serde_json::json!({"success":true,"data":{"terputus":true},"message":null})),
+    );
+    app.post(&format!("/api/nomor/unofficial/{NOMOR_UJI}/putus"))
+        .acting_as(&user)
+        .await
+        .assert_status(204);
+    http.assert_sent_count(1);
+    assert_eq!(Nomor::query().count().await.unwrap(), 1);
+    let segar = Nomor::first_where(Nomor::nomor.eq(NOMOR_UJI)).await.unwrap().unwrap();
+    assert_eq!(segar.status, "terputus");
+    assert!(segar.status_pada.is_some());
+    assert_eq!(LogError::query().count().await.unwrap(), 0);
+}
+
+#[laravel::test]
+async fn putus_unofficial_gateway_rusak_tetap_terputus(app: Application) {
+    // Prinsip yang sama dengan hapus (commit 01008f9): gateway yang
+    // gagal tidak memveto hasil lokal; kegagalan tercatat di Log Error.
+    let user = User::factory().create().await.unwrap();
+    let n = create!(Nomor {
+        nomor: NOMOR_UJI,
+        jalur: "unofficial",
+        status: "connected",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    let _http = client::fake().with(
+        &format!("127.0.0.1:13716/nomor/{NOMOR_UJI}/putus"),
+        client::response()
+            .status(500)
+            .json(serde_json::json!({"success":false,"data":null,"message":"gateway meledak"})),
+    );
+    app.post(&format!("/api/nomor/unofficial/{NOMOR_UJI}/putus"))
+        .acting_as(&user)
+        .await
+        .assert_status(204);
+    let segar = Nomor::find(n.id).await.unwrap().unwrap();
+    assert_eq!(segar.status, "terputus");
+    let log = LogError::query().get().await.unwrap();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].level, "peringatan");
+    assert_eq!(log[0].sumber, "gateway");
+    assert_eq!(log[0].nomor_id, Some(n.id));
+}
+
+#[laravel::test]
+async fn sambung_ulang_dari_terputus_masuk_alur_mulai(app: Application) {
+    // Sambungkan ulang memakai alur mulai yang sama: baris terputus
+    // harus tembus ke gateway (QR tampil bila kredensial tak berlaku).
+    let user = User::factory().create().await.unwrap();
+    create!(Nomor {
+        nomor: NOMOR_UJI,
+        jalur: "unofficial",
+        status: "terputus",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    let _http = client::fake().with(
+        "127.0.0.1:13716/nomor",
+        client::response().json(
+            serde_json::json!({"success":true,"data":{"status":"qr","qr":"QR-SAMBUNG","pairing_code":null},"message":null}),
+        ),
+    );
+    app.post("/api/nomor/unofficial")
+        .acting_as(&user)
+        .json(serde_json::json!({ "nomor": NOMOR_UJI }))
+        .await
+        .assert_ok()
+        .assert_json_path("data.status", "qr")
+        .assert_json_path("data.qr", "QR-SAMBUNG");
+    let segar = Nomor::first_where(Nomor::nomor.eq(NOMOR_UJI)).await.unwrap().unwrap();
+    assert_eq!(segar.status, "qr");
+}
+
+#[laravel::test]
+async fn hapus_setelah_putus_tetap_bisa_dihapus(app: Application) {
+    // Setelah Putuskan (tak ada sesi hidup di gateway), Hapus tetap
+    // harus tuntas: panggilan DELETE ke gateway + baris hilang.
+    let user = User::factory().create().await.unwrap();
+    create!(Nomor {
+        nomor: NOMOR_UJI,
+        jalur: "unofficial",
+        status: "connected",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    {
+        let _http = client::fake().with(
+            &format!("127.0.0.1:13716/nomor/{NOMOR_UJI}/putus"),
+            client::response().json(serde_json::json!({"success":true,"data":{"terputus":true},"message":null})),
+        );
+        app.post(&format!("/api/nomor/unofficial/{NOMOR_UJI}/putus"))
+            .acting_as(&user)
+            .await
+            .assert_status(204);
+    }
+    assert_eq!(
+        Nomor::first_where(Nomor::nomor.eq(NOMOR_UJI))
+            .await
+            .unwrap()
+            .unwrap()
+            .status,
+        "terputus"
+    );
+    {
+        let _http = client::fake().with(
+            &format!("127.0.0.1:13716/nomor/{NOMOR_UJI}"),
+            client::response().json(serde_json::json!({"success":true,"data":{"terhapus":true},"message":null})),
+        );
+        app.delete(&format!("/api/nomor/unofficial/{NOMOR_UJI}"))
+            .acting_as(&user)
+            .await
+            .assert_status(204);
+    }
+    assert_eq!(Nomor::query().count().await.unwrap(), 0);
+}
+
+#[laravel::test]
+async fn daftar_nomor_mengekspos_punya_percakapan(app: Application) {
+    // Panel memakai field ini untuk dialog Hapus: berriwayat -> ditandai
+    // terputus & riwayat dipertahankan; tanpa riwayat -> hilang permanen.
+    let user = User::factory().create().await.unwrap();
+    let n = nomor_unofficial().await;
+    app.get("/api/nomor")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("data.items.0.punya_percakapan", false);
+    create!(Percakapan {
+        nomor_id: n.id,
+        kontak: "628111222333",
+        nama_kontak: Some("Budi"),
+        status_bot: "aktif",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    app.get("/api/nomor")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("data.items.0.punya_percakapan", true);
+}
+
 async fn nomor_official(nomor: &str) -> Nomor {
     create!(Nomor {
         nomor: nomor,
@@ -378,6 +543,9 @@ async fn api_unofficial_butuh_login(app: Application) {
         .await
         .assert_status(401);
     app.delete(&format!("/api/nomor/unofficial/{NOMOR_UJI}"))
+        .await
+        .assert_status(401);
+    app.post(&format!("/api/nomor/unofficial/{NOMOR_UJI}/putus"))
         .await
         .assert_status(401);
 }
