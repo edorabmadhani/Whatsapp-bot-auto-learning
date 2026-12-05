@@ -39,6 +39,18 @@ terhubung (cakupan, terakhir dipakai, token aktif) dengan tombol **Cabut Klien**
 | `GET /oauth/authorize` | Memulai authorization code flow; wajib sesi superadmin; menampilkan halaman persetujuan `/persetujuan-mcp` |
 | `POST /oauth/token` | Tukar kode → token; juga grant `refresh_token` |
 
+Registrasi klien (`POST /oauth/register`) selalu menjawab **JSON**:
+
+- sukses → **201** + metadata klien (termasuk `client_id`);
+- metadata tidak sah → **400** `{"error": "invalid_client_metadata", ...}`
+  (atau `invalid_redirect_uri` khusus untuk masalah `redirect_uris`);
+- dibatasi **10 percobaan per jam per IP** — selebihnya **429**
+  `{"error": "rate_limited", ...}` + header `Retry-After`.
+
+Endpoint `/mcp` bersifat **POST-only**: metode lain dijawab **405** dengan
+header `Allow: POST`. Panggilan tanpa/dengan token tidak sah dijawab **401**
+dengan header `WWW-Authenticate: Bearer resource_metadata="https://chat.ozolab.id/.well-known/oauth-protected-resource", scope="…"`.
+
 Aturan keamanan:
 
 - Hanya `authorization_code` + **PKCE S256** — `plain` ditolak; kode sekali pakai,
@@ -47,6 +59,10 @@ Aturan keamanan:
   `http://` selain loopback (`localhost`/`127.0.0.1`/`[::1]`).
 - Token akses berlaku **1 jam**; refresh token **30 hari** dan **berotasi** setiap
   dipakai (yang lama langsung mati).
+- **Deteksi pemakaian ulang refresh token aktif**: refresh token yang sudah
+  dirotasi lalu dipakai lagi dianggap bocor — **seluruh rumpun token** klien
+  (semua pasangan sejak satu authorization code) langsung dicabut, kejadian
+  dicatat sebagai peringatan di Log Error, dan klien harus menghubungkan ulang.
 - Semua token tersimpan sebagai **hash SHA-256**; token utuh tidak pernah disimpan
   atau ditampilkan ulang.
 - Hanya superadmin yang bisa menyetujui; persetujuan dicatat per klien.
@@ -57,28 +73,61 @@ Aturan keamanan:
 | --- | --- |
 | `mcp:baca` | Tool baca saja |
 | `mcp:tulis` | Baca + tambah/ubah/kirim/setujui |
-| `mcp:hapus` | Semua, termasuk hapus permanen & cabut token/klien |
+| `mcp:hapus` | Semua hak data, termasuk hapus permanen |
+| `mcp:admin` | Control-plane: mencabut kredensial lewat MCP (`cabut_token_mcp`, `cabut_klien_oauth`) — di atas `mcp:hapus` |
 
-Cakupan bersifat inklusif: `mcp:hapus` ⊃ `mcp:tulis` ⊃ `mcp:baca`. Token dengan
-cakupan kurang yang memanggil tool di atas tingkatnya menerima error JSON-RPC
-`-32001` yang menyebut scope yang dibutuhkan, dan percobaannya tercatat di jejak.
+Cakupan data bersifat inklusif: `mcp:hapus` ⊃ `mcp:tulis` ⊃ `mcp:baca`.
+`mcp:admin` **berdiri sendiri**: tidak tersirat dari `mcp:hapus` dan tidak
+menyiratkan hak data apa pun. Token dengan cakupan kurang yang memanggil tool
+di atas tingkatnya menerima error JSON-RPC `-32001` yang menyebut scope yang
+dibutuhkan, dan percobaannya tercatat di jejak.
+
+### Penjagaan tool pencabutan kredensial
+
+`cabut_token_mcp` dan `cabut_klien_oauth` adalah control-plane di data-plane,
+jadi keduanya dijaga berlapis (audit A2A 2026-12-05):
+
+1. **Wajib `mcp:hapus` + `mcp:admin`.** Token statis tidak pernah punya
+   `mcp:admin`, jadi pencabutan lewat token statis selalu ditolak di MCP —
+   panel Kunci API adalah jalurnya.
+2. **Kredensial terlindungi tidak bisa dicabut lewat MCP sama sekali.**
+   Token statis dan klien OAuth punya penanda `terlindungi` (diatur dari
+   panel Kunci API, tombol **Lindungi**); pencabutannya hanya dari panel.
+3. **Non-eskalasi:** pemanggil tidak bisa mencabut kredensial yang tingkat
+   hak datanya (baca=1, tulis=2, hapus/`baca+ubah`=3) melebihi tingkat
+   pemanggil sendiri. `mcp:admin` bukan hak data sehingga tidak menaikkan
+   tingkat ini.
+4. Setiap pencabutan yang **berhasil** — dan setiap penolakan di atas —
+   tercatat di `jejak_mcp` **dan** sebagai peringatan di halaman **Log Error**.
 
 ## Aturan tool
 
-- **92 tool** (daftar lengkap di bawah).
+- **96 tool** (daftar lengkap di bawah).
 - Setiap tool ubah/tambah/hapus **wajib** menyertakan parameter `alasan` (string
   bebas) — tanpa alasan, panggilan ditolak (`-32602`). Alasan tersimpan di jejak.
+  Alasan juga divalidasi **anti-placeholder**: ditolak (`-32602`) bila kurang
+  dari 3 karakter, persis kata uji (`test`/`coba`/`asdf`), atau satu karakter
+  yang diulang (`aaa`, `---`, `...`). Alasan pendek yang nyata (mis. `fix`,
+  `uji`) tetap diterima.
 - **Semua** panggilan (berhasil/gagal/ditolak) tercatat di `jejak_mcp`: tool,
-  argumen (kunci bernama `api_key`/`secret`/`password`/`sandi`/`token` disamarkan
-  `****`), hasil, alasan, dan identitas pemanggil (token statis atau klien OAuth).
+  argumen (nilai pada kunci rahasia — `token`, `api_key`, `secret`,
+  `authorization`, `password`, `sandi`, `kredensial`, `otp`, dll — disamarkan
+  `****` + 4 karakter terakhir secara **rekursif**, termasuk di dalam objek dan
+  array bersarang; helper masking yang sama dengan Log Error), hasil, alasan,
+  dan identitas pemanggil (token statis atau klien OAuth).
 - Hapus bersifat **permanen** (DELETE sungguhan), sama seperti panel.
 - Scoping usaha ditegakkan di setiap tool: resource usaha lain tidak bisa
   dibaca/diubah/dihapus lewat usaha yang salah.
+- Nomor punya sakelar `aktif` yang terpisah dari `status` koneksi: nomor baru
+  mulai **nonaktif** — chat masuk tetap dicatat tapi pipeline auto-reply tidak
+  berjalan (tanpa balasan bank/AI, tanpa notifikasi handoff) sampai pemilik
+  mengaktifkannya. `aktif` terbaca di `daftar_nomor`/`baca_nomor`/`ringkasan`
+  dan bisa diubah lewat `ubah_nomor` (parameter `aktif`).
 - Tool daftar memakai `batas` (default 50, maks. 200) + `offset`.
 - Rahasia (API key provider, token sumber data, nomor WA) selalu tersamar
   `****` + 4 karakter terakhir di keluaran tool.
 
-## Katalog tool (92)
+## Katalog tool (96)
 
 ### Baca (mcp:baca)
 `ringkasan`, `daftar_usaha`, `baca_usaha`, `daftar_nomor`, `baca_nomor`,
@@ -91,7 +140,7 @@ cakupan kurang yang memanggil tool di atas tingkatnya menerima error JSON-RPC
 `daftar_usulan_sinonim`, `daftar_kata_kamus`, `daftar_tak_terjawab`,
 `daftar_template`, `baca_template`, `daftar_sesi_latihan`, `baca_sesi_latihan`,
 `daftar_usulan_bank`, `baca_pengaturan`, `daftar_token_mcp`, `daftar_klien_oauth`,
-`log_error_daftar`, `log_error_ambil`.
+`log_error_daftar`, `log_error_ambil`, `jadwal_latihan_daftar`.
 
 ### Tulis (mcp:tulis)
 `tambah_usaha`, `ubah_usaha`, `tambah_nomor`, `ubah_nomor`, `jeda_percakapan`,
@@ -106,7 +155,7 @@ cakupan kurang yang memanggil tool di atas tingkatnya menerima error JSON-RPC
 `tolak_usulan_bank`, `ubah_pengaturan`, `tambah_bank_massal`,
 `tambah_sinonim_massal`, `tambah_fakta_massal`, `impor_skenario_massal`,
 `impor_riwayat_latihan_massal`, `impor_nilai_ujian_massal`,
-`impor_koreksi_massal`.
+`impor_koreksi_massal`, `jadwal_latihan_tambah`, `jadwal_latihan_ubah`.
 
 Catatan: `deteksi_model_provider` memanggil API provider dan **menyimpan** daftar
 model hasil deteksi ke provider (perilaku sama dengan tombol Cek/Deteksi di panel),
@@ -116,7 +165,8 @@ jadi ia termasuk tingkat tulis.
 `hapus_usaha`, `hapus_nomor` *(menolak nomor resmi/Kirim — nonaktifkan dari panel)*,
 `hapus_provider`, `hapus_bank`, `hapus_sumber` *(menolak sumber internal "Fakta dari
 Dokumen")*, `hapus_fakta`, `hapus_dokumen`, `hapus_sinonim` *(kamus dasar global
-terkunci)*, `hapus_template`, `cabut_token_mcp`, `cabut_klien_oauth`.
+terkunci)*, `hapus_template`, `jadwal_latihan_hapus`, `cabut_token_mcp` *(+ `mcp:admin`)*,
+`cabut_klien_oauth` *(+ `mcp:admin`)*.
 
 ## Token statis (lama)
 
@@ -124,10 +174,26 @@ Token dari tabel `token_mcp` (dibuat di panel **Kunci API → Token Statis (lama
 tetap diterima sebagai Bearer:
 
 - cakupan `baca` → hanya tool baca (setara `mcp:baca`);
-- cakupan `baca+ubah` → semua tingkat termasuk hapus (perilaku historis).
+- cakupan `baca+ubah` → semua tingkat hak data termasuk hapus (perilaku
+  historis) — tetapi **tidak** termasuk `mcp:admin`, jadi token statis tidak
+  bisa mencabut kredensial lewat MCP.
 
-Untuk klien baru, gunakan OAuth. Token statis tidak punya kedaluwarsa dan tidak
-bisa dibatasi per-tingkat sehalus scope OAuth.
+Kedaluwarsa (tahap 1, audit A2A 2026-12-05):
+
+- Token statis **baru** selalu punya masa berlaku: bawaan **90 hari**, bisa
+  diatur 1–90 hari saat pembuatan (`masa_berlaku_hari` di API / kolom Masa
+  berlaku di panel); di atas 90 hari ditolak. Token yang lewat masa berlakunya
+  ditolak dengan pesan jelas "Token MCP sudah kedaluwarsa".
+- Token **warisan** yang dibuat sebelum fitur ini (`kedaluwarsa_pada` kosong)
+  **tetap berlaku** pada tahap ini — panel menandainya dengan lencana merah
+  **"tanpa kedaluwarsa — risiko audit"**; token yang akan kedaluwarsa dalam
+  14 hari ditandai lencana kuning. Penonaktifan paksa token warisan adalah
+  tahap berikutnya atas keputusan pemilik, bukan otomatis.
+- Token statis bisa ditandai **terlindungi** dari panel (tidak bisa dicabut
+  lewat MCP).
+
+Untuk klien baru, gunakan OAuth — scope-nya lebih halus dan tokennya berumur
+pendek.
 
 ## Tool massal & impor migrasi
 
@@ -167,3 +233,23 @@ Urutan migrasi: skenario → riwayat/nilai/koreksi. Untuk riwayat ±266.925
 baris: pecah menjadi panggilan-panggilan 200 item (±1.335 panggilan),
 urut per sesi tidak wajib — rujukan diterjemahkan per item. Ulangi
 panggilan yang terputus apa adanya; duplikat otomatis dilewati.
+
+## Jadwal Latihan 24 Jam
+
+Sesi latihan/ujian bisa berjalan otomatis terjadwal (perintah pemilik
+2026-12-05) — scheduler memeriksa tiap menit dan membuat sesi lewat jalur
+yang sama dengan tombol Mulai Sesi di panel. Pola jadwal:
+
+- `interval` — tiap `interval_jam` jam (1–24) dari titik jalan terakhir;
+- `harian` — tiap hari pada `jam_harian` (`HH:MM`, **WIB**).
+
+Bila sesi sebelumnya dari jadwal yang sama masih berjalan, putaran itu
+dilewati (tercatat sebagai peringatan di Log Error) dan titik berikutnya
+digeser ke slot selanjutnya — sesi tidak menumpuk. Kegagalan sesi tercatat
+di Log Error (sumber `latihan`/`ai`); 3 kegagalan beruntun menambah satu
+peringatan khusus. Jadwal tidak menonaktifkan dirinya sendiri.
+
+Tool: `jadwal_latihan_daftar` (baca), `jadwal_latihan_tambah` +
+`jadwal_latihan_ubah` (tulis, alasan wajib), `jadwal_latihan_hapus`
+(hapus, alasan wajib). Sesi hasil jadwal membawa `jadwal_id` dan tampil
+dengan lencana "jadwal" di panel.

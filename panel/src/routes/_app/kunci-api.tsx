@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { Copy, KeyRound, Link2, Plus, Trash2 } from 'lucide-react'
+import { Copy, KeyRound, Link2, Plus, Shield, ShieldOff, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { KepalaHalaman } from '@/components/layout/kepala-halaman'
@@ -23,12 +23,22 @@ function tampilWaktu(v: number | string | null): string {
   return Number.isNaN(d.getTime()) ? v : d.toLocaleString('id-ID')
 }
 
+/// Sisa hari menuju kedaluwarsa (negatif = sudah lewat); null bila
+/// token tidak punya kedaluwarsa (warisan).
+function sisaHari(v: number | string | null): number | null {
+  if (v === null) return null
+  const t = typeof v === 'number' ? v : new Date(v).getTime() / 1000
+  if (Number.isNaN(t)) return null
+  return Math.floor((t - Date.now() / 1000) / 86400)
+}
+
 function HalamanKunciApi() {
   const { boleh } = useAuth()
   const [token, setToken] = useState<TokenMcp[]>([])
   const [klien, setKlien] = useState<KlienOauth[]>([])
   const [nama, setNama] = useState('')
   const [cakupan, setCakupan] = useState<'baca' | 'baca+ubah'>('baca')
+  const [hari, setHari] = useState('90')
   const [baru, setBaru] = useState<string | null>(null)
   const [sibuk, setSibuk] = useState(false)
 
@@ -58,11 +68,16 @@ function HalamanKunciApi() {
       toast.error('Nama token wajib diisi')
       return
     }
+    const masa = Number(hari)
+    if (!Number.isInteger(masa) || masa < 1 || masa > 90) {
+      toast.error('Masa berlaku harus 1–90 hari')
+      return
+    }
     setSibuk(true)
     try {
       const hasil = await minta<{ id: number; token: string }>('/api/mcp/token', {
         method: 'POST',
-        body: JSON.stringify({ nama: nama.trim(), cakupan }),
+        body: JSON.stringify({ nama: nama.trim(), cakupan, masa_berlaku_hari: masa }),
       })
       setBaru(hasil.token)
       setNama('')
@@ -95,6 +110,32 @@ function HalamanKunciApi() {
     }
   }
 
+  async function aturTerlindungiToken(id: number, nilai: boolean) {
+    try {
+      await minta(`/api/mcp/token/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ terlindungi: nilai }),
+      })
+      toast.success(nilai ? 'Token dilindungi — tidak bisa dicabut lewat MCP' : 'Perlindungan token dilepas')
+      await muat()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Status terlindungi gagal diubah')
+    }
+  }
+
+  async function aturTerlindungiKlien(id: number, nilai: boolean) {
+    try {
+      await minta(`/api/oauth/klien/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ terlindungi: nilai }),
+      })
+      toast.success(nilai ? 'Klien dilindungi — tidak bisa dicabut lewat MCP' : 'Perlindungan klien dilepas')
+      await muat()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Status terlindungi gagal diubah')
+    }
+  }
+
   async function cabutTokenOauth(id: number) {
     try {
       await minta<void>(`/api/oauth/token/${id}`, { method: 'DELETE' })
@@ -124,7 +165,8 @@ function HalamanKunciApi() {
                 Klien MCP modern (Claude, ChatGPT, MCP Inspector) cukup diberi URL server — sisanya otomatis:
                 klien mendaftar sendiri, Anda menyetujui cakupan akses di halaman persetujuan, dan token
                 berumur pendek diterbitkan dengan PKCE. Cakupan: <code>mcp:baca</code> (baca),{' '}
-                <code>mcp:tulis</code> (tambah/ubah), <code>mcp:hapus</code> (hapus).
+                <code>mcp:tulis</code> (tambah/ubah), <code>mcp:hapus</code> (hapus),{' '}
+                <code>mcp:admin</code> (khusus mencabut kredensial lewat MCP).
               </DeskripsiKartu>
             </div>
           </KepalaKartu>
@@ -177,22 +219,33 @@ function HalamanKunciApi() {
                     </span>
                     <span className="flex items-center gap-2">
                       <Lencana warna="info">{k.cakupan}</Lencana>
+                      {k.terlindungi && <Lencana warna="warning">terlindungi</Lencana>}
                       {k.dicabut_pada ? (
                         <Lencana warna="danger">dicabut</Lencana>
                       ) : (
-                        <Konfirmasi>
-                          <PemicuKonfirmasi asChild>
-                            <Tombol varian="garis" ukuran="sm">
-                              <Trash2 className="size-4" /> Cabut Klien
-                            </Tombol>
-                          </PemicuKonfirmasi>
-                          <IsiKonfirmasi
-                            judul={`Cabut klien "${k.nama}"?`}
-                            deskripsi="Semua token klien ini langsung berhenti bekerja; klien harus menghubungkan ulang dari awal."
-                            labelLanjut="Cabut Klien"
-                            onLanjut={() => void cabutKlien(k.id)}
-                          />
-                        </Konfirmasi>
+                        <>
+                          <Tombol
+                            varian="garis"
+                            ukuran="sm"
+                            onClick={() => void aturTerlindungiKlien(k.id, !k.terlindungi)}
+                          >
+                            {k.terlindungi ? <ShieldOff className="size-4" /> : <Shield className="size-4" />}
+                            {k.terlindungi ? 'Lepas Perlindungan' : 'Lindungi'}
+                          </Tombol>
+                          <Konfirmasi>
+                            <PemicuKonfirmasi asChild>
+                              <Tombol varian="garis" ukuran="sm">
+                                <Trash2 className="size-4" /> Cabut Klien
+                              </Tombol>
+                            </PemicuKonfirmasi>
+                            <IsiKonfirmasi
+                              judul={`Cabut klien "${k.nama}"?`}
+                              deskripsi="Semua token klien ini langsung berhenti bekerja; klien harus menghubungkan ulang dari awal."
+                              labelLanjut="Cabut Klien"
+                              onLanjut={() => void cabutKlien(k.id)}
+                            />
+                          </Konfirmasi>
+                        </>
                       )}
                     </span>
                   </div>
@@ -235,7 +288,8 @@ function HalamanKunciApi() {
               <DeskripsiKartu>
                 Token bearer statis untuk klien yang belum mendukung OAuth. Di server hanya tersimpan
                 hash-nya; token utuh hanya tampil sekali saat dibuat. Cakupan baca = hanya tool baca;
-                baca+ubah = semua tool termasuk hapus.
+                baca+ubah = semua tool termasuk hapus. Token baru selalu punya masa berlaku (bawaan
+                90 hari, maks 90). Token warisan tanpa kedaluwarsa ditandai sebagai risiko audit.
               </DeskripsiKartu>
             </div>
           </KepalaKartu>
@@ -254,6 +308,17 @@ function HalamanKunciApi() {
                 <option value="baca">baca</option>
                 <option value="baca+ubah">baca+ubah</option>
               </select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-sm font-medium">Masa berlaku (hari)</span>
+              <Masukan
+                type="number"
+                min={1}
+                max={90}
+                value={hari}
+                onChange={(e) => setHari(e.target.value)}
+                className="w-28"
+              />
             </label>
             <Tombol onClick={() => void buat()} disabled={sibuk}>
               <Plus className="size-4" /> Buat Token
@@ -281,36 +346,61 @@ function HalamanKunciApi() {
           <IsiKartu className="space-y-2 border-t">
             <p className="text-sm font-semibold">Token yang Ada</p>
             {token.length === 0 && <p className="text-sm text-muted-foreground">Belum ada token MCP statis.</p>}
-            {token.map((t) => (
-              <div key={t.id} className="flex items-center justify-between gap-3 rounded-control border px-3 py-2">
-                <span className="min-w-0">
-                  <span className="block truncate font-medium">{t.nama}</span>
-                  <span className="block text-xs text-muted-foreground">
-                    Terakhir dipakai: {tampilWaktu(t.terakhir_dipakai_pada)}
+            {token.map((t) => {
+              const sisa = sisaHari(t.kedaluwarsa_pada)
+              return (
+                <div key={t.id} className="flex items-center justify-between gap-3 rounded-control border px-3 py-2">
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{t.nama}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Terakhir dipakai: {tampilWaktu(t.terakhir_dipakai_pada)} ·{' '}
+                      {t.kedaluwarsa_pada
+                        ? sisa !== null && sisa < 0
+                          ? 'sudah kedaluwarsa'
+                          : `berlaku s.d. ${tampilWaktu(t.kedaluwarsa_pada)}`
+                        : 'tanpa kedaluwarsa'}
+                    </span>
                   </span>
-                </span>
-                <span className="flex items-center gap-2">
-                  <Lencana warna={t.cakupan === 'baca+ubah' ? 'warning' : 'info'}>{t.cakupan}</Lencana>
-                  {t.dicabut_pada ? (
-                    <Lencana warna="danger">dicabut</Lencana>
-                  ) : (
-                    <Konfirmasi>
-                      <PemicuKonfirmasi asChild>
-                        <Tombol varian="garis" ukuran="sm">
-                          <Trash2 className="size-4" /> Cabut
+                  <span className="flex items-center gap-2">
+                    <Lencana warna={t.cakupan === 'baca+ubah' ? 'warning' : 'info'}>{t.cakupan}</Lencana>
+                    {!t.dicabut_pada && t.kedaluwarsa_pada === null && (
+                      <Lencana warna="danger">tanpa kedaluwarsa — risiko audit</Lencana>
+                    )}
+                    {!t.dicabut_pada && sisa !== null && sisa >= 0 && sisa <= 14 && (
+                      <Lencana warna="warning">kedaluwarsa {sisa <= 0 ? 'hari ini' : `${sisa} hari lagi`}</Lencana>
+                    )}
+                    {t.terlindungi && <Lencana warna="warning">terlindungi</Lencana>}
+                    {t.dicabut_pada ? (
+                      <Lencana warna="danger">dicabut</Lencana>
+                    ) : (
+                      <>
+                        <Tombol
+                          varian="garis"
+                          ukuran="sm"
+                          onClick={() => void aturTerlindungiToken(t.id, !t.terlindungi)}
+                        >
+                          {t.terlindungi ? <ShieldOff className="size-4" /> : <Shield className="size-4" />}
+                          {t.terlindungi ? 'Lepas Perlindungan' : 'Lindungi'}
                         </Tombol>
-                      </PemicuKonfirmasi>
-                      <IsiKonfirmasi
-                        judul={`Cabut token "${t.nama}"?`}
-                        deskripsi="Token ini langsung berhenti bekerja untuk semua klien MCP yang memakainya."
-                        labelLanjut="Cabut Token"
-                        onLanjut={() => void cabut(t.id)}
-                      />
-                    </Konfirmasi>
-                  )}
-                </span>
-              </div>
-            ))}
+                        <Konfirmasi>
+                          <PemicuKonfirmasi asChild>
+                            <Tombol varian="garis" ukuran="sm">
+                              <Trash2 className="size-4" /> Cabut
+                            </Tombol>
+                          </PemicuKonfirmasi>
+                          <IsiKonfirmasi
+                            judul={`Cabut token "${t.nama}"?`}
+                            deskripsi="Token ini langsung berhenti bekerja untuk semua klien MCP yang memakainya."
+                            labelLanjut="Cabut Token"
+                            onLanjut={() => void cabut(t.id)}
+                          />
+                        </Konfirmasi>
+                      </>
+                    )}
+                  </span>
+                </div>
+              )
+            })}
           </IsiKartu>
         </Kartu>
       </div>

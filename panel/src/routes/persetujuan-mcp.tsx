@@ -13,7 +13,8 @@ export const Route = createFileRoute('/persetujuan-mcp')({
 const PENJELASAN_CAKUPAN: Record<string, string> = {
   'mcp:baca': 'Membaca data (daftar, ringkasan, pencarian)',
   'mcp:tulis': 'Menambah & mengubah data, mengirim balasan, menyetujui report/usulan',
-  'mcp:hapus': 'Menghapus data secara permanen & mencabut akses',
+  'mcp:hapus': 'Menghapus data secara permanen',
+  'mcp:admin': 'Mencabut kredensial (token statis & klien OAuth) lewat MCP — control-plane, berisiko tinggi',
 }
 
 function HalamanPersetujuanMcp() {
@@ -84,7 +85,7 @@ function HalamanPersetujuanMcp() {
                 <p className="text-sm font-medium">Akses yang diminta:</p>
                 {data.cakupan.map((c) => (
                   <div key={c} className="flex items-start gap-2 text-sm">
-                    <Lencana warna={c === 'mcp:hapus' ? 'danger' : c === 'mcp:tulis' ? 'warning' : 'info'}>
+                    <Lencana warna={c === 'mcp:hapus' || c === 'mcp:admin' ? 'danger' : c === 'mcp:tulis' ? 'warning' : 'info'}>
                       {c}
                     </Lencana>
                     <span className="text-muted-foreground">{PENJELASAN_CAKUPAN[c] ?? c}</span>

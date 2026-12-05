@@ -199,6 +199,7 @@ export interface SerahTerima {
 export interface SesiLatihan {
   id: number
   usaha_id: number
+  jadwal_id: number | null
   mode: 'latihan' | 'ujian'
   topik: string | null
   status: 'berjalan' | 'selesai'
@@ -226,6 +227,21 @@ export interface UsulanBank {
   kata_unit: string | null
   status: 'menunggu' | 'disetujui' | 'ditolak'
   bank_jawaban_id: number | null
+}
+
+export interface JadwalLatihan {
+  id: number
+  usaha_id: number
+  mode: 'latihan' | 'ujian'
+  topik: string | null
+  jumlah_giliran: number
+  jenis: 'interval' | 'harian'
+  interval_jam: number | null
+  jam_harian: string | null
+  aktif: boolean
+  kegagalan_beruntun: number
+  terakhir_jalan_pada: number | null
+  berikutnya_jalan_pada: number | null
 }
 
 export interface DetailLatihan extends SesiLatihan {
@@ -294,7 +310,9 @@ export interface Nomor {
   label: string | null
   dipakai_sistem_lama: boolean
   auto_reply: boolean
+  aktif: boolean
   status: string
+  status_koneksi?: string
 }
 
 export interface StatusUnofficial {
@@ -414,6 +432,8 @@ export interface TokenMcp {
   id: number
   nama: string
   cakupan: string
+  kedaluwarsa_pada: number | string | null
+  terlindungi: boolean
   terakhir_dipakai_pada: number | string | null
   dicabut_pada: number | string | null
 }
@@ -434,6 +454,7 @@ export interface KlienOauth {
   nama: string
   redirect_uris: string[]
   cakupan: string
+  terlindungi: boolean
   dibuat_pada: number
   dicabut_pada: number | null
   token: TokenOauth[]
