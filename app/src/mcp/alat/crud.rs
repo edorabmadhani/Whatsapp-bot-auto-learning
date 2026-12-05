@@ -194,9 +194,6 @@ pub async fn tambah_nomor(arg: Value) -> laravel::Result<Value> {
     wajib_alasan(&arg)?;
     let mentah = arg_str(&arg, "nomor").ok_or_else(|| galat("argumen nomor wajib diisi"))?;
     let nomor: String = mentah.chars().filter(|c| c.is_ascii_digit()).collect();
-    if nomor == crate::http::handlers::nomor::NOMOR_DANWA {
-        return Err(galat("Nomor ini dipakai DANWA — tidak boleh ditautkan ke ULTIWA"));
-    }
     if !nomor_valid(&nomor) {
         return Err(galat("Format nomor tidak valid (awali 62, 8–13 digit setelahnya)"));
     }

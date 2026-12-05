@@ -53,7 +53,7 @@ function manajerUji(extra = {}) {
     buatSocket: pabrik.buat,
     panel,
     dirStatus,
-    nomorDitolak: ['6285110504778'],
+    nomorDitolak: ['620000000001'],
     jedaReconnectMs: 10,
     jedaSlowRetryMs: 25,
     maksPercobaanCepat: 2,
@@ -185,9 +185,9 @@ test('kirim grup: JID apa adanya + dedupe idempotency_key', async () => {
   );
 });
 
-test('nomor DANWA ditolak; start kedua untuk nomor aktif ditolak', async () => {
+test('nomor pada daftar tolak ditolak; start kedua untuk nomor aktif ditolak', async () => {
   const { m } = manajerUji();
-  await assert.rejects(() => m.mulai('6285110504778'), (e) => e.kode === 'nomor-ditolak');
+  await assert.rejects(() => m.mulai('620000000001'), (e) => e.kode === 'nomor-ditolak');
   await m.mulai('628111000111');
   await assert.rejects(() => m.mulai('628111000111'), (e) => e.kode === 'sudah-aktif');
   await m.berhenti('628111000111');

@@ -10,9 +10,10 @@ import { KlienPanel } from './lib/panel.js';
 import { buatServer } from './lib/http.js';
 import { buatFactoryBaileys } from './lib/baileys.js';
 
-// Nomor WA-Asisten DANWA: TIDAK BOLEH ditautkan ke ULTIWA (PRD §6 — dua
-// gateway memegang nomor yang sama saling memutus dengan 428).
-const NOMOR_DILARANG = ['6285110504778'];
+// Keputusan pemilik 2026-12-05: satu nomor BOLEH dipakai dua gateway
+// sekaligus sebagai linked device terpisah (maks 4 companion, kredensial
+// sendiri-sendiri) — tidak ada daftar nomor terlarang di gateway ini.
+// Pengamannya di panel: nomor baru mulai nonaktif (record-only).
 
 // Token dibaca dari env GATEWAY_TOKEN, atau dari berkas env yang ditunjuk
 // GATEWAY_TOKEN_FILE (jalur deploy: token TIDAK boleh lewat argv proses,
@@ -44,18 +45,17 @@ const manager = new NomorManager({
   buatSocket: buatFactoryBaileys({ dirSesi }),
   panel,
   dirStatus,
-  nomorDitolak: NOMOR_DILARANG,
+  nomorDitolak: [],
 });
 
 const server = buatServer({ manager, token });
 server.listen(port, '127.0.0.1', async () => {
   console.log(`[gateway] ULTIWA mendengar di 127.0.0.1:${port}`);
   // Pulihkan nomor yang sesinya sudah ada (PRD §4 no.4: tersambung lagi
-  // sendiri setelah restart). Nomor terlarang tidak dipulihkan.
+  // sendiri setelah restart).
   for (const entri of fs.readdirSync(dirSesi, { withFileTypes: true })) {
     if (!entri.isDirectory()) continue;
     const nomor = entri.name;
-    if (NOMOR_DILARANG.includes(nomor)) continue;
     if (!fs.existsSync(path.join(dirSesi, nomor, 'creds.json'))) continue;
     console.log(`[gateway] memulihkan sesi ${nomor}`);
     manager.mulai(nomor).catch((e) => console.error(`[gateway] pulihkan ${nomor} gagal:`, e?.message || e));

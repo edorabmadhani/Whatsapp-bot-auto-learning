@@ -39,7 +39,7 @@ before(async () => {
     buatSocket: pabrikPalsu(),
     panel: { async kirimPesan() {}, async laporStatus() {} },
     dirStatus,
-    nomorDitolak: ['6285110504778'],
+    nomorDitolak: ['620000000001'],
     jedaReconnectMs: 10,
     jedaSlowRetryMs: 25,
   });
@@ -118,8 +118,8 @@ test('grup lewat HTTP: daftar + kirim-grup + dedupe, token wajib', async () => {
   await panggil('/nomor/628111000222', { method: 'DELETE', token: TOKEN });
 });
 
-test('nomor DANWA ditolak lewat HTTP 422', async () => {
-  const r = await panggil('/nomor', { method: 'POST', token: TOKEN, body: { nomor: '6285110504778' } });
+test('nomor pada daftar tolak ditolak lewat HTTP 422', async () => {
+  const r = await panggil('/nomor', { method: 'POST', token: TOKEN, body: { nomor: '620000000001' } });
   assert.equal(r.status, 422);
   assert.match(r.json.message, /ditolak/);
 });

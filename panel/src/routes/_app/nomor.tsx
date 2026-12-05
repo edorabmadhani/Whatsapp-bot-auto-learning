@@ -426,8 +426,8 @@ function HalamanNomor() {
               </Tombol>
             </form>
             <p className="mb-2 text-xs text-muted-foreground">
-              Gunakan nomor baru khusus ULTIWA. Nomor yang sedang dipakai sistem lain (mis. DANWA)
-              akan ditolak.
+              Nomor yang baru ditautkan mulai nonaktif — chat masuk hanya dicatat, belum dibalas
+              otomatis, sampai sakelar “Aktif menerima chat” dinyalakan.
             </p>
             {unofficial.length === 0 ? (
               <KeadaanKosong

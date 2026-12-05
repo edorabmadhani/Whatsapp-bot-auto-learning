@@ -8,7 +8,8 @@
 // - Kode lain / tanpa kode: reconnecting dengan jeda pendek; setelah
 //   maksPercobaanCepat kali gagal beruntun -> slow-retry (jeda panjang).
 // - Satu nomor hanya boleh punya satu entri aktif; start kedua ditolak.
-// - Nomor pada `nomorDitolak` (nomor DANWA) tidak akan pernah dimulai.
+// - Nomor pada `nomorDitolak` (daftar konfigurasi, saat ini kosong) tidak
+//   akan pernah dimulai.
 import fs from 'node:fs';
 import path from 'node:path';
 

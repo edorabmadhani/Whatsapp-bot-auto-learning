@@ -131,19 +131,31 @@ async fn internal_status_memperbarui_nomor(app: Application) {
 // ---------- API panel unofficial ----------
 
 #[laravel::test]
-async fn penjaga_nomor_danwa_422(app: Application) {
+async fn nomor_bekas_danwa_boleh_ditautkan(app: Application) {
+    // Keputusan pemilik 2026-12-05: nomor yang juga dipakai DANWA boleh
+    // ditautkan ke ULTIWA sebagai linked device terpisah — tidak ada
+    // blokir nomor tertentu lagi. Alur harus sampai ke gateway (QR).
     let user = User::factory().create().await.unwrap();
-    let http = client::fake().with(
+    let _http = client::fake().with(
         "127.0.0.1:13716/nomor",
-        client::response().json(serde_json::json!({"success":true,"data":{"status":"qr","qr":"X"},"message":null})),
+        client::response().json(
+            serde_json::json!({"success":true,"data":{"status":"qr","qr":"QR-DANWA","pairing_code":null},"message":null}),
+        ),
     );
     app.post("/api/nomor/unofficial")
         .acting_as(&user)
         .json(serde_json::json!({ "nomor": "6285110504778" }))
         .await
-        .assert_status(422);
-    http.assert_nothing_sent();
-    assert_eq!(Nomor::query().count().await.unwrap(), 0);
+        .assert_ok()
+        .assert_json_path("data.nomor", "6285110504778")
+        .assert_json_path("data.status", "qr")
+        .assert_json_path("data.qr", "QR-DANWA");
+    let n = Nomor::first_where(Nomor::nomor.eq("6285110504778"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(n.jalur, "unofficial");
+    assert_eq!(n.status, "qr");
 }
 
 #[laravel::test]
@@ -151,7 +163,9 @@ async fn mulai_tautan_meneruskan_qr_gateway(app: Application) {
     let user = User::factory().create().await.unwrap();
     let _http = client::fake().with(
         "127.0.0.1:13716/nomor",
-        client::response().json(serde_json::json!({"success":true,"data":{"status":"qr","qr":"QR-UJI","pairing_code":null},"message":null})),
+        client::response().json(
+            serde_json::json!({"success":true,"data":{"status":"qr","qr":"QR-UJI","pairing_code":null},"message":null}),
+        ),
     );
     app.post("/api/nomor/unofficial")
         .acting_as(&user)

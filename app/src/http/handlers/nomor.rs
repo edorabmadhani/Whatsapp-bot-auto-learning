@@ -150,9 +150,11 @@ pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Val
 
 // ---------- Nomor unofficial (gateway Baileys, Rencana 3) ----------
 
-/// Nomor WA-Asisten DANWA. PRD §6: dua gateway tidak boleh memegang nomor
-/// yang sama (perang 428) — nomor ini mustahil ditautkan ke ULTIWA.
-pub const NOMOR_DANWA: &str = "6285110504778";
+// Catatan (keputusan pemilik 2026-12-05): satu nomor BOLEH dipakai dua
+// gateway sekaligus sebagai linked device terpisah (maks 4 companion,
+// kredensial sendiri-sendiri) — tidak ada blokir nomor tertentu di sini.
+// Pengamannya: nomor yang baru ditautkan mulai aktif=false (record-only,
+// tanpa auto-reply) sampai pemilik menyalakan sakelarnya sendiri.
 
 fn galat_gateway(e: GalatGateway) -> Response {
     match e {
@@ -173,9 +175,6 @@ pub async fn mulai_unofficial(auth: Auth<User>, Valid(input): Valid<MulaiUnoffic
         return r;
     }
     let nomor: String = input.nomor.chars().filter(|c| c.is_ascii_digit()).collect();
-    if nomor == NOMOR_DANWA {
-        return balasan::galat(422, "Nomor ini dipakai DANWA — tidak boleh ditautkan ke ULTIWA");
-    }
     if !nomor_valid(&nomor) {
         return balasan::galat(422, "Format nomor tidak valid (awali 62, 8–13 digit setelahnya)");
     }
