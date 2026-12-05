@@ -4,9 +4,10 @@ import qrcode from 'qrcode-generator'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { KolomForm } from '@/components/form/kolom'
+import { PemilihUsahaMulti } from '@/components/form/pemilih-usaha-multi'
 import { IsiKonfirmasi, KeadaanKosong, Konfirmasi } from '@/components/ui/keadaan'
 import { DeskripsiKartu, IsiKartu, JudulKartu, Kartu, KepalaKartu } from '@/components/ui/kartu'
-import { PilihanRingkas, Sakelar } from '@/components/ui/kendali'
+import { Sakelar } from '@/components/ui/kendali'
 import { Lencana } from '@/components/ui/lencana'
 import { Masukan } from '@/components/ui/masukan'
 import { Tombol } from '@/components/ui/tombol'
@@ -70,6 +71,8 @@ function SakelarAktif({
 
 function BarisUnofficial({
   n,
+  usaha,
+  modeMulti,
   sibuk,
   onSegar,
   onPutus,
@@ -78,6 +81,8 @@ function BarisUnofficial({
   onUbah,
 }: {
   n: Nomor
+  usaha: Usaha[]
+  modeMulti: boolean
   sibuk?: boolean
   onSegar: () => Promise<void>
   onPutus: (nomor: string) => Promise<void>
@@ -208,6 +213,23 @@ function BarisUnofficial({
           &amp; membalas chat.
         </p>
       ) : null}
+      {modeMulti ? (
+        <div className="max-w-xs">
+          <KolomForm id={`nomor-usaha-${n.id}`} label="Usaha">
+            <PemilihUsahaMulti
+              id={`nomor-usaha-${n.id}`}
+              usaha={usaha}
+              terpilih={n.usaha ?? []}
+              disabled={sibuk}
+              onUbah={(usahaIds, usahaUtamaId) =>
+                void onUbah(n.id, { usaha_ids: usahaIds, usaha_utama_id: usahaUtamaId })
+              }
+            />
+          </KolomForm>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">Usaha: {n.usaha_nama ?? 'Utama'}</p>
+      )}
       <SakelarAktif n={n} sibuk={sibuk} onUbah={onUbah} />
       {/* Tiga aksi terpisah & sadar-status: Putuskan (sesi berhenti,
           kredensial tetap) / Sambungkan ulang / Hapus (permanen, merah,
@@ -298,12 +320,14 @@ function BarisNomor({
       <div className="flex flex-wrap items-end gap-4">
         {modeMulti ? (
           <KolomForm id={`nomor-usaha-${n.id}`} label="Usaha">
-            <PilihanRingkas
+            <PemilihUsahaMulti
               id={`nomor-usaha-${n.id}`}
-              nilai={n.usaha_id ? String(n.usaha_id) : undefined}
-              placeholder="Belum ditempel"
-              opsi={usaha.map((u) => ({ nilai: String(u.id), label: u.nama }))}
-              onUbah={(v) => void onUbah(n.id, { usaha_id: Number(v) })}
+              usaha={usaha}
+              terpilih={n.usaha ?? []}
+              disabled={sibuk}
+              onUbah={(usahaIds, usahaUtamaId) =>
+                void onUbah(n.id, { usaha_ids: usahaIds, usaha_utama_id: usahaUtamaId })
+              }
             />
           </KolomForm>
         ) : (
@@ -553,6 +577,8 @@ function HalamanNomor() {
                   <BarisUnofficial
                     key={`${n.id}-${n.status}`}
                     n={n}
+                    usaha={usaha}
+                    modeMulti={setelan.mode_usaha === 'multi'}
                     sibuk={sibuk}
                     onSegar={muat}
                     onPutus={putus}

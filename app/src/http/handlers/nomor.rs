@@ -19,12 +19,26 @@ async fn ringkasan(n: &Nomor, usaha_nama: &HashMap<u64, String>) -> serde_json::
         .await
         .unwrap_or(0)
         > 0;
+    // Tempelan multi-usaha dari pivot: daftar lengkap + penanda utama.
+    // `usaha_id`/`usaha_nama` tetap dikirim (usaha utama) demi kompat.
+    let tempelan = n.daftar_usaha().await.unwrap_or_default();
+    let daftar_usaha: Vec<serde_json::Value> = tempelan
+        .iter()
+        .map(|t| {
+            json!({
+                "id": t.usaha_id,
+                "nama": usaha_nama.get(&t.usaha_id).cloned(),
+                "utama": t.utama,
+            })
+        })
+        .collect();
     json!({
         "id": n.id,
         "nomor": n.nomor,
         "jalur": n.jalur,
         "usaha_id": n.usaha_id,
         "usaha_nama": n.usaha_id.and_then(|id| usaha_nama.get(&id).cloned()),
+        "usaha": daftar_usaha,
         "koneksi_kirim_id": n.koneksi_kirim_id,
         "label": n.label,
         "dipakai_sistem_lama": n.dipakai_sistem_lama,
@@ -89,6 +103,12 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamDaftar>) -> Respon
 #[validate(anyone)]
 pub struct UbahNomor {
     pub usaha_id: Option<u64>,
+    /// Tempelan multi-usaha: himpunan lengkap menggantikan yang lama
+    /// (array kosong = lepas semua tempelan). Bila diisi, `usaha_id`
+    /// lama diabaikan.
+    pub usaha_ids: Option<Vec<u64>>,
+    /// Usaha utama di dalam `usaha_ids` (wajib anggota himpunan).
+    pub usaha_utama_id: Option<u64>,
     pub label: Option<String>,
     pub dipakai_sistem_lama: Option<bool>,
     pub auto_reply: Option<bool>,
@@ -104,18 +124,29 @@ pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Val
         Ok(None) => return balasan::galat(404, "Nomor tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Nomor tidak bisa dibaca"),
     };
-    if let Some(usaha_id) = input.usaha_id {
-        match Usaha::find(usaha_id).await {
-            Ok(Some(_)) => {}
-            Ok(None) => return balasan::galat(422, "Usaha tidak ditemukan"),
-            Err(_) => return balasan::galat(500, "Usaha tidak bisa dibaca"),
+    // Tempelan usaha: bentuk multi (`usaha_ids`) didahulukan; bentuk
+    // tunggal lama (`usaha_id`) diperlakukan sebagai himpunan satu
+    // anggota yang sekaligus utama — keduanya lewat `tetapkan_usaha`
+    // agar pivot + cermin selalu konsisten.
+    let tempelan: Option<(Vec<u64>, Option<u64>)> = if let Some(ids) = &input.usaha_ids {
+        Some((ids.clone(), input.usaha_utama_id))
+    } else {
+        input.usaha_id.map(|id| (vec![id], Some(id)))
+    };
+    if let Some((ids, utama)) = tempelan {
+        for uid in &ids {
+            match Usaha::find(*uid).await {
+                Ok(Some(_)) => {}
+                Ok(None) => return balasan::galat(422, "Usaha tidak ditemukan"),
+                Err(_) => return balasan::galat(500, "Usaha tidak bisa dibaca"),
+            }
         }
-        if update!(n {
-            usaha_id: Some(usaha_id)
-        })
-        .await
-        .is_err()
-        {
+        if let Some(u) = utama {
+            if !ids.contains(&u) {
+                return balasan::galat(422, "Usaha utama harus termasuk usaha yang ditempel");
+            }
+        }
+        if n.tetapkan_usaha(&ids, utama).await.is_err() {
             return balasan::galat(500, "Nomor tidak bisa disimpan");
         }
     }

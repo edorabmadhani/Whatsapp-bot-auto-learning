@@ -314,12 +314,25 @@ export interface Persona {
   larangan: string | null
 }
 
+/** Satu tempelan usaha pada nomor (pivot multi-usaha). */
+export interface TempelanUsaha {
+  id: number
+  nama: string | null
+  utama: boolean
+}
+
 export interface Nomor {
   id: number
   nomor: string
   jalur: 'official' | 'unofficial'
   usaha_id: number | null
   usaha_nama: string | null
+  /** Semua usaha yang ditempel (utama lebih dulu). usaha_id di atas
+   * tetap usaha utama (cermin) demi kompatibilitas. */
+  usaha?: TempelanUsaha[]
+  /** Hanya dipakai saat PATCH: himpunan tempelan baru + utama-nya. */
+  usaha_ids?: number[]
+  usaha_utama_id?: number | null
   koneksi_kirim_id: number | null
   label: string | null
   dipakai_sistem_lama: boolean

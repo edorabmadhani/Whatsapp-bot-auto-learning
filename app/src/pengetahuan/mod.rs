@@ -48,18 +48,36 @@ pub async fn pastikan_kamus_dasar() {
 
 /// Semua grup aktif yang berlaku untuk usaha: global + milik usaha.
 pub async fn semua_grup(usaha_id: u64) -> Vec<GrupSinonim> {
+    semua_grup_multi(&[usaha_id]).await
+}
+
+/// Semua grup aktif yang berlaku untuk HIMPUNAN usaha (routing gabung
+/// multi-usaha): grup global sekali + grup lokal tiap usaha anggota,
+/// ter-dedupe per id grup. Perluasan kueri atas himpunan ini membuat
+/// sinonim milik usaha mana pun dalam himpunan ikut memperluas
+/// pencarian ke semua usaha anggota.
+pub async fn semua_grup_multi(usaha_ids: &[u64]) -> Vec<GrupSinonim> {
     pastikan_kamus_dasar().await;
     let global = GrupSinonim::query()
         .filter(GrupSinonim::usaha_id.is_null() & GrupSinonim::aktif.eq(true))
         .get()
         .await
         .unwrap_or_default();
-    let lokal = GrupSinonim::query()
-        .filter(GrupSinonim::usaha_id.eq(usaha_id) & GrupSinonim::aktif.eq(true))
-        .get()
-        .await
-        .unwrap_or_default();
-    global.into_iter().chain(lokal).collect()
+    let mut hasil: Vec<GrupSinonim> = global;
+    let mut terlihat: std::collections::BTreeSet<u64> = hasil.iter().map(|g| g.id).collect();
+    for usaha_id in usaha_ids {
+        let lokal = GrupSinonim::query()
+            .filter(GrupSinonim::usaha_id.eq(*usaha_id) & GrupSinonim::aktif.eq(true))
+            .get()
+            .await
+            .unwrap_or_default();
+        for g in lokal {
+            if terlihat.insert(g.id) {
+                hasil.push(g);
+            }
+        }
+    }
+    hasil
 }
 
 // ---------- Indeks FTS ----------
@@ -201,6 +219,9 @@ pub fn bangun_ekspresi(grup: &[GrupSinonim], kueri: &str) -> Option<String> {
 pub struct HasilPotongan {
     pub potongan_id: u64,
     pub dokumen_id: u64,
+    /// Usaha pemilik potongan — pada pencarian gabungan multi-usaha,
+    /// tiap potongan tetap tahu asalnya untuk grounding.
+    pub usaha_id: u64,
     pub nama_dokumen: String,
     pub judul_seksi: Option<String>,
     pub isi: String,
@@ -235,8 +256,14 @@ async fn cari_fts(usaha_id: u64, ekspresi: &str, batas: usize) -> Vec<(u64, u64,
 }
 
 async fn hidrasi(usaha_id: u64, mentah: Vec<(u64, u64, f64)>) -> Vec<HasilPotongan> {
+    hidrasi_multi(mentah.into_iter().map(|(p, d, s)| (p, d, s, usaha_id)).collect()).await
+}
+
+/// Hidrasi hasil FTS gabungan: tiap baris membawa usaha pemiliknya dan
+/// isolasi ditegakkan terhadap usaha ITU (bukan satu usaha tetap).
+async fn hidrasi_multi(mentah: Vec<(u64, u64, f64, u64)>) -> Vec<HasilPotongan> {
     let mut hasil = Vec::new();
-    for (pid, _did, skor) in mentah {
+    for (pid, _did, skor, usaha_id) in mentah {
         let potongan = PotonganDokumen::find(pid).await.ok().flatten();
         let Some(p) = potongan else { continue };
         if p.usaha_id != usaha_id {
@@ -250,6 +277,7 @@ async fn hidrasi(usaha_id: u64, mentah: Vec<(u64, u64, f64)>) -> Vec<HasilPotong
         hasil.push(HasilPotongan {
             potongan_id: p.id,
             dokumen_id: d.id,
+            usaha_id: p.usaha_id,
             nama_dokumen: d.nama.clone(),
             judul_seksi: p.judul_seksi.clone(),
             isi: p.isi.clone(),
@@ -377,6 +405,84 @@ pub async fn cari(usaha_id: u64, kueri: &str, batas: usize) -> Vec<HasilPotongan
     };
     let mentah = cari_fts(usaha_id, &ekspresi, batas).await;
     hidrasi(usaha_id, mentah).await
+}
+
+/// Cari potongan relevan lintas HIMPUNAN usaha (routing gabung
+/// multi-usaha, keputusan pemilik 2026-12-05). Lapis 1: ekspresi kueri
+/// dibangun dari grup sinonim GABUNGAN (global + semua usaha anggota),
+/// FTS dijalankan per usaha (isolasi indeks tetap per usaha), hasil
+/// digabung dan diurutkan skor BM25 (lebih kecil = lebih relevan).
+/// Lapis 2 (lapis 1 kosong): tangga fallback `cari` per usaha — saring
+/// token & koreksi typo memakai kosakata usaha masing-masing — lalu
+/// digabung dengan pengurutan yang sama. Himpunan satu usaha
+/// didelegasikan persis ke `cari` (perilaku lama tidak berubah).
+pub async fn cari_multi(usaha_ids: &[u64], kueri: &str, batas: usize) -> Vec<HasilPotongan> {
+    match usaha_ids {
+        [] => return Vec::new(),
+        [satu] => return cari(*satu, kueri, batas).await,
+        _ => {}
+    }
+    let grup = semua_grup_multi(usaha_ids).await;
+    if let Some(ekspresi) = bangun_ekspresi(&grup, kueri) {
+        let mut mentah: Vec<(u64, u64, f64, u64)> = Vec::new();
+        for uid in usaha_ids {
+            for (p, d, s) in cari_fts(*uid, &ekspresi, batas).await {
+                mentah.push((p, d, s, *uid));
+            }
+        }
+        if !mentah.is_empty() {
+            mentah.sort_by(|a, b| a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal));
+            mentah.truncate(batas);
+            return hidrasi_multi(mentah).await;
+        }
+    }
+    let mut hasil: Vec<HasilPotongan> = Vec::new();
+    for uid in usaha_ids {
+        hasil.extend(cari(*uid, kueri, batas).await);
+    }
+    hasil.sort_by(|a, b| a.skor.partial_cmp(&b.skor).unwrap_or(std::cmp::Ordering::Equal));
+    hasil.truncate(batas);
+    hasil
+}
+
+/// Konteks dokumen gabungan untuk prompt AI: label sumber menyebut
+/// dokumen DAN usaha pemiliknya, agar AI (dan pemilik yang membaca
+/// log) tahu tiap rujukan berasal dari usaha mana.
+pub async fn konteks_multi(usaha_ids: &[u64], kueri: &str) -> Option<String> {
+    let hasil = cari_multi(usaha_ids, kueri, 6).await;
+    if hasil.is_empty() {
+        return None;
+    }
+    let mut nama_usaha: BTreeMap<u64, String> = BTreeMap::new();
+    for h in &hasil {
+        if !nama_usaha.contains_key(&h.usaha_id) {
+            let nama = Usaha::find(h.usaha_id)
+                .await
+                .ok()
+                .flatten()
+                .map(|u| u.nama)
+                .unwrap_or_default();
+            nama_usaha.insert(h.usaha_id, nama);
+        }
+    }
+    let mut teks = String::new();
+    for h in &hasil {
+        let seksi = h.judul_seksi.as_deref().unwrap_or("-");
+        let usaha = nama_usaha.get(&h.usaha_id).map(String::as_str).unwrap_or("");
+        let blok = format!(
+            "[Sumber: {} — usaha: {} — seksi: {}]\n{}\n\n",
+            h.nama_dokumen, usaha, seksi, h.isi
+        );
+        if teks.chars().count() + blok.chars().count() > 16_000 {
+            break;
+        }
+        teks.push_str(&blok);
+    }
+    if teks.trim().is_empty() {
+        None
+    } else {
+        Some(teks.trim_end().to_owned())
+    }
 }
 
 /// Konteks dokumen berlabel sumber untuk prompt AI (±4.000 token ≈

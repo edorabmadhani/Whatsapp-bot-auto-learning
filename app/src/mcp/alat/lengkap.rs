@@ -34,13 +34,8 @@ fn wajib_alasan(arg: &Value) -> laravel::Result<()> {
     }
 }
 
-fn nomor_json(n: &Nomor) -> Value {
-    json!({
-        "id": n.id, "nomor": samarkan_nomor(&n.nomor), "jalur": n.jalur,
-        "status": n.status, "usaha_id": n.usaha_id, "label": n.label,
-        "auto_reply": n.auto_reply, "dipakai_sistem_lama": n.dipakai_sistem_lama,
-        "aktif": n.aktif,
-    })
+async fn nomor_json(n: &Nomor) -> Value {
+    super::crud::nomor_json_lengkap(n).await
 }
 
 fn percakapan_json(p: &Percakapan) -> Value {
@@ -77,7 +72,11 @@ async fn report_json(r: &ReportGrup) -> Value {
 
 pub async fn daftar_nomor(_arg: Value) -> laravel::Result<Value> {
     let semua = Nomor::query().order_by(Nomor::id.asc()).get().await?;
-    Ok(json!({ "nomor": semua.iter().map(nomor_json).collect::<Vec<_>>() }))
+    let mut hasil = Vec::new();
+    for n in &semua {
+        hasil.push(nomor_json(n).await);
+    }
+    Ok(json!({ "nomor": hasil }))
 }
 
 pub async fn daftar_usaha(_arg: Value) -> laravel::Result<Value> {

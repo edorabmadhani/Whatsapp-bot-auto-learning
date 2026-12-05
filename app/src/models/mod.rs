@@ -12,6 +12,7 @@ mod koneksi_kirim;
 mod log_autoreply;
 mod log_error;
 pub mod nomor;
+mod nomor_usaha;
 mod oauth_mcp;
 mod pengaturan;
 pub mod percakapan;
@@ -49,6 +50,7 @@ pub use koneksi_kirim::{KoneksiKirim, samarkan};
 pub use log_autoreply::LogAutoreply;
 pub use log_error::LogError;
 pub use nomor::Nomor;
+pub use nomor_usaha::NomorUsaha;
 pub use oauth_mcp::{
     CAKUPAN_ADMIN, CAKUPAN_BACA, CAKUPAN_HAPUS, CAKUPAN_TULIS, OauthKlien, OauthKode, OauthToken, SEMUA_CAKUPAN,
     punya_admin, punya_cakupan, saring_cakupan, tingkat_cakupan,

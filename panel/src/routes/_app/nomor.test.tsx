@@ -262,3 +262,133 @@ describe('Nomor unofficial — tiga aksi terpisah sadar-status', () => {
     })
   })
 })
+
+// ---------- Tempelan multi-usaha: pemilih centang + Pilih semua + utama ----------
+
+const SETELAN_MULTI = { ...SETELAN, mode_usaha: 'multi' }
+const USAHA_MULTI = [
+  { id: 1, nama: 'Mawis' },
+  { id: 2, nama: 'Barbershop' },
+  { id: 3, nama: 'Ozolab' },
+]
+let tempelanMulti: Array<{ id: number; utama: boolean }> = []
+
+function payloadTempelan() {
+  return tempelanMulti.map((t) => ({
+    id: t.id,
+    nama: USAHA_MULTI.find((u) => u.id === t.id)?.nama ?? null,
+    utama: t.utama,
+  }))
+}
+
+function pasangMintaMulti() {
+  mintaMock.mockImplementation(async (url: string, opsi?: { method?: string; body?: string }) => {
+    if (url === '/api/pengaturan') return SETELAN_MULTI
+    if (url.startsWith('/api/nomor?')) {
+      const utama = tempelanMulti.find((t) => t.utama)
+      return {
+        items: [
+          {
+            id: 1,
+            nomor: '6281234567890',
+            jalur: 'official',
+            usaha_id: utama?.id ?? null,
+            usaha_nama: utama ? (USAHA_MULTI.find((u) => u.id === utama.id)?.nama ?? null) : null,
+            usaha: payloadTempelan(),
+            koneksi_kirim_id: 1,
+            label: null,
+            dipakai_sistem_lama: false,
+            auto_reply: false,
+            aktif: true,
+            status: 'terhubung',
+          },
+          nomorUnofficial('connected', { usaha: payloadTempelan() }),
+        ],
+        total: 2,
+        halaman: 1,
+        per_halaman: 100,
+      }
+    }
+    if (url.startsWith('/api/usaha?')) {
+      return { items: USAHA_MULTI, total: USAHA_MULTI.length, halaman: 1, per_halaman: 100 }
+    }
+    if (url === '/api/nomor/1' && opsi?.method === 'PATCH') {
+      const isi = JSON.parse(opsi.body ?? '{}') as {
+        usaha_ids?: number[]
+        usaha_utama_id?: number | null
+      }
+      if (isi.usaha_ids) {
+        tempelanMulti = isi.usaha_ids
+          .map((id) => ({ id, utama: id === isi.usaha_utama_id }))
+          .sort((a, b) => Number(b.utama) - Number(a.utama))
+      }
+      return {}
+    }
+    if (opsi?.method === 'POST' || opsi?.method === 'DELETE' || opsi?.method === 'PATCH') return {}
+    throw new Error(`minta tak terduga: ${url}`)
+  })
+}
+
+async function renderHalamanMulti() {
+  await act(async () => {
+    render(<Halaman />)
+  })
+  await screen.findByText('6281234567890', undefined, { timeout: 15000 })
+}
+
+function badanPatchTerakhir() {
+  const p = panggilanPatch()
+  const [, opsi] = p[p.length - 1] as unknown as [string, { body: string }]
+  return JSON.parse(opsi.body) as Record<string, unknown>
+}
+
+describe('Nomor — tempelan multi-usaha', () => {
+  beforeEach(() => {
+    tempelanMulti = [
+      { id: 1, utama: true },
+      { id: 2, utama: false },
+    ]
+  })
+
+  it('ringkasan ringkas: usaha utama + jumlah lainnya, di baris official DAN unofficial', async () => {
+    pasangMintaMulti()
+    await renderHalamanMulti()
+
+    expect(screen.getAllByText('Mawis +1 lainnya')).toHaveLength(2)
+  })
+
+  it('Pilih semua menempelkan semua usaha, utama dipertahankan', async () => {
+    pasangMintaMulti()
+    await renderHalamanMulti()
+
+    fireEvent.click(screen.getAllByText('Mawis +1 lainnya')[0]!)
+    fireEvent.click(await screen.findByRole('button', { name: 'Pilih semua' }))
+
+    await waitFor(() => expect(panggilanPatch()).toHaveLength(1))
+    expect(badanPatchTerakhir()).toEqual({ usaha_ids: [1, 2, 3], usaha_utama_id: 1 })
+    await waitFor(() => expect(screen.getAllByText('Mawis +2 lainnya')).toHaveLength(2))
+  })
+
+  it('bintang menandai usaha utama baru tanpa mengubah himpunan', async () => {
+    pasangMintaMulti()
+    await renderHalamanMulti()
+
+    fireEvent.click(screen.getAllByText('Mawis +1 lainnya')[0]!)
+    fireEvent.click(await screen.findByRole('button', { name: 'Jadikan Barbershop usaha utama' }))
+
+    await waitFor(() => expect(panggilanPatch()).toHaveLength(1))
+    expect(badanPatchTerakhir()).toEqual({ usaha_ids: [1, 2], usaha_utama_id: 2 })
+    await waitFor(() => expect(screen.getAllByText('Barbershop +1 lainnya')).toHaveLength(2))
+  })
+
+  it('menghapus centang melepas usaha itu dari himpunan', async () => {
+    pasangMintaMulti()
+    await renderHalamanMulti()
+
+    fireEvent.click(screen.getAllByText('Mawis +1 lainnya')[0]!)
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Tempelkan ke Barbershop' }))
+
+    await waitFor(() => expect(panggilanPatch()).toHaveLength(1))
+    expect(badanPatchTerakhir()).toEqual({ usaha_ids: [1], usaha_utama_id: 1 })
+  })
+})

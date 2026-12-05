@@ -123,6 +123,17 @@ jadi keduanya dijaga berlapis (audit A2A 2026-12-05):
   berjalan (tanpa balasan bank/AI, tanpa notifikasi handoff) sampai pemilik
   mengaktifkannya. `aktif` terbaca di `daftar_nomor`/`baca_nomor`/`ringkasan`
   dan bisa diubah lewat `ubah_nomor` (parameter `aktif`).
+- Nomor bisa ditempel ke **banyak usaha** sekaligus (multi-usaha, pivot
+  `nomor_usaha`). `daftar_nomor`/`baca_nomor`/`ubah_nomor` mengekspos
+  `usaha`: daftar `{id, utama}` terurut utama-dulu, plus `usaha_utama_id`;
+  `usaha_id` tetap berarti usaha utama (cermin). `ubah_nomor` menerima
+  `usaha_ids` (array, menggantikan himpunan lama; kosong = lepas semua)
+  + `usaha_utama_id` (wajib anggota `usaha_ids`); parameter lama
+  `usaha_id` tetap diterima sebagai himpunan satu anggota sekaligus
+  utama. Routing auto-reply nomor multi-usaha = GABUNG PENGETAHUAN:
+  bank/dokumen/sinonim dicari lintas semua usaha yang ditempel,
+  placeholder dirender dari sumber data usaha pemilik entri bank yang
+  cocok; persona dan pencatatan tak-terjawab mengikuti usaha utama.
 - Tool daftar memakai `batas` (default 50, maks. 200) + `offset`.
 - Rahasia (API key provider, token sumber data, nomor WA) selalu tersamar
   `****` + 4 karakter terakhir di keluaran tool.

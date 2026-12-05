@@ -147,6 +147,15 @@ pub async fn proses(nomor: &Nomor, percakapan: &Percakapan, pesan: &Pesan) {
         catat(percakapan.id, pid, "lewat", "percakapan tanpa usaha", None).await;
         return;
     };
+    // Himpunan gabung multi-usaha: semua usaha yang ditempel ke nomor
+    // ini (pivot nomor_usaha, utama lebih dulu). Usaha percakapan
+    // (primary) selalu anggota himpunan — tempelan boleh berubah
+    // sesudah percakapan lahir, percakapan lama tidak boleh kehilangan
+    // usaha jawabnya.
+    let mut himpunan = nomor.himpunan_usaha_id().await;
+    if !himpunan.contains(&usaha_id) {
+        himpunan.insert(0, usaha_id);
+    }
 
     // (2)+(3) BANK → AI lewat inti keputusan bersama (juga dipakai latihan).
     let mut riwayat = Pesan::query()
@@ -161,7 +170,7 @@ pub async fn proses(nomor: &Nomor, percakapan: &Percakapan, pesan: &Pesan) {
         .iter()
         .filter_map(|p| p.isi.clone().map(|isi| (p.arah == "masuk", isi)))
         .collect();
-    let keputusan = putuskan_jawaban(usaha_id, &teks, &konteks, "live").await;
+    let keputusan = putuskan_jawaban_multi(usaha_id, &himpunan, &teks, &konteks, "live").await;
     match keputusan.sumber {
         SumberJawaban::Gagal => {
             catat(percakapan.id, pid, "lewat", &keputusan.alasan, keputusan.skor_bank).await;
@@ -266,15 +275,42 @@ pub async fn putuskan_jawaban(
     konteks: &[(bool, String)],
     sumber_tanya: &str,
 ) -> KeputusanJawaban {
+    putuskan_jawaban_multi(usaha_id, &[usaha_id], teks, konteks, sumber_tanya).await
+}
+
+/// Varian GABUNG multi-usaha (keputusan pemilik 2026-12-05) untuk nomor
+/// yang ditempel ke banyak usaha: PENGETAHUAN digabung lintas himpunan
+/// — bank dicocokkan atas entri semua usaha anggota (entri yang cocok
+/// dirender dari sumber data usaha PEMILIK entri itu), dokumen dicari
+/// lintas himpunan dengan perluasan sinonim gabungan — sedangkan SUARA
+/// (persona/gaya) dan pencatatan tak-terjawab mengikuti usaha UTAMA
+/// (`primer`). Himpunan satu usaha berperilaku persis seperti
+/// `putuskan_jawaban` lama. Latihan TIDAK memakai varian ini: satu
+/// sesi melatih tepat satu usaha.
+pub async fn putuskan_jawaban_multi(
+    primer: u64,
+    himpunan: &[u64],
+    teks: &str,
+    konteks: &[(bool, String)],
+    sumber_tanya: &str,
+) -> KeputusanJawaban {
+    let usaha_id = primer;
+    let gabung = himpunan.len() > 1;
     let mut catatan_ai = String::new();
-    // BANK
-    let entri = BankJawaban::query()
-        .filter(BankJawaban::usaha_id.eq(usaha_id) & BankJawaban::aktif.eq(true))
-        .get()
-        .await
-        .unwrap_or_default();
+    // BANK — gabungan entri aktif semua usaha anggota himpunan.
+    let mut entri: Vec<BankJawaban> = Vec::new();
+    for uid in himpunan {
+        let mut per_usaha = BankJawaban::query()
+            .filter(BankJawaban::usaha_id.eq(*uid) & BankJawaban::aktif.eq(true))
+            .get()
+            .await
+            .unwrap_or_default();
+        entri.append(&mut per_usaha);
+    }
     if let Some((cocok, skor)) = crate::bank::cari_cocok(&entri, teks) {
-        match crate::bank::render(&cocok.jawaban, usaha_id).await {
+        // Placeholder SELALU dirender dari sumber data usaha pemilik
+        // entri yang cocok — bukan dari usaha utama.
+        match crate::bank::render(&cocok.jawaban, cocok.usaha_id).await {
             Ok(terrender) => {
                 return KeputusanJawaban {
                     sumber: SumberJawaban::Bank,
@@ -289,8 +325,13 @@ pub async fn putuskan_jawaban(
         }
     }
 
-    // DOKUMEN: rujukan untuk AI; zero-hit masuk lingkaran belajar.
-    let konteks_dok = crate::pengetahuan::konteks(usaha_id, teks).await;
+    // DOKUMEN: rujukan untuk AI; zero-hit masuk lingkaran belajar
+    // usaha utama.
+    let konteks_dok = if gabung {
+        crate::pengetahuan::konteks_multi(himpunan, teks).await
+    } else {
+        crate::pengetahuan::konteks(usaha_id, teks).await
+    };
     if konteks_dok.is_none() {
         crate::pengetahuan::catat_tak_terjawab(usaha_id, teks, sumber_tanya).await;
     }

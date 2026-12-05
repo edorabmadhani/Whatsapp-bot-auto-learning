@@ -78,6 +78,22 @@ fn nomor_json(n: &Nomor) -> Value {
     })
 }
 
+/// nomor_json + tempelan multi-usaha dari pivot: `usaha` = daftar
+/// {id, utama} (utama lebih dulu) dan `usaha_utama_id`. `usaha_id`
+/// tetap usaha utama (cermin) demi kompatibilitas.
+pub(super) async fn nomor_json_lengkap(n: &Nomor) -> Value {
+    let mut v = nomor_json(n);
+    let tempelan = n.daftar_usaha().await.unwrap_or_default();
+    v["usaha"] = json!(
+        tempelan
+            .iter()
+            .map(|t| json!({ "id": t.usaha_id, "utama": t.utama }))
+            .collect::<Vec<_>>()
+    );
+    v["usaha_utama_id"] = json!(tempelan.iter().find(|t| t.utama).map(|t| t.usaha_id));
+    v
+}
+
 fn bank_json(b: &BankJawaban) -> Value {
     json!({
         "id": b.id, "usaha_id": b.usaha_id, "pemicu": b.pemicu,
@@ -229,8 +245,8 @@ pub async fn ubah_persona(arg: Value) -> laravel::Result<Value> {
             Ok(persona_json(&p))
         }
         None => {
-            let nama = arg_str(&arg, "nama")
-                .ok_or_else(|| galat("argumen nama wajib diisi untuk membuat persona baru"))?;
+            let nama =
+                arg_str(&arg, "nama").ok_or_else(|| galat("argumen nama wajib diisi untuk membuat persona baru"))?;
             let p = create!(Persona {
                 usaha_id: usaha_id,
                 nama: nama,
@@ -250,7 +266,7 @@ pub async fn ubah_persona(arg: Value) -> laravel::Result<Value> {
 pub async fn baca_nomor(arg: Value) -> laravel::Result<Value> {
     let id = arg_u64(&arg, "nomor_id")?;
     let n = Nomor::find(id).await?.ok_or_else(|| galat("nomor tidak ditemukan"))?;
-    Ok(nomor_json(&n))
+    Ok(nomor_json_lengkap(&n).await)
 }
 
 pub async fn tambah_nomor(arg: Value) -> laravel::Result<Value> {
@@ -316,9 +332,34 @@ pub async fn ubah_nomor(arg: Value) -> laravel::Result<Value> {
     wajib_alasan(&arg)?;
     let id = arg_u64(&arg, "nomor_id")?;
     let mut n = Nomor::find(id).await?.ok_or_else(|| galat("nomor tidak ditemukan"))?;
-    if let Some(uid) = arg.get("usaha_id").and_then(Value::as_u64) {
+    // Tempelan multi-usaha: `usaha_ids` (array) menggantikan himpunan
+    // lama; `usaha_utama_id` menandai yang utama (wajib anggota
+    // himpunan). Parameter tunggal lama `usaha_id` tetap diterima =
+    // himpunan satu anggota sekaligus utama.
+    if let Some(arr) = arg.get("usaha_ids") {
+        let Some(items) = arr.as_array() else {
+            return Err(galat("argumen usaha_ids harus berupa array angka"));
+        };
+        let mut ids: Vec<u64> = Vec::new();
+        for it in items {
+            let Some(uid) = it.as_u64() else {
+                return Err(galat("argumen usaha_ids harus berupa array angka"));
+            };
+            wajib_usaha(uid).await?;
+            if !ids.contains(&uid) {
+                ids.push(uid);
+            }
+        }
+        let utama = arg.get("usaha_utama_id").and_then(Value::as_u64);
+        if let Some(u) = utama {
+            if !ids.contains(&u) {
+                return Err(galat("usaha_utama_id harus termasuk usaha_ids"));
+            }
+        }
+        n.tetapkan_usaha(&ids, utama).await?;
+    } else if let Some(uid) = arg.get("usaha_id").and_then(Value::as_u64) {
         wajib_usaha(uid).await?;
-        update!(n { usaha_id: Some(uid) }).await?;
+        n.tetapkan_usaha(&[uid], Some(uid)).await?;
     }
     if let Some(label) = arg.get("label") {
         let nilai = label.as_str().map(str::trim).filter(|s| !s.is_empty());
@@ -338,7 +379,7 @@ pub async fn ubah_nomor(arg: Value) -> laravel::Result<Value> {
     if let Some(v) = arg_bool(&arg, "aktif") {
         update!(n { aktif: v }).await?;
     }
-    Ok(nomor_json(&n))
+    Ok(nomor_json_lengkap(&n).await)
 }
 
 pub async fn putus_nomor(arg: Value) -> laravel::Result<Value> {
@@ -1708,7 +1749,7 @@ pub fn daftar() -> Vec<AlatDef> {
         ),
         alat!(
             "ubah_nomor",
-            "Ubah usaha/label/auto-reply/aktif (sakelar penerima chat) satu nomor",
+            "Ubah tempelan usaha (usaha_ids + usaha_utama_id, atau usaha_id tunggal)/label/auto-reply/aktif (sakelar penerima chat) satu nomor",
             Tulis,
             ubah_nomor
         ),
@@ -2063,7 +2104,10 @@ pub fn skema(nama: &str) -> Option<Value> {
                 "gaya_bahasa",
                 "Gaya bahasa, kata ganti diri, dan cara menyapa pelanggan (opsional)",
             ));
-            props.push(teks("instruksi_wajib", "Instruksi wajib dari pemilik (opsional; kosong = hapus)"));
+            props.push(teks(
+                "instruksi_wajib",
+                "Instruksi wajib dari pemilik (opsional; kosong = hapus)",
+            ));
             props.push(teks("larangan", "Larangan untuk bot (opsional; kosong = hapus)"));
             props.push(alasan());
             wajib.extend(["usaha_id", "alasan"]);

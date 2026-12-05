@@ -57,6 +57,103 @@ async fn tempel_ke_usaha(app: Application) {
         .assert_json_path("data.usaha_nama", "Cuci Mobil");
 }
 
+async fn buat_usaha_lain(app: &Application, user: &User, nama: &str) -> Usaha {
+    app.post("/api/usaha")
+        .acting_as(user)
+        .json(serde_json::json!({ "nama": nama }))
+        .await
+        .assert_created();
+    Usaha::first_where(Usaha::nama.eq(nama)).await.unwrap().unwrap()
+}
+
+async fn nomor_satu(app: &Application, user: &User) -> Nomor {
+    buat_koneksi(app, user).await;
+    app.get("/api/nomor").acting_as(user).await.assert_ok();
+    Nomor::query().get().await.unwrap().into_iter().next().unwrap()
+}
+
+#[laravel::test]
+async fn multi_usaha_tempel_utama_dan_lepas(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    Pengaturan::simpan("mode_usaha", "multi").await.unwrap();
+    let utama = Usaha::utama().await.unwrap();
+    let b = buat_usaha_lain(&app, &user, "Barbershop").await;
+    let c = buat_usaha_lain(&app, &user, "Kopi Sore").await;
+    let n = nomor_satu(&app, &user).await;
+
+    // Tempel dua usaha, B jadi utama: payload memuat daftar + utama,
+    // dan usaha_id (cermin) mengikuti utama.
+    app.patch(&format!("/api/nomor/{}", n.id))
+        .acting_as(&user)
+        .json(serde_json::json!({ "usaha_ids": [utama.id, b.id], "usaha_utama_id": b.id }))
+        .await
+        .assert_ok()
+        .assert_json_path("data.usaha_id", b.id)
+        .assert_json_path("data.usaha.0.id", b.id)
+        .assert_json_path("data.usaha.0.utama", true)
+        .assert_json_path("data.usaha.0.nama", "Barbershop")
+        .assert_json_path("data.usaha.1.id", utama.id)
+        .assert_json_path("data.usaha.1.utama", false);
+
+    // Ganti utama ke usaha pertama tanpa mengubah himpunan.
+    app.patch(&format!("/api/nomor/{}", n.id))
+        .acting_as(&user)
+        .json(serde_json::json!({ "usaha_ids": [utama.id, b.id], "usaha_utama_id": utama.id }))
+        .await
+        .assert_ok()
+        .assert_json_path("data.usaha_id", utama.id);
+
+    // Lepas B, tambah C, utama tidak disebut → utama lama (usaha
+    // pertama) dipertahankan karena masih anggota himpunan.
+    app.patch(&format!("/api/nomor/{}", n.id))
+        .acting_as(&user)
+        .json(serde_json::json!({ "usaha_ids": [utama.id, c.id] }))
+        .await
+        .assert_ok()
+        .assert_json_path("data.usaha_id", utama.id)
+        .assert_json_path("data.usaha.1.id", c.id);
+
+    // Kosongkan semua: "Belum ditempel", cermin NULL, pivot kosong.
+    app.patch(&format!("/api/nomor/{}", n.id))
+        .acting_as(&user)
+        .json(serde_json::json!({ "usaha_ids": [] }))
+        .await
+        .assert_ok()
+        .assert_json_path("data.usaha_id", serde_json::Value::Null);
+    let n = Nomor::find(n.id).await.unwrap().unwrap();
+    assert!(n.daftar_usaha().await.unwrap().is_empty());
+}
+
+#[laravel::test]
+async fn multi_usaha_validasi_422(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    Pengaturan::simpan("mode_usaha", "multi").await.unwrap();
+    let utama = Usaha::utama().await.unwrap();
+    let b = buat_usaha_lain(&app, &user, "Barbershop").await;
+    let n = nomor_satu(&app, &user).await;
+
+    // Utama di luar himpunan → 422.
+    let r = app
+        .patch(&format!("/api/nomor/{}", n.id))
+        .acting_as(&user)
+        .json(serde_json::json!({ "usaha_ids": [utama.id], "usaha_utama_id": b.id }))
+        .await;
+    r.assert_status(422);
+    // Usaha tidak dikenal di dalam himpunan → 422.
+    let r = app
+        .patch(&format!("/api/nomor/{}", n.id))
+        .acting_as(&user)
+        .json(serde_json::json!({ "usaha_ids": [utama.id, 999_999] }))
+        .await;
+    r.assert_status(422);
+    // Keadaan tidak berubah oleh dua penolakan di atas.
+    app.get("/api/nomor")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("data.items.0.usaha_id", serde_json::Value::Null);
+}
+
 #[laravel::test]
 async fn usaha_tidak_ada_422(app: Application) {
     let user = User::factory().create().await.unwrap();
