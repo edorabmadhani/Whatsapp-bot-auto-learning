@@ -7,6 +7,23 @@ use laravel::time::ToSpan;
 use super::{GalatAi, oauth, preset};
 use crate::models::ProviderAi;
 
+/// Parse badan respons provider secara longgar. Sebagian router
+/// (terbukti live 2026-12-05 pada 9router) menempelkan penutup SSE
+/// `data: [DONE]` SETELAH badan JSON sehingga parse ketat gagal total
+/// ("Balasan provider AI tidak memuat teks"); parser streaming berhenti
+/// tepat di akhir nilai JSON pertama dan mengabaikan ekor itu.
+fn parse_body(response: &client::Response) -> serde_json::Value {
+    if let Ok(v) = response.json::<serde_json::Value>() {
+        return v;
+    }
+    let teks = response.text();
+    serde_json::Deserializer::from_str(&teks)
+        .into_iter::<serde_json::Value>()
+        .next()
+        .and_then(Result::ok)
+        .unwrap_or(serde_json::Value::Null)
+}
+
 async fn chat_completion(url: &str, token: &str, model: &str, sistem: &str, user: &str) -> Result<String, GalatAi> {
     let response = client::post(url)
         .token(token)
@@ -32,7 +49,7 @@ async fn chat_completion(url: &str, token: &str, model: &str, sistem: &str, user
         .await
         .map_err(|_| GalatAi::baru("Provider AI tidak bisa dihubungi"))?;
     let status = response.status().as_u16();
-    let body: serde_json::Value = response.json().unwrap_or(serde_json::Value::Null);
+    let body: serde_json::Value = parse_body(&response);
     if status == 401 || status == 403 {
         return Err(GalatAi::baru("Kredensial provider AI ditolak"));
     }
@@ -137,7 +154,7 @@ async fn deteksi_model_oauth_inti(provider: &mut ProviderAi) -> Result<(Vec<Stri
         let url = format!("{}/models", dasar.trim_end_matches('/'));
         if let Ok(response) = client::get(url).token(&token).accept_json().timeout(20.seconds()).await {
             let status = response.status().as_u16();
-            let body: serde_json::Value = response.json().unwrap_or(serde_json::Value::Null);
+            let body: serde_json::Value = parse_body(&response);
             if (200..300).contains(&status) {
                 let model: Vec<String> = body["data"]
                     .as_array()
@@ -181,7 +198,7 @@ async fn deteksi_model_api_key_inti(provider: &ProviderAi) -> Result<Vec<String>
     if !(200..300).contains(&status) {
         return Err(GalatAi::baru(format!("Provider AI membalas status {status}")));
     }
-    let body: serde_json::Value = response.json().unwrap_or(serde_json::Value::Null);
+    let body: serde_json::Value = parse_body(&response);
     let model = body["data"]
         .as_array()
         .map(|arr| arr.iter().filter_map(|m| m["id"].as_str().map(str::to_owned)).collect())

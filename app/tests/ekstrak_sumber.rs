@@ -94,9 +94,10 @@ async fn ekstrak_mengantrekan_usulan_dan_memvalidasi_kutipan(app: Application) {
     let dok_id = unggah(&app, &user, a.id, "rundown.txt", ISI_RUNDOWN.as_bytes()).await;
 
     let resp = ekstrak(&app, &user, dok_id).await;
-    resp.assert_ok();
-    // 4 entri AI − 1 duplikat kunci = 3 usulan.
-    assert_eq!(resp.json()["data"]["dibuat"], 3, "{}", resp.json());
+    // Ekstraksi sekarang pekerjaan antrean: 202 "diproses" (di test
+    // antrean sync sehingga usulan langsung terbentuk di bawah).
+    resp.assert_status(202);
+    assert_eq!(resp.json()["data"]["status"], "diproses");
 
     let usulan = daftar_usulan(&app, &user, a.id).await;
     assert_eq!(usulan.len(), 3);
@@ -148,7 +149,7 @@ async fn setujui_membuat_fakta_dan_placeholder_render(app: Application) {
     let a = Usaha::utama().await.unwrap();
     let _http = pasang_ai(BALASAN_AI).await;
     let dok_id = unggah(&app, &user, a.id, "rundown.txt", ISI_RUNDOWN.as_bytes()).await;
-    ekstrak(&app, &user, dok_id).await.assert_ok();
+    ekstrak(&app, &user, dok_id).await.assert_status(202);
     let usulan = daftar_usulan(&app, &user, a.id).await;
     let kuota = usulan.iter().find(|u| u["kunci"] == "kuota_peserta").unwrap();
     let uid = kuota["id"].as_u64().unwrap();
@@ -189,7 +190,7 @@ async fn konflik_kunci_harus_diputuskan_pemilik(app: Application) {
     let a = Usaha::utama().await.unwrap();
     let _http = pasang_ai(BALASAN_AI).await;
     let dok1 = unggah(&app, &user, a.id, "rundown.txt", ISI_RUNDOWN.as_bytes()).await;
-    ekstrak(&app, &user, dok1).await.assert_ok();
+    ekstrak(&app, &user, dok1).await.assert_status(202);
     let usulan = daftar_usulan(&app, &user, a.id).await;
     let uid1 = usulan.iter().find(|u| u["kunci"] == "kuota_peserta").unwrap()["id"]
         .as_u64()
@@ -206,7 +207,7 @@ async fn konflik_kunci_harus_diputuskan_pemilik(app: Application) {
         "{ISI_RUNDOWN}\n\nCatatan: rundown dapat berubah sewaktu-waktu mengikuti arahan panitia acara komunitas."
     );
     let dok2 = unggah(&app, &user, a.id, "rundown2.txt", isi2.as_bytes()).await;
-    ekstrak(&app, &user, dok2).await.assert_ok();
+    ekstrak(&app, &user, dok2).await.assert_status(202);
     let usulan2 = daftar_usulan(&app, &user, a.id).await;
     let uid2 = usulan2
         .iter()
@@ -273,7 +274,7 @@ async fn edit_dan_tolak_usulan(app: Application) {
     let a = Usaha::utama().await.unwrap();
     let _http = pasang_ai(BALASAN_AI).await;
     let dok_id = unggah(&app, &user, a.id, "rundown.txt", ISI_RUNDOWN.as_bytes()).await;
-    ekstrak(&app, &user, dok_id).await.assert_ok();
+    ekstrak(&app, &user, dok_id).await.assert_status(202);
     let usulan = daftar_usulan(&app, &user, a.id).await;
     let uid = usulan.iter().find(|u| u["kunci"] == "kuota_peserta").unwrap()["id"]
         .as_u64()
@@ -308,7 +309,7 @@ async fn drift_saat_ganti_berkas_dan_hapus_dokumen(app: Application) {
     let a = Usaha::utama().await.unwrap();
     let _http = pasang_ai(BALASAN_AI).await;
     let dok_id = unggah(&app, &user, a.id, "rundown.txt", ISI_RUNDOWN.as_bytes()).await;
-    ekstrak(&app, &user, dok_id).await.assert_ok();
+    ekstrak(&app, &user, dok_id).await.assert_status(202);
     let usulan = daftar_usulan(&app, &user, a.id).await;
     let uid = usulan.iter().find(|u| u["kunci"] == "kuota_peserta").unwrap()["id"]
         .as_u64()
@@ -362,7 +363,7 @@ async fn isolasi_ekstrak_antar_usaha(app: Application) {
     let b = usaha_lain().await;
     let _http = pasang_ai(BALASAN_AI).await;
     let dok_id = unggah(&app, &user, a.id, "rundown.txt", ISI_RUNDOWN.as_bytes()).await;
-    ekstrak(&app, &user, dok_id).await.assert_ok();
+    ekstrak(&app, &user, dok_id).await.assert_status(202);
 
     // Antrean usaha B kosong; fakta B kosong; placeholder B tidak teratasi.
     assert!(daftar_usulan(&app, &user, b.id).await.is_empty());
@@ -406,10 +407,9 @@ async fn ekstrak_selamatkan_terpotong_dan_perbaiki_kutipan(app: Application) {
     let dok_id = unggah(&app, &user, a.id, "harga.txt", ISI_DENGAN_HARGA.as_bytes()).await;
 
     let resp = ekstrak(&app, &user, dok_id).await;
-    resp.assert_ok();
+    resp.assert_status(202);
     // Hanya 1 usulan sah: biaya (terselamatkan + kutipannya diperbaiki).
     // Entri "tidak disebutkan" dibuang; objek terpotong tidak lolos.
-    assert_eq!(resp.json()["data"]["dibuat"], 1, "{}", resp.json());
     let usulan = daftar_usulan(&app, &user, a.id).await;
     assert_eq!(usulan.len(), 1);
     let biaya = &usulan[0];

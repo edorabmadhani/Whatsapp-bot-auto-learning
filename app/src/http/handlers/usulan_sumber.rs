@@ -57,10 +57,21 @@ pub async fn ekstrak_sumber(auth: Auth<User>, Params(id): Params<u64>, Valid(inp
         Ok(None) => return balasan::galat(404, "Dokumen tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Dokumen tidak bisa dibaca"),
     }
-    match ekstrak::ekstrak_dokumen(id, input.fokus.as_deref()).await {
-        Ok(dibuat) => balasan::ok(json!({ "dibuat": dibuat })).into_response(),
-        Err(pesan) => balasan::galat(422, &pesan),
+    // Pemeriksaan awal sinkron (dokumen siap + fungsi terpasang) agar
+    // pemilik langsung menerima 422 yang jujur; pekerjaan AI-nya sendiri
+    // berjalan sebagai job antrean di worker — request HTTP tidak
+    // menunggu model (batas middleware 30 detik).
+    if let Err(pesan) = ekstrak::pastikan_bisa_ekstrak(id).await {
+        return balasan::galat(422, &pesan);
     }
+    let fokus = input.fokus.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+    let _ = ekstrak::EkstrakSumberData {
+        dokumen_id: id,
+        fokus,
+    }
+    .dispatch()
+    .await;
+    (StatusCode::ACCEPTED, balasan::ok(json!({ "status": "diproses" }))).into_response()
 }
 
 // ---------- Antrean usulan ----------

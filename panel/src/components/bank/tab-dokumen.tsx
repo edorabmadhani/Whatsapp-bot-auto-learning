@@ -169,12 +169,14 @@ export function TabDokumen({ usahaId }: { usahaId: number | null }) {
     if (!ekstrakUntuk) return
     setSibuk(true)
     try {
-      const hasil = await minta<{ dibuat: number }>(`/api/dokumen/${ekstrakUntuk.id}/ekstrak-sumber`, {
+      await minta<{ status: string }>(`/api/dokumen/${ekstrakUntuk.id}/ekstrak-sumber`, {
         method: 'POST',
         body: JSON.stringify({ fokus: fokusEkstrak.trim() || null }),
       })
+      // Ekstraksi berjalan sebagai pekerjaan latar di server (respons
+      // 202) — usulan muncul di antrean begitu AI selesai membaca.
       toast.success(
-        `${hasil.dibuat} usulan fakta dibuat — periksa antrean “Usulan Ekstrak” di tab Sumber Data.`,
+        'Ekstraksi dimulai — usulan fakta akan muncul di antrean “Usulan Ekstrak” tab Sumber Data sebentar lagi.',
       )
       setEkstrakUntuk(null)
       setFokusEkstrak('')
