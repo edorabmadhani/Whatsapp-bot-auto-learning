@@ -16,7 +16,7 @@ use crate::http::balasan;
 use crate::http::handlers::masuk::superadmin;
 use crate::http::handlers::usaha::wajib_login;
 use crate::models::percakapan::dari_epoch;
-use crate::models::{OauthKlien, OauthKode, OauthToken, User, hash_token, saring_cakupan, SEMUA_CAKUPAN};
+use crate::models::{OauthKlien, OauthKode, OauthToken, SEMUA_CAKUPAN, User, hash_token, saring_cakupan};
 
 const KUNCI_SESI: &str = "oauth_persetujuan_mcp";
 const TTL_KODE_DETIK: i64 = 600;
@@ -152,16 +152,9 @@ pub async fn penemuan_server() -> Response {
 
 // ---------- Registrasi klien dinamis (RFC 7591) ----------
 
-#[laravel::input]
-#[validate(anyone)]
-pub struct DaftarKlien {
-    pub client_name: Option<String>,
-    #[validate(required)]
-    pub redirect_uris: Vec<String>,
-    pub scope: Option<String>,
-    pub grant_types: Option<Vec<String>>,
-    pub response_types: Option<Vec<String>>,
-}
+/// Batas registrasi per IP: 10 percobaan per jam. Registrasi bersifat
+/// terbuka (tanpa autentikasi) sesuai RFC 7591, jadi inilah remnya.
+const BATAS_DAFTAR_PER_JAM: u32 = 10;
 
 /// redirect_uri sah: https, atau http hanya untuk loopback (klien MCP
 /// lokal seperti MCP Inspector memakai callback localhost).
@@ -176,48 +169,136 @@ fn redirect_sah(uri: &str) -> bool {
     false
 }
 
-pub async fn daftar(Valid(input): Valid<DaftarKlien>) -> Response {
-    if input.redirect_uris.is_empty() {
-        return galat_oauth("invalid_redirect_uri", "redirect_uris tidak boleh kosong");
+fn galat_daftar(error: &str, deskripsi: &str) -> Response {
+    galat_oauth(error, deskripsi)
+}
+
+/// Registrasi TIDAK memakai Valid<> bawaan: kegagalan validasi framework
+/// untuk rute web membalas redirect 302, yang mematahkan klien DCR
+/// standar (temuan audit A2A 2026-12-05). Body JSON dibaca dan diperiksa
+/// manual di sini agar semua kegagalan berbentuk JSON RFC 7591.
+pub async fn daftar(request: Request) -> Response {
+    // Rate limit per IP lebih dulu, sebelum pekerjaan apa pun.
+    let kunci_batas = format!("oauth-register:{}", request.ip());
+    match laravel::rate_limit::attempt(&kunci_batas, laravel::rate_limit::Limit::per_hour(BATAS_DAFTAR_PER_JAM)).await {
+        Ok(Ok(_)) => {}
+        Ok(Err(e)) => {
+            let tunggu = e.retry_after().as_secs().max(1);
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                [(laravel::http::header::RETRY_AFTER, tunggu.to_string())],
+                Json(json!({
+                    "error": "rate_limited",
+                    "error_description": format!(
+                        "Terlalu banyak percobaan registrasi dari alamat ini; coba lagi dalam {tunggu} detik"
+                    ),
+                })),
+            )
+                .into_response();
+        }
+        // Cache bermasalah: jangan patahkan registrasi yang sah.
+        Err(_) => {}
     }
-    if let Some(buruk) = input.redirect_uris.iter().find(|u| !redirect_sah(u)) {
-        return galat_oauth(
+
+    let body: Value = match request.json::<Value>() {
+        Ok(v) if v.is_object() => v,
+        _ => {
+            return galat_daftar(
+                "invalid_client_metadata",
+                "Body harus objek JSON metadata klien (RFC 7591)",
+            );
+        }
+    };
+    let redirect_uris: Vec<String> = match body.get("redirect_uris") {
+        Some(Value::Array(items)) => {
+            let mut uris = Vec::new();
+            for item in items {
+                match item.as_str() {
+                    Some(s) if !s.is_empty() => uris.push(s.to_owned()),
+                    _ => {
+                        return galat_daftar(
+                            "invalid_redirect_uri",
+                            "redirect_uris harus array string yang tidak kosong",
+                        );
+                    }
+                }
+            }
+            uris
+        }
+        _ => {
+            return galat_daftar(
+                "invalid_redirect_uri",
+                "redirect_uris wajib ada dan berupa array string",
+            );
+        }
+    };
+    if redirect_uris.is_empty() {
+        return galat_daftar("invalid_redirect_uri", "redirect_uris tidak boleh kosong");
+    }
+    if let Some(buruk) = redirect_uris.iter().find(|u| !redirect_sah(u)) {
+        return galat_daftar(
             "invalid_redirect_uri",
             &format!("redirect_uri tidak sah (wajib https, atau http loopback): {buruk}"),
         );
     }
-    if let Some(jenis) = &input.grant_types {
-        if jenis
-            .iter()
-            .any(|g| g != "authorization_code" && g != "refresh_token")
-        {
-            return galat_oauth("invalid_client_metadata", "grant_types hanya authorization_code dan refresh_token");
+    if let Some(jenis) = body.get("grant_types") {
+        let sah = jenis.as_array().is_some_and(|a| {
+            a.iter()
+                .all(|g| matches!(g.as_str(), Some("authorization_code" | "refresh_token")))
+        });
+        if !sah {
+            return galat_daftar(
+                "invalid_client_metadata",
+                "grant_types hanya authorization_code dan refresh_token",
+            );
         }
     }
-    let nama = input
-        .client_name
-        .as_deref()
+    if let Some(jenis) = body.get("response_types") {
+        let sah = jenis
+            .as_array()
+            .is_some_and(|a| a.iter().all(|g| g.as_str() == Some("code")));
+        if !sah {
+            return galat_daftar("invalid_client_metadata", "response_types hanya code");
+        }
+    }
+    if let Some(n) = body.get("client_name") {
+        if !n.is_string() {
+            return galat_daftar("invalid_client_metadata", "client_name harus string");
+        }
+    }
+    if let Some(s) = body.get("scope") {
+        if !s.is_string() {
+            return galat_daftar("invalid_client_metadata", "scope harus string");
+        }
+    }
+    let nama = body
+        .get("client_name")
+        .and_then(Value::as_str)
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or("Klien MCP")
         .to_owned();
-    let cakupan = match input.scope.as_deref() {
+    let cakupan = match body.get("scope").and_then(Value::as_str) {
         Some(s) => {
             let hasil = saring_cakupan(s);
             if hasil.is_empty() {
-                return galat_oauth("invalid_scope", "scope tidak dikenal; gunakan mcp:baca mcp:tulis mcp:hapus");
+                return galat_daftar(
+                    "invalid_scope",
+                    "scope tidak dikenal; gunakan mcp:baca mcp:tulis mcp:hapus mcp:admin",
+                );
             }
             hasil.join(" ")
         }
         None => SEMUA_CAKUPAN.join(" "),
     };
     let client_id = format!("ultiwa_klien_{}", laravel::str::random(24));
-    let uris = serde_json::to_string(&input.redirect_uris).unwrap_or_else(|_| "[]".to_owned());
+    let uris = serde_json::to_string(&redirect_uris).unwrap_or_else(|_| "[]".to_owned());
     let dibuat = create!(OauthKlien {
         client_id: client_id.as_str(),
         nama: nama.as_str(),
         redirect_uris: uris.as_str(),
         cakupan: cakupan.as_str(),
+        terlindungi: false,
         dibuat_pada: laravel::now(),
     })
     .await;
@@ -254,7 +335,11 @@ async fn validasi_permintaan(request: &Request) -> Result<Permintaan, Response> 
     let uri = request.uri().to_string();
     let ambil = |k: &str| ambil_query(&uri, k);
     let Some(client_id) = ambil("client_id") else {
-        return Err(halaman_galat(400, "Permintaan tidak lengkap", "Parameter client_id wajib ada."));
+        return Err(halaman_galat(
+            400,
+            "Permintaan tidak lengkap",
+            "Parameter client_id wajib ada.",
+        ));
     };
     let klien = match OauthKlien::first_where(OauthKlien::client_id.eq(client_id.as_str())).await {
         Ok(Some(k)) if k.dicabut_pada.is_none() => k,
@@ -267,7 +352,11 @@ async fn validasi_permintaan(request: &Request) -> Result<Permintaan, Response> 
         }
     };
     let Some(redirect_uri) = ambil("redirect_uri") else {
-        return Err(halaman_galat(400, "Permintaan tidak lengkap", "Parameter redirect_uri wajib ada."));
+        return Err(halaman_galat(
+            400,
+            "Permintaan tidak lengkap",
+            "Parameter redirect_uri wajib ada.",
+        ));
     };
     if !klien.redirect_sah(&redirect_uri) {
         return Err(halaman_galat(
@@ -287,7 +376,10 @@ async fn validasi_permintaan(request: &Request) -> Result<Permintaan, Response> 
         lompat(&redirect_uri, &params).into_response()
     };
     if ambil("response_type").as_deref() != Some("code") {
-        return Err(gagal("unsupported_response_type", "Hanya response_type=code yang didukung"));
+        return Err(gagal(
+            "unsupported_response_type",
+            "Hanya response_type=code yang didukung",
+        ));
     }
     let Some(code_challenge) = ambil("code_challenge") else {
         return Err(gagal("invalid_request", "code_challenge (PKCE) wajib ada"));
@@ -302,12 +394,12 @@ async fn validasi_permintaan(request: &Request) -> Result<Permintaan, Response> 
     let diminta = ambil("scope").unwrap_or_else(|| klien.cakupan.clone());
     let hasil_saring = saring_cakupan(&diminta);
     let terdaftar: Vec<String> = klien.cakupan.split_whitespace().map(str::to_owned).collect();
-    let cakupan: Vec<String> = hasil_saring
-        .into_iter()
-        .filter(|c| terdaftar.contains(c))
-        .collect();
+    let cakupan: Vec<String> = hasil_saring.into_iter().filter(|c| terdaftar.contains(c)).collect();
     if cakupan.is_empty() {
-        return Err(gagal("invalid_scope", "scope yang diminta tidak termasuk cakupan klien"));
+        return Err(gagal(
+            "invalid_scope",
+            "scope yang diminta tidak termasuk cakupan klien",
+        ));
     }
     Ok(Permintaan {
         klien,
@@ -476,7 +568,7 @@ fn tantangan_s256(verifier: &str) -> String {
     base64url(&Sha256::digest(verifier.as_bytes()))
 }
 
-async fn terbitkan(klien_id: u64, user_id: u64, cakupan: &str) -> Result<Value, Response> {
+async fn terbitkan(klien_id: u64, user_id: u64, cakupan: &str, keluarga: &str) -> Result<Value, Response> {
     let akses = format!("ultiwa_oat_{}", laravel::str::random(48));
     let refresh = format!("ultiwa_ort_{}", laravel::str::random(48));
     let dibuat = create!(OauthToken {
@@ -485,6 +577,7 @@ async fn terbitkan(klien_id: u64, user_id: u64, cakupan: &str) -> Result<Value, 
         akses_hash: hash_token(&akses).as_str(),
         refresh_hash: Some(hash_token(&refresh).as_str()),
         cakupan: cakupan,
+        keluarga: Some(keluarga),
         kedaluwarsa_pada: dari_epoch(sekarang() + TTL_AKSES_DETIK),
         dibuat_pada: laravel::now(),
     })
@@ -534,12 +627,14 @@ pub async fn token(Valid(input): Valid<MintaToken>) -> Response {
                 return galat_oauth("invalid_grant", "code_verifier tidak cocok dengan code_challenge");
             }
             // Sekali pakai: tandai dipakai sebelum menerbitkan token.
+            // Pasangan token pertama memulai rumpun (keluarga) baru.
             let mut baris = baris;
             let _ = update!(baris {
                 dipakai_pada: Some(laravel::now())
             })
             .await;
-            match terbitkan(baris.klien_id, baris.user_id, &baris.cakupan).await {
+            let keluarga = format!("klg_{}", laravel::str::random(24));
+            match terbitkan(baris.klien_id, baris.user_id, &baris.cakupan, &keluarga).await {
                 Ok(v) => Json(v).into_response(),
                 Err(r) => r,
             }
@@ -553,6 +648,54 @@ pub async fn token(Valid(input): Valid<MintaToken>) -> Response {
                 _ => return galat_oauth("invalid_grant", "Refresh token tidak dikenal"),
             };
             if baris.dicabut_pada.is_some() {
+                // Deteksi pemakaian ulang: baris ini sudah dicabut TAPI
+                // ada penerusnya (pernah dirotasi) — refresh lama yang
+                // muncul lagi berarti bocor/disalahgunakan. Cabut
+                // seluruh rumpun token klien ini (RFC 6819 §5.2.2.3).
+                let rumpun = OauthToken::query()
+                    .filter(OauthToken::klien_id.eq(baris.klien_id))
+                    .get()
+                    .await
+                    .unwrap_or_default();
+                let keluarga = baris.keluarga.clone();
+                // Baris warisan tanpa keluarga: rumpun = semua token
+                // klien ini. Baris berkeluarga: hanya keluarga yang sama.
+                let sekeluarga: Vec<&OauthToken> = rumpun
+                    .iter()
+                    .filter(|t| match &keluarga {
+                        Some(k) => t.keluarga.as_ref() == Some(k),
+                        None => true,
+                    })
+                    .collect();
+                let ada_penerus = sekeluarga.iter().any(|t| t.id > baris.id);
+                if ada_penerus {
+                    let id_aktif: Vec<u64> = sekeluarga
+                        .iter()
+                        .filter(|t| t.dicabut_pada.is_none())
+                        .map(|t| t.id)
+                        .collect();
+                    for id in id_aktif {
+                        if let Ok(Some(mut t)) = OauthToken::find(id).await {
+                            let _ = update!(t {
+                                dicabut_pada: laravel::now()
+                            })
+                            .await;
+                        }
+                    }
+                    crate::log_error::catat(
+                        crate::log_error::PERINGATAN,
+                        crate::log_error::MCP,
+                        "Pemakaian ulang refresh token OAuth terdeteksi — seluruh rumpun token klien dicabut",
+                        Some(json!({ "klien_id": baris.klien_id, "token_id": baris.id })),
+                        None,
+                        None,
+                    )
+                    .await;
+                    return galat_oauth(
+                        "invalid_grant",
+                        "Refresh token sudah pernah dirotasi dan dipakai ulang — seluruh sesi klien dicabut, hubungkan ulang",
+                    );
+                }
                 return galat_oauth("invalid_grant", "Refresh token sudah dicabut");
             }
             if baris.dibuat_pada.as_second() + TTL_REFRESH_DETIK <= sekarang() {
@@ -567,18 +710,26 @@ pub async fn token(Valid(input): Valid<MintaToken>) -> Response {
                     return galat_oauth("invalid_grant", "client_id tidak cocok dengan refresh token");
                 }
             }
-            // Rotasi: baris lama dicabut, pasangan token baru diterbitkan.
+            // Rotasi: baris lama dicabut, pasangan token baru diterbitkan
+            // dalam rumpun (keluarga) yang sama.
+            let keluarga = baris
+                .keluarga
+                .clone()
+                .unwrap_or_else(|| format!("klg_{}", laravel::str::random(24)));
             let mut baris = baris;
             let _ = update!(baris {
                 dicabut_pada: Some(laravel::now())
             })
             .await;
-            match terbitkan(baris.klien_id, baris.user_id, &baris.cakupan).await {
+            match terbitkan(baris.klien_id, baris.user_id, &baris.cakupan, &keluarga).await {
                 Ok(v) => Json(v).into_response(),
                 Err(r) => r,
             }
         }
-        _ => galat_oauth("unsupported_grant_type", "grant_type harus authorization_code atau refresh_token"),
+        _ => galat_oauth(
+            "unsupported_grant_type",
+            "grant_type harus authorization_code atau refresh_token",
+        ),
     }
 }
 
@@ -619,6 +770,7 @@ pub async fn klien_index(auth: Auth<User>) -> Response {
             "nama": k.nama,
             "redirect_uris": k.daftar_redirect(),
             "cakupan": k.cakupan,
+            "terlindungi": k.terlindungi,
             "dibuat_pada": k.dibuat_pada.as_second(),
             "dicabut_pada": k.dicabut_pada.as_ref().map(|x| x.as_second()),
             "token": token_json,
@@ -637,7 +789,12 @@ pub async fn klien_cabut(auth: Auth<User>, Params(id): Params<u64>) -> Response 
         Err(_) => return balasan::galat(500, "Klien OAuth tidak bisa dibaca"),
     };
     if k.dicabut_pada.is_none() {
-        if update!(k { dicabut_pada: laravel::now() }).await.is_err() {
+        if update!(k {
+            dicabut_pada: laravel::now()
+        })
+        .await
+        .is_err()
+        {
             return balasan::galat(500, "Klien OAuth tidak bisa dicabut");
         }
     }
@@ -648,10 +805,45 @@ pub async fn klien_cabut(auth: Auth<User>, Params(id): Params<u64>) -> Response 
         .unwrap_or_default();
     for mut t in token {
         if t.dicabut_pada.is_none() {
-            let _ = update!(t { dicabut_pada: laravel::now() }).await;
+            let _ = update!(t {
+                dicabut_pada: laravel::now()
+            })
+            .await;
         }
     }
     StatusCode::NO_CONTENT.into_response()
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UbahTerlindungi {
+    #[validate(required)]
+    pub terlindungi: bool,
+}
+
+/// Panel: nyala/matikan status terlindungi satu klien OAuth. Klien
+/// terlindungi tidak bisa dicabut lewat MCP (hanya dari panel).
+pub async fn klien_terlindungi(
+    auth: Auth<User>,
+    Params(id): Params<u64>,
+    Valid(input): Valid<UbahTerlindungi>,
+) -> Response {
+    if let Err(r) = wajib_login(&auth).await {
+        return r;
+    }
+    let mut k = match OauthKlien::find(id).await {
+        Ok(Some(k)) => k,
+        Ok(None) => return balasan::galat(404, "Klien OAuth tidak ditemukan"),
+        Err(_) => return balasan::galat(500, "Klien OAuth tidak bisa dibaca"),
+    };
+    match update!(k {
+        terlindungi: input.terlindungi
+    })
+    .await
+    {
+        Ok(_) => balasan::ok(json!({ "id": id, "terlindungi": input.terlindungi })).into_response(),
+        Err(_) => balasan::galat(500, "Status terlindungi tidak bisa diubah"),
+    }
 }
 
 pub async fn token_cabut(auth: Auth<User>, Params(id): Params<u64>) -> Response {
@@ -664,7 +856,12 @@ pub async fn token_cabut(auth: Auth<User>, Params(id): Params<u64>) -> Response 
         Err(_) => return balasan::galat(500, "Token OAuth tidak bisa dibaca"),
     };
     if t.dicabut_pada.is_none() {
-        if update!(t { dicabut_pada: laravel::now() }).await.is_err() {
+        if update!(t {
+            dicabut_pada: laravel::now()
+        })
+        .await
+        .is_err()
+        {
             return balasan::galat(500, "Token OAuth tidak bisa dicabut");
         }
     }

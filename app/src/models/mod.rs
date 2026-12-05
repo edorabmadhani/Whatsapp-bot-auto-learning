@@ -4,6 +4,7 @@ mod fakta_sumber_data;
 mod fungsi_ai;
 mod grup;
 mod grup_sinonim;
+mod jadwal_latihan;
 mod jejak_mcp;
 mod jejak_provider;
 mod kata_kamus;
@@ -39,6 +40,7 @@ pub use fakta_sumber_data::FaktaSumberData;
 pub use fungsi_ai::{FUNGSI, FungsiAi};
 pub use grup::Grup;
 pub use grup_sinonim::GrupSinonim;
+pub use jadwal_latihan::JadwalLatihan;
 pub use jejak_mcp::JejakMcp;
 pub use jejak_provider::JejakProvider;
 pub use kata_kamus::KataKamus;
@@ -47,8 +49,8 @@ pub use log_autoreply::LogAutoreply;
 pub use log_error::LogError;
 pub use nomor::Nomor;
 pub use oauth_mcp::{
-    CAKUPAN_BACA, CAKUPAN_HAPUS, CAKUPAN_TULIS, OauthKlien, OauthKode, OauthToken, punya_cakupan, saring_cakupan,
-    SEMUA_CAKUPAN,
+    CAKUPAN_ADMIN, CAKUPAN_BACA, CAKUPAN_HAPUS, CAKUPAN_TULIS, OauthKlien, OauthKode, OauthToken, SEMUA_CAKUPAN,
+    punya_admin, punya_cakupan, saring_cakupan, tingkat_cakupan,
 };
 pub use pengaturan::{ModeJalur, ModeUsaha, Pengaturan, SetelanUltiwa, nomor_valid};
 pub use percakapan::Percakapan;

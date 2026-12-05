@@ -51,19 +51,14 @@ impl Aktor {
             // Token statis lama: "baca" hanya membaca; "baca+ubah" semua
             // tingkat (perilaku lama dipertahankan apa adanya).
             Aktor::Statis(t) => tingkat == Tingkat::Baca || t.cakupan == "baca+ubah",
-            Aktor::OAuth { token, .. } => {
-                crate::models::punya_cakupan(&token.cakupan, tingkat.cakupan_oauth())
-            }
+            Aktor::OAuth { token, .. } => crate::models::punya_cakupan(&token.cakupan, tingkat.cakupan_oauth()),
         }
     }
 
     fn pesan_tolak(&self, tingkat: Tingkat) -> String {
         match self {
             Aktor::Statis(_) => "Token ini hanya boleh membaca".to_owned(),
-            Aktor::OAuth { .. } => format!(
-                "Token OAuth tidak punya cakupan {}",
-                tingkat.cakupan_oauth()
-            ),
+            Aktor::OAuth { .. } => format!("Token OAuth tidak punya cakupan {}", tingkat.cakupan_oauth()),
         }
     }
 
@@ -85,24 +80,30 @@ impl Aktor {
     }
 }
 
-async fn otentikasi(mentah: &str) -> Option<Aktor> {
+/// Otentikasi pemanggil; Err berisi pesan yang jelas untuk penolakan
+/// (dibedakan: dicabut vs kedaluwarsa vs tidak dikenal).
+async fn otentikasi(mentah: &str) -> Result<Aktor, &'static str> {
     if let Ok(Some(t)) = TokenMcp::first_where(TokenMcp::hash.eq(hash_token(mentah).as_str())).await {
-        if t.dicabut_pada.is_none() {
-            return Some(Aktor::Statis(t));
+        if t.dicabut_pada.is_some() {
+            return Err("Token MCP sudah dicabut");
         }
-        return None;
+        if t.kedaluwarsa() {
+            return Err("Token MCP sudah kedaluwarsa — buat token baru di panel Kunci API");
+        }
+        return Ok(Aktor::Statis(t));
     }
     if let Ok(Some(t)) = OauthToken::dari_akses(mentah).await {
         if !t.berlaku() {
-            return None;
+            return Err("Token OAuth sudah kedaluwarsa atau dicabut — hubungkan ulang");
         }
         if let Ok(Some(k)) = OauthKlien::find(t.klien_id).await {
             if k.dicabut_pada.is_none() {
-                return Some(Aktor::OAuth { token: t, klien: k });
+                return Ok(Aktor::OAuth { token: t, klien: k });
             }
         }
+        return Err("Klien OAuth sudah dicabut");
     }
-    None
+    Err("Token MCP tidak valid")
 }
 
 fn tak_sah(pesan: &str) -> Response {
@@ -113,7 +114,7 @@ fn tak_sah(pesan: &str) -> Response {
         [(
             laravel::http::header::WWW_AUTHENTICATE,
             format!(
-                "Bearer resource_metadata=\"{dasar}/.well-known/oauth-protected-resource\", scope=\"mcp:baca mcp:tulis mcp:hapus\""
+                "Bearer resource_metadata=\"{dasar}/.well-known/oauth-protected-resource\", scope=\"mcp:baca mcp:tulis mcp:hapus mcp:admin\""
             ),
         )],
         Json(json!({ "success": false, "data": null, "message": pesan })),
@@ -121,26 +122,34 @@ fn tak_sah(pesan: &str) -> Response {
         .into_response()
 }
 
-/// Ringkas argumen tool untuk jejak audit: nomor telepon disamarkan,
-/// nilai rahasia (api_key/token/secret) disembunyikan, string panjang
-/// dipotong, hasil dibatasi 300 karakter.
+/// MCP hanya menerima POST; metode lain (probing klien, health check
+/// keliru) dijawab 405 dengan Allow: POST secara eksplisit.
+pub async fn metode_salah() -> Response {
+    (
+        StatusCode::METHOD_NOT_ALLOWED,
+        [(laravel::http::header::ALLOW, "POST")],
+        Json(json!({
+            "success": false,
+            "data": null,
+            "message": "Server MCP hanya menerima POST",
+        })),
+    )
+        .into_response()
+}
+
+/// Ringkas argumen tool untuk jejak audit: nilai rahasia disamarkan
+/// rekursif dengan helper yang sama seperti log_error
+/// (`samarkan_konteks`: token/api_key/secret/authorization/dll →
+/// `****` + 4 karakter terakhir, termasuk di objek/array bersarang),
+/// nomor telepon disamarkan, string panjang dipotong, hasil dibatasi
+/// 300 karakter.
 fn ringkas_argumen(arg: &Value) -> String {
-    fn rahasia(kunci: &str) -> bool {
-        let k = kunci.to_lowercase();
-        k.contains("api_key")
-            || k.contains("secret")
-            || k.contains("password")
-            || k.contains("sandi")
-            || k == "token"
-    }
     fn samarkan(v: &Value) -> Value {
         match v {
             Value::Object(peta) => Value::Object(
                 peta.iter()
                     .map(|(k, x)| {
-                        let nilai = if rahasia(k) && x.is_string() {
-                            json!("****")
-                        } else if matches!(k.as_str(), "kontak" | "nomor" | "tujuan" | "telepon")
+                        let nilai = if matches!(k.as_str(), "kontak" | "nomor" | "tujuan" | "telepon")
                             && x.as_str().is_some()
                         {
                             json!(samarkan_nomor(x.as_str().unwrap()))
@@ -176,7 +185,8 @@ fn ringkas_argumen(arg: &Value) -> String {
     fn v_clone(s: &str) -> Value {
         json!(s)
     }
-    let teks = samarkan(arg).to_string();
+    let aman = crate::log_error::samarkan_konteks(arg);
+    let teks = samarkan(&aman).to_string();
     if teks.len() > 300 {
         teks.chars().take(300).collect()
     } else {
@@ -201,14 +211,86 @@ async fn catat_jejak(aktor: &Aktor, tool: &str, arg: &Value, hasil: &str) {
     .await;
 }
 
+/// Validasi anti-placeholder untuk `alasan` (audit A2A 2026-12-05):
+/// alasan wajib bermakna. Konservatif — hanya menolak yang jelas
+/// placeholder: kurang dari 3 karakter, kata uji yang persis
+/// ("test"/"coba"/"asdf"), atau satu karakter yang diulang
+/// ("aaa", "---", "..."). Alasan pendek yang nyata (mis. "fix",
+/// "uji") tetap lolos.
+fn alasan_sah(mentah: &str) -> bool {
+    let t = mentah.trim();
+    if t.chars().count() < 3 {
+        return false;
+    }
+    let kecil = t.to_lowercase();
+    if matches!(kecil.as_str(), "test" | "coba" | "asdf") {
+        return false;
+    }
+    let pertama = t.chars().next().unwrap();
+    !t.chars().all(|c| c == pertama)
+}
+
+/// Tool control-plane pencabutan kredensial. Selain tingkat Hapus,
+/// keduanya menuntut penjagaan ekstra (lihat `periksa_cabut`).
+const TOOL_CABUT: [&str; 2] = ["cabut_token_mcp", "cabut_klien_oauth"];
+
+/// Penjagaan tool pencabutan (audit A2A 2026-12-05, temuan risiko
+/// tertinggi kedua):
+/// 1. Wajib cakupan mcp:admin — token statis tidak pernah memilikinya,
+///    jadi pencabutan lewat token statis selalu ditolak di sini.
+/// 2. Kredensial `terlindungi` tidak bisa dicabut lewat MCP sama
+///    sekali (panel saja).
+/// 3. Non-eskalasi: tingkat hak data sasaran tidak boleh melebihi
+///    tingkat hak data pemanggil (mcp:admin bukan hak data).
+async fn periksa_cabut(aktor: &Aktor, nama: &str, arg: &Value) -> Result<(), String> {
+    let (tingkat_aktor, admin) = match aktor {
+        Aktor::OAuth { token, .. } => (
+            crate::models::tingkat_cakupan(&token.cakupan),
+            crate::models::punya_admin(&token.cakupan),
+        ),
+        Aktor::Statis(t) => (t.tingkat(), false),
+    };
+    if !admin {
+        return Err(
+            "Tool pencabutan kredensial butuh cakupan mcp:admin — cabut kredensial dari panel Kunci API".to_owned(),
+        );
+    }
+    if nama == "cabut_token_mcp" {
+        if let Some(id) = arg.get("token_id").and_then(Value::as_u64)
+            && let Ok(Some(t)) = TokenMcp::find(id).await
+        {
+            if t.terlindungi {
+                return Err("Token ini terlindungi — pencabutan hanya bisa dari panel Kunci API".to_owned());
+            }
+            if t.tingkat() > tingkat_aktor {
+                return Err("Ditolak oleh aturan non-eskalasi: token sasaran lebih berhak dari pemanggil".to_owned());
+            }
+        }
+    }
+    if nama == "cabut_klien_oauth" {
+        if let Some(id) = arg.get("klien_id").and_then(Value::as_u64)
+            && let Ok(Some(k)) = OauthKlien::find(id).await
+        {
+            if k.terlindungi {
+                return Err("Klien ini terlindungi — pencabutan hanya bisa dari panel Kunci API".to_owned());
+            }
+            if crate::models::tingkat_cakupan(&k.cakupan) > tingkat_aktor {
+                return Err("Ditolak oleh aturan non-eskalasi: klien sasaran lebih berhak dari pemanggil".to_owned());
+            }
+        }
+    }
+    Ok(())
+}
+
 pub async fn tangani(rpc: ValidRequest<PanggilanRpc>) -> Response {
     let request = rpc.request();
     let Some(token_mentah) = request.bearer_token().map(str::to_owned) else {
         return tak_sah("Token MCP tidak ada");
     };
 
-    let Some(mut aktor) = otentikasi(&token_mentah).await else {
-        return tak_sah("Token MCP tidak valid");
+    let mut aktor = match otentikasi(&token_mentah).await {
+        Ok(a) => a,
+        Err(pesan) => return tak_sah(pesan),
     };
     aktor.sentuh().await;
 
@@ -234,6 +316,24 @@ pub async fn tangani(rpc: ValidRequest<PanggilanRpc>) -> Response {
                 catat_jejak(&aktor, nama, &arg, "gagal").await;
                 return rpc_galat(&id, -32602, "Tool tidak dikenal");
             };
+            // Tool pencabutan kredensial: penjagaan mcp:admin +
+            // terlindungi + non-eskalasi diperiksa PALING AWAL (bahkan
+            // sebelum tingkat), agar penolakannya spesifik.
+            if TOOL_CABUT.contains(&nama) {
+                if let Err(pesan) = periksa_cabut(&aktor, nama, &arg).await {
+                    catat_jejak(&aktor, nama, &arg, "gagal").await;
+                    crate::log_error::catat(
+                        crate::log_error::PERINGATAN,
+                        crate::log_error::MCP,
+                        &format!("Pencabutan lewat MCP ditolak pada {nama}: {pesan}"),
+                        Some(json!({ "tool": nama, "pemanggil": aktor.nama() })),
+                        None,
+                        None,
+                    )
+                    .await;
+                    return rpc_galat(&id, -32001, &pesan);
+                }
+            }
             if !aktor.boleh(alat.tingkat) {
                 catat_jejak(&aktor, nama, &arg, "gagal").await;
                 crate::log_error::catat(
@@ -248,20 +348,37 @@ pub async fn tangani(rpc: ValidRequest<PanggilanRpc>) -> Response {
                 return rpc_galat(&id, -32001, &aktor.pesan_tolak(alat.tingkat));
             }
             // Semua tool ubah/hapus wajib `alasan` — tercatat di jejak audit.
-            if alat.ubah()
-                && arg
-                    .get("alasan")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .unwrap_or("")
-                    .is_empty()
-            {
-                catat_jejak(&aktor, nama, &arg, "gagal").await;
-                return rpc_galat(&id, -32602, "Argumen alasan wajib diisi untuk tool ini");
+            if alat.ubah() {
+                let alasan = arg.get("alasan").and_then(Value::as_str).unwrap_or("");
+                if alasan.trim().is_empty() {
+                    catat_jejak(&aktor, nama, &arg, "gagal").await;
+                    return rpc_galat(&id, -32602, "Argumen alasan wajib diisi untuk tool ini");
+                }
+                if !alasan_sah(alasan) {
+                    catat_jejak(&aktor, nama, &arg, "gagal").await;
+                    return rpc_galat(
+                        &id,
+                        -32602,
+                        "Argumen alasan tidak sah: tulis alasan yang jelas (bukan placeholder seperti \"test\" atau \"coba\")",
+                    );
+                }
             }
             match (alat.panggil)(arg.clone()).await {
                 Ok(hasil) => {
                     catat_jejak(&aktor, nama, &arg, "ok").await;
+                    // Pencabutan yang berhasil selalu terlihat pemilik:
+                    // selain jejak, tulis peringatan di Log Error.
+                    if TOOL_CABUT.contains(&nama) {
+                        crate::log_error::catat(
+                            crate::log_error::PERINGATAN,
+                            crate::log_error::MCP,
+                            &format!("Kredensial dicabut lewat MCP oleh {}", aktor.nama()),
+                            Some(json!({ "tool": nama, "pemanggil": aktor.nama(), "argumen": arg })),
+                            None,
+                            None,
+                        )
+                        .await;
+                    }
                     rpc_ok(
                         &id,
                         json!({

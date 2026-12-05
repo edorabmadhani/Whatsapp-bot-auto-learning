@@ -2,9 +2,9 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    autoreply, bank, dokumen, fungsi_ai, gateway_internal, grup, kirim, latihan, log_error, masuk, mcp, nomor, oauth_mcp,
-    pengaturan, percakapan, provider_ai, report, ringkasan, sinonim, sumber_data, tautan, template, token_mcp,
-    usaha, usulan_sumber, webhook_kirim,
+    autoreply, bank, dokumen, fungsi_ai, gateway_internal, grup, jadwal_latihan, kirim, latihan, log_error, masuk, mcp,
+    nomor, oauth_mcp, pengaturan, percakapan, provider_ai, report, ringkasan, sinonim, sumber_data, tautan, template,
+    token_mcp, usaha, usulan_sumber, webhook_kirim,
 };
 
 async fn spa_index() -> Response {
@@ -92,6 +92,10 @@ pub fn routes(route: &mut Router) {
     route.get("/api/latihan/{id}", latihan::show);
     route.post("/api/latihan/{id}/usulan/{usulan_id}/setujui", latihan::setujui);
     route.post("/api/latihan/{id}/usulan/{usulan_id}/tolak", latihan::tolak);
+    route.get("/api/jadwal-latihan", jadwal_latihan::index);
+    route.post("/api/jadwal-latihan", jadwal_latihan::store);
+    route.patch("/api/jadwal-latihan/{id}", jadwal_latihan::update);
+    route.delete("/api/jadwal-latihan/{id}", jadwal_latihan::destroy);
     route.get("/api/serah-terima", autoreply::serah_index);
     route.get("/api/grup", grup::index);
     route.post("/api/grup/sinkron", grup::sinkron);
@@ -128,6 +132,7 @@ pub fn routes(route: &mut Router) {
     route.delete("/api/kirim/{id}", kirim::destroy);
     route.post("/api/mcp/token", token_mcp::store);
     route.get("/api/mcp/token", token_mcp::index);
+    route.patch("/api/mcp/token/{id}", token_mcp::terlindungi);
     route.delete("/api/mcp/token/{id}", token_mcp::destroy);
     // OAuth 2.1 untuk MCP: discovery (RFC 9728/8414), registrasi dinamis
     // (RFC 7591), authorize + persetujuan superadmin, token (PKCE S256).
@@ -137,6 +142,7 @@ pub fn routes(route: &mut Router) {
     route.get("/api/oauth/permintaan", oauth_mcp::permintaan);
     route.post("/api/oauth/keputusan", oauth_mcp::keputusan);
     route.get("/api/oauth/klien", oauth_mcp::klien_index);
+    route.patch("/api/oauth/klien/{id}", oauth_mcp::klien_terlindungi);
     route.delete("/api/oauth/klien/{id}", oauth_mcp::klien_cabut);
     route.delete("/api/oauth/token/{id}", oauth_mcp::token_cabut);
     route
@@ -157,6 +163,9 @@ pub fn routes(route: &mut Router) {
     route
         .post("/mcp", mcp::tangani)
         .without_middleware::<PreventRequestForgery>();
+    // MCP bersifat POST-only; metode lain dijawab 405 + Allow: POST
+    // secara eksplisit (bukan halaman SPA dari fallback).
+    route.get("/mcp", mcp::metode_salah);
 
     route
         .fallback(|request: Request| async move {

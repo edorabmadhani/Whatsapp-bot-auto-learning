@@ -21,7 +21,9 @@ async fn panggil(app: &Application, token: &str, nama: &str, arg: Value) -> Valu
     let resp = app
         .post("/mcp")
         .header("authorization", &format!("Bearer {token}"))
-        .json(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": nama, "arguments": arg } }))
+        .json(
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": nama, "arguments": arg } }),
+        )
         .await;
     resp.assert_ok();
     resp.json()
@@ -481,9 +483,7 @@ async fn sapuan_crud_semua_resource(app: Application) {
     })
     .await
     .unwrap();
-    let daftar = hasil(
-        &panggil(&app, &token, "daftar_usulan_bank", json!({ "sesi_id": sesi.id })).await,
-    );
+    let daftar = hasil(&panggil(&app, &token, "daftar_usulan_bank", json!({ "sesi_id": sesi.id })).await);
     assert_eq!(daftar["usulan"].as_array().unwrap().len(), 1);
     hasil(
         &panggil(
@@ -524,7 +524,10 @@ async fn sapuan_crud_semua_resource(app: Application) {
 
     // Jejak: semua panggilan ubah tercatat ok, rahasia tidak bocor ke jejak.
     let jejak = JejakMcp::query().get().await.unwrap();
-    assert!(jejak.iter().filter(|j| j.hasil == "ok").count() >= 20, "jejak ok harus banyak");
+    assert!(
+        jejak.iter().filter(|j| j.hasil == "ok").count() >= 20,
+        "jejak ok harus banyak"
+    );
     assert!(
         jejak
             .iter()
@@ -541,14 +544,37 @@ async fn sapuan_crud_semua_resource(app: Application) {
 async fn mutasi_tanpa_alasan_ditolak(app: Application) {
     let user = User::factory().create().await.unwrap();
     let token = buat_token(&app, &user).await;
+    let body = panggil(&app, &token, "tambah_template", json!({ "nama": "x", "isi": "y" })).await;
+    assert_eq!(body["error"]["code"], json!(-32602), "{body}");
+    let jejak = JejakMcp::query().get().await.unwrap();
+    assert!(jejak.iter().any(|j| j.tool == "tambah_template" && j.hasil == "gagal"));
+}
+
+#[laravel::test]
+async fn mutasi_alasan_placeholder_ditolak(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let token = buat_token(&app, &user).await;
+    for alasan in ["test", "coba", "asdf", "aaa", "---", "x"] {
+        let body = panggil(
+            &app,
+            &token,
+            "tambah_template",
+            json!({ "nama": "x", "isi": "y", "alasan": alasan }),
+        )
+        .await;
+        assert_eq!(
+            body["error"]["code"],
+            json!(-32602),
+            "alasan {alasan:?} harus ditolak: {body}"
+        );
+    }
+    // Alasan pendek yang nyata tetap lolos.
     let body = panggil(
         &app,
         &token,
         "tambah_template",
-        json!({ "nama": "x", "isi": "y" }),
+        json!({ "nama": "Sapaan", "isi": "Halo kak", "alasan": "uji" }),
     )
     .await;
-    assert_eq!(body["error"]["code"], json!(-32602), "{body}");
-    let jejak = JejakMcp::query().get().await.unwrap();
-    assert!(jejak.iter().any(|j| j.tool == "tambah_template" && j.hasil == "gagal"));
+    assert!(body["result"].is_object(), "alasan 'uji' harus lolos: {body}");
 }

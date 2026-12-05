@@ -11,10 +11,10 @@ use serde_json::{Value, json};
 use super::ringkasan::samarkan_nomor;
 use crate::mcp::{AlatDef, Tingkat};
 use crate::models::{
-    BankJawaban, DokumenPengetahuan, FaktaSumberData, FungsiAi, Grup, GrupSinonim, KataKamus, ModeJalur,
+    BankJawaban, DokumenPengetahuan, FUNGSI, FaktaSumberData, FungsiAi, Grup, GrupSinonim, KataKamus, ModeJalur,
     ModeUsaha, Nomor, OauthKlien, OauthToken, Pengaturan, Percakapan, PertanyaanTakTerjawab, PotonganDokumen,
     ProviderAi, ReportGrup, SesiLatihan, SumberData, TemplatePesan, TokenMcp, Usaha, UsulanBank, UsulanSinonim,
-    UsulanSumberData, FUNGSI, nomor_valid, samarkan,
+    UsulanSumberData, nomor_valid, samarkan,
 };
 
 fn galat(pesan: &str) -> laravel::Error {
@@ -39,11 +39,9 @@ fn arg_bool(arg: &Value, kunci: &str) -> Option<bool> {
 }
 
 fn arg_arr(arg: &Value, kunci: &str) -> Option<Vec<String>> {
-    arg.get(kunci).and_then(Value::as_array).map(|a| {
-        a.iter()
-            .filter_map(|v| v.as_str().map(str::to_owned))
-            .collect()
-    })
+    arg.get(kunci)
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
 }
 
 fn wajib_alasan(arg: &Value) -> laravel::Result<()> {
@@ -76,6 +74,7 @@ fn nomor_json(n: &Nomor) -> Value {
         "id": n.id, "nomor": samarkan_nomor(&n.nomor), "jalur": n.jalur,
         "status": n.status, "usaha_id": n.usaha_id, "label": n.label,
         "auto_reply": n.auto_reply, "dipakai_sistem_lama": n.dipakai_sistem_lama,
+        "aktif": n.aktif,
     })
 }
 
@@ -187,9 +186,7 @@ pub async fn hapus_usaha(arg: Value) -> laravel::Result<Value> {
 
 pub async fn baca_nomor(arg: Value) -> laravel::Result<Value> {
     let id = arg_u64(&arg, "nomor_id")?;
-    let n = Nomor::find(id)
-        .await?
-        .ok_or_else(|| galat("nomor tidak ditemukan"))?;
+    let n = Nomor::find(id).await?.ok_or_else(|| galat("nomor tidak ditemukan"))?;
     Ok(nomor_json(&n))
 }
 
@@ -259,9 +256,7 @@ fn pesan_gateway(e: crate::gateway::GalatGateway) -> String {
 pub async fn ubah_nomor(arg: Value) -> laravel::Result<Value> {
     wajib_alasan(&arg)?;
     let id = arg_u64(&arg, "nomor_id")?;
-    let mut n = Nomor::find(id)
-        .await?
-        .ok_or_else(|| galat("nomor tidak ditemukan"))?;
+    let mut n = Nomor::find(id).await?.ok_or_else(|| galat("nomor tidak ditemukan"))?;
     if let Some(uid) = arg.get("usaha_id").and_then(Value::as_u64) {
         wajib_usaha(uid).await?;
         update!(n { usaha_id: Some(uid) }).await?;
@@ -281,15 +276,16 @@ pub async fn ubah_nomor(arg: Value) -> laravel::Result<Value> {
         }
         update!(n { auto_reply: v }).await?;
     }
+    if let Some(v) = arg_bool(&arg, "aktif") {
+        update!(n { aktif: v }).await?;
+    }
     Ok(nomor_json(&n))
 }
 
 pub async fn hapus_nomor(arg: Value) -> laravel::Result<Value> {
     wajib_alasan(&arg)?;
     let id = arg_u64(&arg, "nomor_id")?;
-    let n = Nomor::find(id)
-        .await?
-        .ok_or_else(|| galat("nomor tidak ditemukan"))?;
+    let n = Nomor::find(id).await?.ok_or_else(|| galat("nomor tidak ditemukan"))?;
     if n.jalur != "unofficial" {
         return Err(galat(
             "Nomor official tidak dihapus dari sini — hapus koneksi Kirim-nya di panel",
@@ -396,7 +392,10 @@ pub async fn ubah_provider(arg: Value) -> laravel::Result<Value> {
         update!(p { metode_auth: metode }).await?;
     }
     if let Some(preset) = arg_str(&arg, "jenis_preset") {
-        update!(p { jenis_preset: Some(preset) }).await?;
+        update!(p {
+            jenis_preset: Some(preset)
+        })
+        .await?;
     }
     if let Some(base) = arg.get("base_url") {
         let nilai = base.as_str().map(str::trim).filter(|s| !s.is_empty());
@@ -620,11 +619,7 @@ pub async fn daftar_fakta(arg: Value) -> laravel::Result<Value> {
     if let Some(uid) = arg.get("usaha_id").and_then(Value::as_u64) {
         q = q.filter(FaktaSumberData::usaha_id.eq(uid));
     }
-    let semua = q
-        .order_by(FaktaSumberData::id.asc())
-        .limit(batas(&arg))
-        .get()
-        .await?;
+    let semua = q.order_by(FaktaSumberData::id.asc()).limit(batas(&arg)).get().await?;
     Ok(json!({ "fakta": semua.iter().map(fakta_json).collect::<Vec<_>>() }))
 }
 
@@ -678,11 +673,7 @@ pub async fn daftar_usulan_sumber(arg: Value) -> laravel::Result<Value> {
     if let Some(st) = arg_str(&arg, "status") {
         q = q.filter(UsulanSumberData::status.eq(st.to_owned()));
     }
-    let semua = q
-        .order_by(UsulanSumberData::id.desc())
-        .limit(batas(&arg))
-        .get()
-        .await?;
+    let semua = q.order_by(UsulanSumberData::id.desc()).limit(batas(&arg)).get().await?;
     Ok(json!({ "usulan": semua.iter().map(usulan_sumber_json).collect::<Vec<_>>() }))
 }
 
@@ -738,10 +729,7 @@ pub async fn setujui_usulan_sumber(arg: Value) -> laravel::Result<Value> {
                     .filter(|s| !s.is_empty())
                     .ok_or_else(|| galat("kunci_baru wajib diisi untuk konflik nama_baru"))?;
                 let tabrakan = FaktaSumberData::query()
-                    .filter(
-                        FaktaSumberData::usaha_id.eq(u.usaha_id)
-                            & FaktaSumberData::kunci.eq(kunci_baru.as_str()),
-                    )
+                    .filter(FaktaSumberData::usaha_id.eq(u.usaha_id) & FaktaSumberData::kunci.eq(kunci_baru.as_str()))
                     .count()
                     .await
                     .unwrap_or(0);
@@ -862,7 +850,9 @@ pub async fn proses_ulang_dokumen(arg: Value) -> laravel::Result<Value> {
         alasan_gagal: None::<&str>,
     })
     .await?;
-    let _ = crate::pengetahuan::proses::ProsesDokumen { dokumen_id: id }.dispatch().await;
+    let _ = crate::pengetahuan::proses::ProsesDokumen { dokumen_id: id }
+        .dispatch()
+        .await;
     let segar = DokumenPengetahuan::find(id).await?.unwrap_or(d);
     Ok(dokumen_json(&segar))
 }
@@ -925,8 +915,15 @@ pub async fn ubah_sinonim(arg: Value) -> laravel::Result<Value> {
     }
     if let Some(daftar) = arg_arr(&arg, "varian_typo") {
         let varian = bersihkan_kata(&daftar);
-        let nilai = if varian.is_empty() { None } else { Some(kata_json(&varian)) };
-        update!(g { varian_typo: nilai.as_deref() }).await?;
+        let nilai = if varian.is_empty() {
+            None
+        } else {
+            Some(kata_json(&varian))
+        };
+        update!(g {
+            varian_typo: nilai.as_deref()
+        })
+        .await?;
     }
     if let Some(aktif) = arg_bool(&arg, "aktif") {
         update!(g { aktif: aktif }).await?;
@@ -986,11 +983,7 @@ pub async fn daftar_usulan_sinonim(arg: Value) -> laravel::Result<Value> {
     if let Some(st) = arg_str(&arg, "status") {
         q = q.filter(UsulanSinonim::status.eq(st.to_owned()));
     }
-    let semua = q
-        .order_by(UsulanSinonim::id.desc())
-        .limit(batas(&arg))
-        .get()
-        .await?;
+    let semua = q.order_by(UsulanSinonim::id.desc()).limit(batas(&arg)).get().await?;
     Ok(json!({ "usulan": semua.iter().map(usulan_sinonim_json).collect::<Vec<_>>() }))
 }
 
@@ -1115,7 +1108,10 @@ pub async fn aksi_tak_terjawab(arg: Value) -> laravel::Result<Value> {
                 dibuat_pada: laravel::now(),
             })
             .await?;
-            update!(t { status: "sudah_dipetakan" }).await?;
+            update!(t {
+                status: "sudah_dipetakan"
+            })
+            .await?;
             let _ = crate::pengetahuan::tambang::segarkan_status_grup(usaha_id).await;
         }
         "petakan" => {
@@ -1132,7 +1128,10 @@ pub async fn aksi_tak_terjawab(arg: Value) -> laravel::Result<Value> {
             }
             let kata_s = kata_json(&kata);
             update!(g { kata: kata_s.as_str() }).await?;
-            update!(t { status: "sudah_dipetakan" }).await?;
+            update!(t {
+                status: "sudah_dipetakan"
+            })
+            .await?;
             let _ = crate::pengetahuan::tambang::segarkan_status_grup(usaha_id).await;
         }
         "bank" => {
@@ -1146,7 +1145,10 @@ pub async fn aksi_tak_terjawab(arg: Value) -> laravel::Result<Value> {
                 dibuat_pada: laravel::now(),
             })
             .await?;
-            update!(t { status: "sudah_dipetakan" }).await?;
+            update!(t {
+                status: "sudah_dipetakan"
+            })
+            .await?;
         }
         lain => return Err(galat(&format!("aksi {lain} tidak dikenal"))),
     }
@@ -1160,11 +1162,7 @@ pub async fn daftar_template(arg: Value) -> laravel::Result<Value> {
     if let Some(uid) = arg.get("usaha_id").and_then(Value::as_u64) {
         q = q.filter(TemplatePesan::usaha_id.eq(uid));
     }
-    let semua = q
-        .order_by(TemplatePesan::id.asc())
-        .limit(batas(&arg))
-        .get()
-        .await?;
+    let semua = q.order_by(TemplatePesan::id.asc()).limit(batas(&arg)).get().await?;
     Ok(json!({ "template": semua.iter().map(template_json).collect::<Vec<_>>() }))
 }
 
@@ -1258,9 +1256,7 @@ fn jam_valid(s: &str) -> bool {
 pub async fn ubah_grup(arg: Value) -> laravel::Result<Value> {
     wajib_alasan(&arg)?;
     let id = arg_u64(&arg, "grup_id")?;
-    let mut g = Grup::find(id)
-        .await?
-        .ok_or_else(|| galat("grup tidak ditemukan"))?;
+    let mut g = Grup::find(id).await?.ok_or_else(|| galat("grup tidak ditemukan"))?;
     if arg_bool(&arg, "lepas_usaha") == Some(true) {
         update!(g { usaha_id: None::<u64> }).await?;
     } else if let Some(uid) = arg.get("usaha_id").and_then(Value::as_u64) {
@@ -1272,7 +1268,12 @@ pub async fn ubah_grup(arg: Value) -> laravel::Result<Value> {
     }
     if let Some(jam) = arg.get("jam_terbit") {
         match jam.as_str().map(str::trim) {
-            Some("") | None => update!(g { jam_terbit: None::<String> }).await?,
+            Some("") | None => {
+                update!(g {
+                    jam_terbit: None::<String>
+                })
+                .await?
+            }
             Some(j) if jam_valid(j) => update!(g { jam_terbit: Some(j) }).await?,
             Some(_) => return Err(galat("jam_terbit harus format HH:MM")),
         }
@@ -1393,15 +1394,14 @@ pub async fn baca_pengaturan(_arg: Value) -> laravel::Result<Value> {
 pub async fn ubah_pengaturan(arg: Value) -> laravel::Result<Value> {
     wajib_alasan(&arg)?;
     if let Some(v) = arg_str(&arg, "mode_jalur") {
-        let mode = ModeJalur::parse(v)
-            .ok_or_else(|| galat("mode_jalur harus salah satu dari: cloud, baileys, campuran"))?;
+        let mode =
+            ModeJalur::parse(v).ok_or_else(|| galat("mode_jalur harus salah satu dari: cloud, baileys, campuran"))?;
         Pengaturan::simpan("mode_jalur", mode.as_str())
             .await
             .map_err(|_| galat("Pengaturan tidak bisa disimpan"))?;
     }
     if let Some(v) = arg_str(&arg, "mode_usaha") {
-        let mode = ModeUsaha::parse(v)
-            .ok_or_else(|| galat("mode_usaha harus salah satu dari: satu, multi"))?;
+        let mode = ModeUsaha::parse(v).ok_or_else(|| galat("mode_usaha harus salah satu dari: satu, multi"))?;
         Pengaturan::simpan("mode_usaha", mode.as_str())
             .await
             .map_err(|_| galat("Pengaturan tidak bisa disimpan"))?;
@@ -1450,6 +1450,8 @@ pub async fn daftar_token_mcp(_arg: Value) -> laravel::Result<Value> {
     Ok(json!({
         "token": semua.iter().map(|t| json!({
             "id": t.id, "nama": t.nama, "cakupan": t.cakupan,
+            "kedaluwarsa_pada": t.kedaluwarsa_pada.as_ref().map(|x| x.as_second()),
+            "terlindungi": t.terlindungi,
             "terakhir_dipakai_pada": t.terakhir_dipakai_pada.as_ref().map(|x| x.as_second()),
             "dicabut_pada": t.dicabut_pada.as_ref().map(|x| x.as_second()),
         })).collect::<Vec<_>>()
@@ -1463,7 +1465,10 @@ pub async fn cabut_token_mcp(arg: Value) -> laravel::Result<Value> {
         .await?
         .ok_or_else(|| galat("token MCP tidak ditemukan"))?;
     if t.dicabut_pada.is_none() {
-        update!(t { dicabut_pada: laravel::now() }).await?;
+        update!(t {
+            dicabut_pada: laravel::now()
+        })
+        .await?;
     }
     Ok(json!({ "dicabut": true, "token_id": id }))
 }
@@ -1485,6 +1490,7 @@ pub async fn daftar_klien_oauth(_arg: Value) -> laravel::Result<Value> {
         daftar.push(json!({
             "id": k.id, "client_id": k.client_id, "nama": k.nama,
             "redirect_uris": k.daftar_redirect(), "cakupan": k.cakupan,
+            "terlindungi": k.terlindungi,
             "dibuat_pada": k.dibuat_pada.as_second(),
             "dicabut_pada": k.dicabut_pada.as_ref().map(|x| x.as_second()),
             "token_aktif": aktif, "terakhir_dipakai_pada": terakhir,
@@ -1500,7 +1506,10 @@ pub async fn cabut_klien_oauth(arg: Value) -> laravel::Result<Value> {
         .await?
         .ok_or_else(|| galat("klien OAuth tidak ditemukan"))?;
     if k.dicabut_pada.is_none() {
-        update!(k { dicabut_pada: laravel::now() }).await?;
+        update!(k {
+            dicabut_pada: laravel::now()
+        })
+        .await?;
     }
     let token = OauthToken::query()
         .filter(OauthToken::klien_id.eq(id))
@@ -1509,7 +1518,10 @@ pub async fn cabut_klien_oauth(arg: Value) -> laravel::Result<Value> {
         .unwrap_or_default();
     for mut t in token {
         if t.dicabut_pada.is_none() {
-            let _ = update!(t { dicabut_pada: laravel::now() }).await;
+            let _ = update!(t {
+                dicabut_pada: laravel::now()
+            })
+            .await;
         }
     }
     Ok(json!({ "dicabut": true, "klien_id": id }))
@@ -1558,75 +1570,310 @@ pub fn daftar() -> Vec<AlatDef> {
         alat!("baca_usaha", "Baca satu usaha", Baca, baca_usaha),
         alat!("tambah_usaha", "Tambah usaha baru (mode multi)", Tulis, tambah_usaha),
         alat!("ubah_usaha", "Ubah nama/aktif/gaya bahasa usaha", Tulis, ubah_usaha),
-        alat!("hapus_usaha", "Hapus permanen satu usaha + seluruh datanya", Hapus, hapus_usaha),
+        alat!(
+            "hapus_usaha",
+            "Hapus permanen satu usaha + seluruh datanya",
+            Hapus,
+            hapus_usaha
+        ),
         // Nomor
         alat!("baca_nomor", "Baca satu nomor WA (tersamar)", Baca, baca_nomor),
-        alat!("tambah_nomor", "Tautkan nomor unofficial baru lewat gateway (QR/pairing)", Tulis, tambah_nomor),
-        alat!("ubah_nomor", "Ubah usaha/label/auto-reply satu nomor", Tulis, ubah_nomor),
-        alat!("hapus_nomor", "Lepas nomor unofficial dari gateway & ULTIWA", Hapus, hapus_nomor),
+        alat!(
+            "tambah_nomor",
+            "Tautkan nomor unofficial baru lewat gateway (QR/pairing)",
+            Tulis,
+            tambah_nomor
+        ),
+        alat!(
+            "ubah_nomor",
+            "Ubah usaha/label/auto-reply/aktif (sakelar penerima chat) satu nomor",
+            Tulis,
+            ubah_nomor
+        ),
+        alat!(
+            "hapus_nomor",
+            "Lepas nomor unofficial dari gateway & ULTIWA",
+            Hapus,
+            hapus_nomor
+        ),
         // Provider & fungsi AI
-        alat!("daftar_provider", "Daftar provider AI (rahasia tersamar)", Baca, daftar_provider),
-        alat!("baca_provider", "Baca satu provider AI (rahasia tersamar)", Baca, baca_provider),
+        alat!(
+            "daftar_provider",
+            "Daftar provider AI (rahasia tersamar)",
+            Baca,
+            daftar_provider
+        ),
+        alat!(
+            "baca_provider",
+            "Baca satu provider AI (rahasia tersamar)",
+            Baca,
+            baca_provider
+        ),
         alat!("tambah_provider", "Tambah provider AI baru", Tulis, tambah_provider),
-        alat!("ubah_provider", "Ubah provider AI (nama, base_url, api_key, aktif)", Tulis, ubah_provider),
-        alat!("hapus_provider", "Hapus permanen satu provider AI", Hapus, hapus_provider),
-        alat!("deteksi_model_provider", "Deteksi & simpan daftar model satu provider", Tulis, deteksi_model_provider),
-        alat!("daftar_fungsi_ai", "Daftar pemetaan fungsi AI ke provider+model", Baca, daftar_fungsi_ai),
-        alat!("ubah_fungsi_ai", "Atur provider+model untuk satu fungsi AI", Tulis, ubah_fungsi_ai),
+        alat!(
+            "ubah_provider",
+            "Ubah provider AI (nama, base_url, api_key, aktif)",
+            Tulis,
+            ubah_provider
+        ),
+        alat!(
+            "hapus_provider",
+            "Hapus permanen satu provider AI",
+            Hapus,
+            hapus_provider
+        ),
+        alat!(
+            "deteksi_model_provider",
+            "Deteksi & simpan daftar model satu provider",
+            Tulis,
+            deteksi_model_provider
+        ),
+        alat!(
+            "daftar_fungsi_ai",
+            "Daftar pemetaan fungsi AI ke provider+model",
+            Baca,
+            daftar_fungsi_ai
+        ),
+        alat!(
+            "ubah_fungsi_ai",
+            "Atur provider+model untuk satu fungsi AI",
+            Tulis,
+            ubah_fungsi_ai
+        ),
         // Bank
         alat!("daftar_bank", "Daftar bank jawaban (bisa per usaha)", Baca, daftar_bank),
-        alat!("hapus_bank", "Hapus permanen satu entri bank jawaban", Hapus, hapus_bank),
+        alat!(
+            "hapus_bank",
+            "Hapus permanen satu entri bank jawaban",
+            Hapus,
+            hapus_bank
+        ),
         // Sumber data & fakta
-        alat!("daftar_sumber", "Daftar sumber data (token tersamar)", Baca, daftar_sumber),
-        alat!("baca_sumber", "Baca satu sumber data (token tersamar)", Baca, baca_sumber),
-        alat!("tambah_sumber", "Tambah sumber data baru untuk satu usaha", Tulis, tambah_sumber),
+        alat!(
+            "daftar_sumber",
+            "Daftar sumber data (token tersamar)",
+            Baca,
+            daftar_sumber
+        ),
+        alat!(
+            "baca_sumber",
+            "Baca satu sumber data (token tersamar)",
+            Baca,
+            baca_sumber
+        ),
+        alat!(
+            "tambah_sumber",
+            "Tambah sumber data baru untuk satu usaha",
+            Tulis,
+            tambah_sumber
+        ),
         alat!("ubah_sumber", "Ubah sumber data", Tulis, ubah_sumber),
         alat!("hapus_sumber", "Hapus permanen satu sumber data", Hapus, hapus_sumber),
-        alat!("daftar_fakta", "Daftar fakta sumber data (nilai placeholder)", Baca, daftar_fakta),
-        alat!("ubah_fakta", "Ubah nilai/label/aktif fakta; tandai/selesaikan perlu_ditinjau", Tulis, ubah_fakta),
-        alat!("hapus_fakta", "Hapus permanen satu fakta sumber data", Hapus, hapus_fakta),
-        alat!("daftar_usulan_sumber", "Daftar usulan fakta hasil ekstrak dokumen", Baca, daftar_usulan_sumber),
-        alat!("setujui_usulan_sumber", "Setujui usulan fakta menjadi fakta resmi (konflik kunci ditangani eksplisit)", Tulis, setujui_usulan_sumber),
-        alat!("tolak_usulan_sumber", "Tolak usulan fakta hasil ekstrak", Tulis, tolak_usulan_sumber),
+        alat!(
+            "daftar_fakta",
+            "Daftar fakta sumber data (nilai placeholder)",
+            Baca,
+            daftar_fakta
+        ),
+        alat!(
+            "ubah_fakta",
+            "Ubah nilai/label/aktif fakta; tandai/selesaikan perlu_ditinjau",
+            Tulis,
+            ubah_fakta
+        ),
+        alat!(
+            "hapus_fakta",
+            "Hapus permanen satu fakta sumber data",
+            Hapus,
+            hapus_fakta
+        ),
+        alat!(
+            "daftar_usulan_sumber",
+            "Daftar usulan fakta hasil ekstrak dokumen",
+            Baca,
+            daftar_usulan_sumber
+        ),
+        alat!(
+            "setujui_usulan_sumber",
+            "Setujui usulan fakta menjadi fakta resmi (konflik kunci ditangani eksplisit)",
+            Tulis,
+            setujui_usulan_sumber
+        ),
+        alat!(
+            "tolak_usulan_sumber",
+            "Tolak usulan fakta hasil ekstrak",
+            Tulis,
+            tolak_usulan_sumber
+        ),
         // Dokumen
-        alat!("daftar_dokumen", "Daftar dokumen pengetahuan (bisa per usaha)", Baca, daftar_dokumen),
-        alat!("baca_dokumen", "Baca metadata dokumen + potongan pertamanya", Baca, baca_dokumen),
+        alat!(
+            "daftar_dokumen",
+            "Daftar dokumen pengetahuan (bisa per usaha)",
+            Baca,
+            daftar_dokumen
+        ),
+        alat!(
+            "baca_dokumen",
+            "Baca metadata dokumen + potongan pertamanya",
+            Baca,
+            baca_dokumen
+        ),
         alat!("ubah_dokumen", "Ubah nama/aktif dokumen", Tulis, ubah_dokumen),
-        alat!("proses_ulang_dokumen", "Proses ulang dokumen dari berkas tersimpan", Tulis, proses_ulang_dokumen),
-        alat!("ekstrak_sumber_dokumen", "Ekstrak fakta dari dokumen menjadi usulan sumber data (AI)", Tulis, ekstrak_sumber_dokumen),
+        alat!(
+            "proses_ulang_dokumen",
+            "Proses ulang dokumen dari berkas tersimpan",
+            Tulis,
+            proses_ulang_dokumen
+        ),
+        alat!(
+            "ekstrak_sumber_dokumen",
+            "Ekstrak fakta dari dokumen menjadi usulan sumber data (AI)",
+            Tulis,
+            ekstrak_sumber_dokumen
+        ),
         // Sinonim & kamus
-        alat!("ubah_sinonim", "Ubah grup sinonim milik usaha (kamus dasar terkunci)", Tulis, ubah_sinonim),
-        alat!("hapus_sinonim", "Hapus permanen grup sinonim milik usaha", Hapus, hapus_sinonim),
-        alat!("cari_sinonim", "Cari kandidat sinonim (lokal; pakai_ai=true menambah kandidat AI)", Baca, cari_sinonim),
-        alat!("daftar_usulan_sinonim", "Daftar usulan sinonim (AI/juri)", Baca, daftar_usulan_sinonim),
-        alat!("setujui_usulan_sinonim", "Setujui usulan sinonim menjadi grup resmi", Tulis, setujui_usulan_sinonim),
-        alat!("tolak_usulan_sinonim", "Tolak usulan sinonim", Tulis, tolak_usulan_sinonim),
-        alat!("daftar_kata_kamus", "Daftar kata kamus hasil tambang satu usaha", Baca, daftar_kata_kamus),
-        alat!("daftar_tak_terjawab", "Daftar pertanyaan tak terjawab", Baca, daftar_tak_terjawab),
-        alat!("aksi_tak_terjawab", "Tindak pertanyaan tak terjawab: abaikan/grup_baru/petakan/bank", Tulis, aksi_tak_terjawab),
+        alat!(
+            "ubah_sinonim",
+            "Ubah grup sinonim milik usaha (kamus dasar terkunci)",
+            Tulis,
+            ubah_sinonim
+        ),
+        alat!(
+            "hapus_sinonim",
+            "Hapus permanen grup sinonim milik usaha",
+            Hapus,
+            hapus_sinonim
+        ),
+        alat!(
+            "cari_sinonim",
+            "Cari kandidat sinonim (lokal; pakai_ai=true menambah kandidat AI)",
+            Baca,
+            cari_sinonim
+        ),
+        alat!(
+            "daftar_usulan_sinonim",
+            "Daftar usulan sinonim (AI/juri)",
+            Baca,
+            daftar_usulan_sinonim
+        ),
+        alat!(
+            "setujui_usulan_sinonim",
+            "Setujui usulan sinonim menjadi grup resmi",
+            Tulis,
+            setujui_usulan_sinonim
+        ),
+        alat!(
+            "tolak_usulan_sinonim",
+            "Tolak usulan sinonim",
+            Tulis,
+            tolak_usulan_sinonim
+        ),
+        alat!(
+            "daftar_kata_kamus",
+            "Daftar kata kamus hasil tambang satu usaha",
+            Baca,
+            daftar_kata_kamus
+        ),
+        alat!(
+            "daftar_tak_terjawab",
+            "Daftar pertanyaan tak terjawab",
+            Baca,
+            daftar_tak_terjawab
+        ),
+        alat!(
+            "aksi_tak_terjawab",
+            "Tindak pertanyaan tak terjawab: abaikan/grup_baru/petakan/bank",
+            Tulis,
+            aksi_tak_terjawab
+        ),
         // Template
-        alat!("daftar_template", "Daftar template pesan (bisa per usaha)", Baca, daftar_template),
+        alat!(
+            "daftar_template",
+            "Daftar template pesan (bisa per usaha)",
+            Baca,
+            daftar_template
+        ),
         alat!("baca_template", "Baca satu template pesan", Baca, baca_template),
         alat!("tambah_template", "Tambah template pesan baru", Tulis, tambah_template),
         alat!("ubah_template", "Ubah template pesan", Tulis, ubah_template),
-        alat!("hapus_template", "Hapus permanen satu template pesan", Hapus, hapus_template),
+        alat!(
+            "hapus_template",
+            "Hapus permanen satu template pesan",
+            Hapus,
+            hapus_template
+        ),
         // Grup & report
-        alat!("ubah_grup", "Ubah grup WA (usaha, direkam, jam terbit, template report, aktif)", Tulis, ubah_grup),
-        alat!("buat_report_grup", "Buat draf report baru untuk satu grup", Tulis, buat_report_grup),
+        alat!(
+            "ubah_grup",
+            "Ubah grup WA (usaha, direkam, jam terbit, template report, aktif)",
+            Tulis,
+            ubah_grup
+        ),
+        alat!(
+            "buat_report_grup",
+            "Buat draf report baru untuk satu grup",
+            Tulis,
+            buat_report_grup
+        ),
         // Usulan bank dari latihan
-        alat!("daftar_usulan_bank", "Daftar usulan bank dari satu sesi latihan", Baca, daftar_usulan_bank),
-        alat!("setujui_usulan_bank", "Setujui usulan bank latihan menjadi bank jawaban", Tulis, setujui_usulan_bank),
-        alat!("tolak_usulan_bank", "Tolak usulan bank latihan", Tulis, tolak_usulan_bank),
+        alat!(
+            "daftar_usulan_bank",
+            "Daftar usulan bank dari satu sesi latihan",
+            Baca,
+            daftar_usulan_bank
+        ),
+        alat!(
+            "setujui_usulan_bank",
+            "Setujui usulan bank latihan menjadi bank jawaban",
+            Tulis,
+            setujui_usulan_bank
+        ),
+        alat!(
+            "tolak_usulan_bank",
+            "Tolak usulan bank latihan",
+            Tulis,
+            tolak_usulan_bank
+        ),
         // Pengaturan
         alat!("baca_pengaturan", "Baca pengaturan ULTIWA", Baca, baca_pengaturan),
-        alat!("ubah_pengaturan", "Ubah pengaturan (mode jalur/usaha, nomor pemilik, kata handoff, jeda auto-reply)", Tulis, ubah_pengaturan),
+        alat!(
+            "ubah_pengaturan",
+            "Ubah pengaturan (mode jalur/usaha, nomor pemilik, kata handoff, jeda auto-reply)",
+            Tulis,
+            ubah_pengaturan
+        ),
         // Token & klien MCP
-        alat!("daftar_token_mcp", "Daftar token MCP statis (lama)", Baca, daftar_token_mcp),
-        alat!("cabut_token_mcp", "Cabut satu token MCP statis", Hapus, cabut_token_mcp),
-        alat!("daftar_klien_oauth", "Daftar klien OAuth MCP yang terhubung", Baca, daftar_klien_oauth),
-        alat!("cabut_klien_oauth", "Cabut klien OAuth + semua tokennya", Hapus, cabut_klien_oauth),
+        alat!(
+            "daftar_token_mcp",
+            "Daftar token MCP statis (lama)",
+            Baca,
+            daftar_token_mcp
+        ),
+        alat!(
+            "cabut_token_mcp",
+            "Cabut satu token MCP statis (butuh mcp:hapus + mcp:admin; token terlindungi hanya bisa dicabut dari panel)",
+            Hapus,
+            cabut_token_mcp
+        ),
+        alat!(
+            "daftar_klien_oauth",
+            "Daftar klien OAuth MCP yang terhubung",
+            Baca,
+            daftar_klien_oauth
+        ),
+        alat!(
+            "cabut_klien_oauth",
+            "Cabut klien OAuth + semua tokennya (butuh mcp:hapus + mcp:admin; klien terlindungi hanya bisa dicabut dari panel)",
+            Hapus,
+            cabut_klien_oauth
+        ),
         // Percakapan
-        alat!("kirim_balasan_template", "Kirim balasan template ke percakapan (boleh di luar jendela 24 jam)", Tulis, kirim_balasan_template),
+        alat!(
+            "kirim_balasan_template",
+            "Kirim balasan template ke percakapan (boleh di luar jendela 24 jam)",
+            Tulis,
+            kirim_balasan_template
+        ),
     ]
 }
 
@@ -1641,7 +1888,10 @@ pub fn skema(nama: &str) -> Option<Value> {
         (nama, json!({ "type": "boolean", "description": ket }))
     }
     fn arr(nama: &'static str, ket: &'static str) -> (&'static str, Value) {
-        (nama, json!({ "type": "array", "items": { "type": "string" }, "description": ket }))
+        (
+            nama,
+            json!({ "type": "array", "items": { "type": "string" }, "description": ket }),
+        )
     }
     fn alasan() -> (&'static str, Value) {
         teks("alasan", "Alasan melakukan aksi ini (wajib, tercatat di jejak audit)")
@@ -1686,7 +1936,10 @@ pub fn skema(nama: &str) -> Option<Value> {
             props.push(angka("nomor_id", "ID nomor"));
             props.push(angka("usaha_id", "ID usaha baru (opsional)"));
             props.push(teks("label", "Label baru (opsional; kosong = hapus)"));
-            props.push(boolp("dipakai_sistem_lama", "Tandai masih dipakai sistem lama (opsional)"));
+            props.push(boolp(
+                "dipakai_sistem_lama",
+                "Tandai masih dipakai sistem lama (opsional)",
+            ));
             props.push(boolp("auto_reply", "Nyalakan/matikan auto-reply (opsional)"));
             props.push(alasan());
             wajib.extend(["nomor_id", "alasan"]);
@@ -1708,9 +1961,15 @@ pub fn skema(nama: &str) -> Option<Value> {
         "tambah_provider" => {
             props.push(teks("nama", "Nama provider"));
             props.push(teks("metode_auth", "api_key atau oauth (bawaan api_key)"));
-            props.push(teks("jenis_preset", "Preset: claude/codex/antigravity/grok/custom (opsional)"));
+            props.push(teks(
+                "jenis_preset",
+                "Preset: claude/codex/antigravity/grok/custom (opsional)",
+            ));
             props.push(teks("base_url", "Base URL API (opsional)"));
-            props.push(teks("api_key", "API key (opsional; tersimpan terenkripsi, tak pernah ditampilkan utuh)"));
+            props.push(teks(
+                "api_key",
+                "API key (opsional; tersimpan terenkripsi, tak pernah ditampilkan utuh)",
+            ));
             props.push(boolp("aktif", "Aktif (bawaan true)"));
             props.push(alasan());
             wajib.extend(["nama", "alasan"]);
@@ -1782,7 +2041,10 @@ pub fn skema(nama: &str) -> Option<Value> {
             props.push(teks("nilai", "Nilai baru (opsional)"));
             props.push(teks("label", "Label baru (opsional)"));
             props.push(boolp("aktif", "Status aktif baru (opsional)"));
-            props.push(boolp("perlu_ditinjau", "Setel/selesaikan tanda perlu ditinjau (opsional)"));
+            props.push(boolp(
+                "perlu_ditinjau",
+                "Setel/selesaikan tanda perlu ditinjau (opsional)",
+            ));
             props.push(alasan());
             wajib.extend(["fakta_id", "alasan"]);
         }
@@ -1830,7 +2092,10 @@ pub fn skema(nama: &str) -> Option<Value> {
         }
         "ekstrak_sumber_dokumen" => {
             props.push(angka("dokumen_id", "ID dokumen (harus berstatus siap)"));
-            props.push(teks("fokus", "Fokus ekstraksi, mis. \"ambil tanggal, lokasi, jam, dan kuota acara\" (opsional)"));
+            props.push(teks(
+                "fokus",
+                "Fokus ekstraksi, mis. \"ambil tanggal, lokasi, jam, dan kuota acara\" (opsional)",
+            ));
             props.push(alasan());
             wajib.extend(["dokumen_id", "alasan"]);
         }
@@ -1874,7 +2139,10 @@ pub fn skema(nama: &str) -> Option<Value> {
             wajib.push("template_id");
         }
         "tambah_template" => {
-            props.push(angka("usaha_id", "ID usaha (opsional; bawaan usaha Utama pada mode satu)"));
+            props.push(angka(
+                "usaha_id",
+                "ID usaha (opsional; bawaan usaha Utama pada mode satu)",
+            ));
             props.push(teks("nama", "Nama template"));
             props.push(teks("isi", "Isi template ({{1}}, {{2}}, … untuk parameter)"));
             props.push(teks("bahasa", "Kode bahasa (bawaan id)"));
@@ -1926,8 +2194,14 @@ pub fn skema(nama: &str) -> Option<Value> {
         "ubah_pengaturan" => {
             props.push(teks("mode_jalur", "cloud | baileys | campuran (opsional)"));
             props.push(teks("mode_usaha", "satu | multi (opsional)"));
-            props.push(teks("nomor_pemilik", "Nomor WA pemilik format 62… (opsional; kosong = hapus)"));
-            props.push(arr("autoreply_kata_handoff", "Kata kunci handoff auto-reply (opsional)"));
+            props.push(teks(
+                "nomor_pemilik",
+                "Nomor WA pemilik format 62… (opsional; kosong = hapus)",
+            ));
+            props.push(arr(
+                "autoreply_kata_handoff",
+                "Kata kunci handoff auto-reply (opsional)",
+            ));
             props.push(angka("autoreply_jeda_detik", "Jeda auto-reply dalam detik (opsional)"));
             props.push(alasan());
             wajib.push("alasan");

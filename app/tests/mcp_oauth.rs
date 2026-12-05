@@ -32,7 +32,11 @@ fn tantangan() -> String {
 
 async fn superadmin() -> User {
     let mut user = User::factory().create().await.unwrap();
-    update!(user { email: "pemilik@contoh.id" }).await.unwrap();
+    update!(user {
+        email: "pemilik@contoh.id"
+    })
+    .await
+    .unwrap();
     user
 }
 
@@ -140,16 +144,29 @@ async fn discovery_lengkap(app: Application) {
     let r = app.get("/.well-known/oauth-authorization-server").await;
     r.assert_ok();
     let body = r.json();
-    assert!(body["authorization_endpoint"].as_str().unwrap().ends_with("/oauth/authorize"));
+    assert!(
+        body["authorization_endpoint"]
+            .as_str()
+            .unwrap()
+            .ends_with("/oauth/authorize")
+    );
     assert!(body["token_endpoint"].as_str().unwrap().ends_with("/oauth/token"));
-    assert!(body["registration_endpoint"].as_str().unwrap().ends_with("/oauth/register"));
+    assert!(
+        body["registration_endpoint"]
+            .as_str()
+            .unwrap()
+            .ends_with("/oauth/register")
+    );
     assert_eq!(body["code_challenge_methods_supported"], json!(["S256"]));
 
     let r = app.get("/.well-known/oauth-protected-resource").await;
     r.assert_ok();
     let body = r.json();
     assert!(body["resource"].as_str().unwrap().ends_with("/mcp"));
-    assert_eq!(body["scopes_supported"], json!(["mcp:baca", "mcp:tulis", "mcp:hapus"]));
+    assert_eq!(
+        body["scopes_supported"],
+        json!(["mcp:baca", "mcp:tulis", "mcp:hapus", "mcp:admin"])
+    );
 }
 
 #[laravel::test]
@@ -204,9 +221,10 @@ async fn alur_penuh_sampai_tools_call(app: Application) {
     // Jejak tercatat atas nama klien OAuth.
     let jejak = JejakMcp::query().get().await.unwrap();
     assert!(
-        jejak
-            .iter()
-            .any(|j| j.tool == "ringkasan" && j.hasil == "ok" && j.nama_token == "OAuth: Klien Uji" && j.oauth_token_id.is_some()),
+        jejak.iter().any(|j| j.tool == "ringkasan"
+            && j.hasil == "ok"
+            && j.nama_token == "OAuth: Klien Uji"
+            && j.oauth_token_id.is_some()),
         "jejak OAuth harus tercatat"
     );
 }
@@ -215,10 +233,7 @@ async fn alur_penuh_sampai_tools_call(app: Application) {
 async fn verifier_salah_ditolak(app: Application) {
     let user = superadmin().await;
     let client_id = daftar_klien(&app, "mcp:baca").await;
-    let awal = app
-        .get(&url_otorisasi(&client_id, "mcp:baca"))
-        .acting_as(&user)
-        .await;
+    let awal = app.get(&url_otorisasi(&client_id, "mcp:baca")).acting_as(&user).await;
     awal.assert_redirect_to("/persetujuan-mcp");
     let klien = OauthKlien::first_where(OauthKlien::client_id.eq(client_id.as_str()))
         .await
@@ -237,7 +252,14 @@ async fn verifier_salah_ditolak(app: Application) {
         .json(json!({ "setuju": true }))
         .await;
     let redirect = putusan.json()["data"]["redirect"].as_str().unwrap().to_owned();
-    let kode = redirect.split("code=").nth(1).unwrap().split('&').next().unwrap().to_owned();
+    let kode = redirect
+        .split("code=")
+        .nth(1)
+        .unwrap()
+        .split('&')
+        .next()
+        .unwrap()
+        .to_owned();
 
     let r = app
         .post("/oauth/token")
@@ -375,6 +397,7 @@ async fn token_dicabut_ditolak_dan_kode_kedaluwarsa(app: Application) {
         nama: "Kedaluwarsa",
         redirect_uris: "[\"http://localhost:9999/callback\"]",
         cakupan: "mcp:baca",
+        terlindungi: false,
         dibuat_pada: laravel::now(),
     })
     .await
@@ -403,6 +426,204 @@ async fn token_dicabut_ditolak_dan_kode_kedaluwarsa(app: Application) {
         .await;
     r.assert_status(400);
     assert_eq!(r.json()["error"], json!("invalid_grant"));
+}
+
+#[laravel::test]
+async fn register_body_rusak_json_bukan_redirect(app: Application) {
+    // Body kosong / bukan JSON: RFC 7591 menuntut 400 JSON, BUKAN 302
+    // (temuan audit: Valid<> framework membalas redirect untuk rute web).
+    let r = app
+        .post("/oauth/register")
+        .form([("grant_types", "authorization_code")])
+        .await;
+    r.assert_status(400);
+    assert_eq!(r.json()["error"], json!("invalid_client_metadata"));
+
+    // JSON valid tapi redirect_uris hilang.
+    let r = app
+        .post("/oauth/register")
+        .json(json!({ "client_name": "Tanpa Redirect" }))
+        .await;
+    r.assert_status(400);
+    assert_eq!(r.json()["error"], json!("invalid_redirect_uri"));
+
+    // grant_types asing -> invalid_client_metadata.
+    let r = app
+        .post("/oauth/register")
+        .json(json!({ "redirect_uris": [REDIRECT], "grant_types": ["client_credentials"] }))
+        .await;
+    r.assert_status(400);
+    assert_eq!(r.json()["error"], json!("invalid_client_metadata"));
+}
+
+#[laravel::test]
+async fn register_dibatasi_per_ip(app: Application) {
+    // 10 registrasi per jam per IP lolos; yang ke-11 kena 429 JSON.
+    for i in 0..10 {
+        let r = app
+            .post("/oauth/register")
+            .json(json!({ "client_name": format!("Klien {i}"), "redirect_uris": [REDIRECT] }))
+            .await;
+        r.assert_created();
+    }
+    let r = app
+        .post("/oauth/register")
+        .json(json!({ "client_name": "Klien 11", "redirect_uris": [REDIRECT] }))
+        .await;
+    r.assert_status(429);
+    assert_eq!(r.json()["error"], json!("rate_limited"));
+}
+
+#[laravel::test]
+async fn refresh_dipakai_ulang_mencabut_seluruh_rumpun(app: Application) {
+    let user = superadmin().await;
+    let (_akses, refresh, _) = hubungkan(&app, &user, "mcp:baca").await;
+
+    // Rotasi normal: refresh lama -> pasangan baru.
+    let r = app
+        .post("/oauth/token")
+        .form([("grant_type", "refresh_token"), ("refresh_token", refresh.as_str())])
+        .await;
+    r.assert_ok();
+    let akses2 = r.json()["access_token"].as_str().unwrap().to_owned();
+
+    // Pasangan baru bekerja.
+    rpc(
+        &app,
+        &akses2,
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} }),
+    )
+    .await
+    .assert_ok();
+
+    // Refresh LAMA dipakai ulang -> terdeteksi: seluruh rumpun mati.
+    let r = app
+        .post("/oauth/token")
+        .form([("grant_type", "refresh_token"), ("refresh_token", refresh.as_str())])
+        .await;
+    r.assert_status(400);
+    rpc(
+        &app,
+        &akses2,
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} }),
+    )
+    .await
+    .assert_status(401);
+
+    // Peringatan tercatat di Log Error (sumber mcp).
+    let log = app::models::LogError::query().get().await.unwrap();
+    assert!(
+        log.iter().any(|l| l.sumber == "mcp" && l.level == "peringatan"),
+        "deteksi pemakaian ulang harus tercatat di log_error"
+    );
+}
+
+async fn buat_token_statis(app: &Application, user: &User, cakupan: &str) -> (u64, String) {
+    let r = app
+        .post("/api/mcp/token")
+        .acting_as(user)
+        .json(json!({ "nama": "token-uji-cabut", "cakupan": cakupan }))
+        .await;
+    r.assert_created();
+    let body = r.json();
+    (
+        body["data"]["id"].as_u64().unwrap(),
+        body["data"]["token"].as_str().unwrap().to_owned(),
+    )
+}
+
+#[laravel::test]
+async fn cabut_kredensial_butuh_admin_non_eskalasi_dan_terlindungi(app: Application) {
+    let user = superadmin().await;
+    let (token_id, _mentah) = buat_token_statis(&app, &user, "baca+ubah").await;
+
+    // 1) OAuth mcp:hapus TANPA mcp:admin -> ditolak menyebut mcp:admin.
+    let (akses_hapus, _, _) = hubungkan(&app, &user, "mcp:hapus").await;
+    let body = panggil(
+        &app,
+        &akses_hapus,
+        "cabut_token_mcp",
+        json!({ "token_id": token_id, "alasan": "rotasi berkala kredensial" }),
+    )
+    .await;
+    assert_eq!(body["error"]["code"], json!(-32001), "{body}");
+    assert!(
+        body["error"]["message"].as_str().unwrap().contains("mcp:admin"),
+        "{body}"
+    );
+
+    // 2) Token statis baca+ubah -> juga ditolak (statis tak pernah admin).
+    let (_id2, mentah2) = buat_token_statis(&app, &user, "baca+ubah").await;
+    let body = panggil(
+        &app,
+        &mentah2,
+        "cabut_token_mcp",
+        json!({ "token_id": token_id, "alasan": "rotasi berkala kredensial" }),
+    )
+    .await;
+    assert_eq!(body["error"]["code"], json!(-32001), "{body}");
+    assert!(
+        body["error"]["message"].as_str().unwrap().contains("mcp:admin"),
+        "{body}"
+    );
+
+    // 3) Non-eskalasi: pemanggil admin tapi hak data hanya tulis (2)
+    //    tidak bisa mencabut token baca+ubah (3).
+    let (akses_admin_tulis, _, _) = hubungkan(&app, &user, "mcp:tulis mcp:admin").await;
+    let body = panggil(
+        &app,
+        &akses_admin_tulis,
+        "cabut_token_mcp",
+        json!({ "token_id": token_id, "alasan": "rotasi berkala kredensial" }),
+    )
+    .await;
+    assert_eq!(body["error"]["code"], json!(-32001), "{body}");
+    assert!(
+        body["error"]["message"].as_str().unwrap().contains("non-eskalasi"),
+        "{body}"
+    );
+
+    // 4) Admin + hapus, sasaran terlindungi -> ditolak terlindungi.
+    let baris = app::models::TokenMcp::find(token_id).await.unwrap().unwrap();
+    let mut baris = baris;
+    update!(baris { terlindungi: true }).await.unwrap();
+    let (akses_admin, _, _) = hubungkan(&app, &user, "mcp:hapus mcp:admin").await;
+    let body = panggil(
+        &app,
+        &akses_admin,
+        "cabut_token_mcp",
+        json!({ "token_id": token_id, "alasan": "rotasi berkala kredensial" }),
+    )
+    .await;
+    assert_eq!(body["error"]["code"], json!(-32001), "{body}");
+    assert!(
+        body["error"]["message"].as_str().unwrap().contains("terlindungi"),
+        "{body}"
+    );
+    let baris = app::models::TokenMcp::find(token_id).await.unwrap().unwrap();
+    assert!(baris.dicabut_pada.is_none(), "token terlindungi tidak boleh tercabut");
+
+    // 5) Lepas perlindungan -> admin + hapus berhasil mencabut, dan
+    //    pencabutan tercatat di jejak + log_error peringatan.
+    let mut baris = baris;
+    update!(baris { terlindungi: false }).await.unwrap();
+    let body = panggil(
+        &app,
+        &akses_admin,
+        "cabut_token_mcp",
+        json!({ "token_id": token_id, "alasan": "rotasi berkala kredensial" }),
+    )
+    .await;
+    assert!(body["result"].is_object(), "{body}");
+    let baris = app::models::TokenMcp::find(token_id).await.unwrap().unwrap();
+    assert!(baris.dicabut_pada.is_some());
+    let jejak = JejakMcp::query().get().await.unwrap();
+    assert!(jejak.iter().any(|j| j.tool == "cabut_token_mcp" && j.hasil == "ok"));
+    let log = app::models::LogError::query().get().await.unwrap();
+    assert!(
+        log.iter().any(|l| l.sumber == "mcp" && l.level == "peringatan"),
+        "pencabutan lewat MCP harus terlihat di log_error"
+    );
 }
 
 #[laravel::test]

@@ -6,10 +6,14 @@ use super::token_mcp::hash_token;
 pub const CAKUPAN_BACA: &str = "mcp:baca";
 pub const CAKUPAN_TULIS: &str = "mcp:tulis";
 pub const CAKUPAN_HAPUS: &str = "mcp:hapus";
-pub const SEMUA_CAKUPAN: [&str; 3] = [CAKUPAN_BACA, CAKUPAN_TULIS, CAKUPAN_HAPUS];
+/// Cakupan khusus control-plane: hanya untuk tool pencabutan kredensial
+/// (cabut_token_mcp / cabut_klien_oauth). Tidak tersirat dari mcp:hapus.
+pub const CAKUPAN_ADMIN: &str = "mcp:admin";
+pub const SEMUA_CAKUPAN: [&str; 4] = [CAKUPAN_BACA, CAKUPAN_TULIS, CAKUPAN_HAPUS, CAKUPAN_ADMIN];
 
 /// Saring daftar cakupan yang diminta ke yang dikenal; urutan baku
-/// baca, tulis, hapus. Kosong berarti klien tidak meminta cakupan apa pun.
+/// baca, tulis, hapus, admin. Kosong berarti klien tidak meminta
+/// cakupan apa pun.
 pub fn saring_cakupan(mentah: &str) -> Vec<String> {
     let diminta: Vec<&str> = mentah.split_whitespace().collect();
     SEMUA_CAKUPAN
@@ -19,8 +23,10 @@ pub fn saring_cakupan(mentah: &str) -> Vec<String> {
         .collect()
 }
 
-/// Cakupan yang lebih tinggi mencakup yang lebih rendah:
-/// mcp:hapus ⊃ mcp:tulis ⊃ mcp:baca.
+/// Cakupan yang lebih tinggi mencakup yang lebih rendah untuk hak data:
+/// mcp:hapus ⊃ mcp:tulis ⊃ mcp:baca. mcp:admin berdiri sendiri (tidak
+/// tersirat dari, dan tidak menyiratkan, cakupan data di fungsi ini —
+/// kecuali kebutuhan admin hanya dipenuhi admin).
 pub fn punya_cakupan(cakupan: &str, butuh: &str) -> bool {
     let milik: Vec<&str> = cakupan.split_whitespace().collect();
     if milik.contains(&butuh) {
@@ -33,6 +39,27 @@ pub fn punya_cakupan(cakupan: &str, butuh: &str) -> bool {
     }
 }
 
+/// Tingkat hak data (untuk aturan non-eskalasi pencabutan):
+/// baca = 1, tulis = 2, hapus = 3. mcp:admin bukan hak data sehingga
+/// tidak menaikkan tingkat ini.
+pub fn tingkat_cakupan(cakupan: &str) -> u8 {
+    let milik: Vec<&str> = cakupan.split_whitespace().collect();
+    if milik.contains(&CAKUPAN_HAPUS) {
+        3
+    } else if milik.contains(&CAKUPAN_TULIS) {
+        2
+    } else if milik.contains(&CAKUPAN_BACA) {
+        1
+    } else {
+        0
+    }
+}
+
+/// Punya cakupan control-plane mcp:admin (disebut persis, tidak tersirat).
+pub fn punya_admin(cakupan: &str) -> bool {
+    cakupan.split_whitespace().any(|c| c == CAKUPAN_ADMIN)
+}
+
 #[model(table = "oauth_klien")]
 pub struct OauthKlien {
     pub id: u64,
@@ -41,6 +68,8 @@ pub struct OauthKlien {
     /// JSON array string.
     pub redirect_uris: String,
     pub cakupan: String,
+    /// Kredensial terlindungi tidak bisa dicabut lewat MCP.
+    pub terlindungi: bool,
     pub dibuat_pada: Timestamp,
     pub dicabut_pada: Option<Timestamp>,
     pub created_at: Timestamp,
@@ -83,6 +112,10 @@ pub struct OauthToken {
     pub klien_id: u64,
     pub user_id: u64,
     pub cakupan: String,
+    /// Rumpun token sejak satu authorization code; rotasi refresh
+    /// mempertahankan nilai ini (dasar deteksi pemakaian ulang).
+    /// NULL pada baris warisan sebelum migrasi 0029.
+    pub keluarga: Option<String>,
     pub kedaluwarsa_pada: Timestamp,
     pub terakhir_dipakai_pada: Option<Timestamp>,
     pub dicabut_pada: Option<Timestamp>,
