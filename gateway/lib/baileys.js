@@ -3,11 +3,17 @@
 //  (a) HttpsProxyAgent v5 sebagai DEFAULT import (named import merusak ESM
 //      loader), diteruskan sebagai agent + fetchAgent — tanpa ini TLS ke
 //      WhatsApp diintersep egress dan mati "wrong version number".
-//  (b) fetchLatestBaileysVersion() dengan pin cadangan: versi bawaan pustaka
-//      2.3000.1035194821 sudah DITOLAK WhatsApp (putus 405).
+//  (b) Versi WA terbaru diambil LEWAT proxy dengan batas waktu keras, pin
+//      cadangan bila gagal: versi bawaan pustaka 2.3000.1035194821 sudah
+//      DITOLAK WhatsApp (putus 405). fetchLatestBaileysVersion() bawaan
+//      TIDAK dipakai: ia memakai global fetch (undici) yang hanya menerima
+//      dispatcher undici — bukan HttpsProxyAgent — dan tanpa timeout, jadi
+//      di sandbox (egress langsung drop diam-diam) await-nya menggantung
+//      selamanya dan socket tidak pernah dibuat: pairing stuck tanpa QR
+//      dan tanpa error (kejadian 2026-12-05). Di sini URL + pola parse
+//      yang sama diambil via https + HttpsProxyAgent, maks 10 detik.
 import makeWASocket, {
   Browsers,
-  fetchLatestBaileysVersion,
   useMultiFileAuthState,
   makeCacheableSignalKeyStore,
   isJidNewsletter,
@@ -16,6 +22,7 @@ import makeWASocket, {
 import HttpsProxyAgentPkg from 'https-proxy-agent';
 import pino from 'pino';
 import fs from 'node:fs';
+import https from 'node:https';
 import path from 'node:path';
 
 const { HttpsProxyAgent } = HttpsProxyAgentPkg;
@@ -24,6 +31,61 @@ export const PIN_VERSI_WA = [2, 3000, 1056554060];
 
 const WA_PROXY_URL = process.env.HTTPS_PROXY || process.env.https_proxy || '';
 const waProxyAgent = WA_PROXY_URL ? new HttpsProxyAgent(WA_PROXY_URL) : undefined;
+
+// URL yang sama dengan yang dipakai fetchLatestBaileysVersion() baileys.
+const URL_VERSI_WA = 'https://raw.githubusercontent.com/WhiskeySockets/Baileys/master/src/Defaults/index.ts';
+const BATAS_VERSI_MS = 10_000;
+
+function ambilVersiTerbaru() {
+  return new Promise((resolve) => {
+    let selesai = false;
+    const tuntaskan = (v) => {
+      if (!selesai) {
+        selesai = true;
+        resolve(v);
+      }
+    };
+    let req;
+    try {
+      req = https.get(URL_VERSI_WA, { agent: waProxyAgent, timeout: BATAS_VERSI_MS }, (res) => {
+        if (res.statusCode !== 200) {
+          res.resume();
+          tuntaskan(null);
+          return;
+        }
+        let data = '';
+        res.setEncoding('utf8');
+        res.on('data', (c) => {
+          data += c;
+        });
+        res.on('end', () => {
+          const m = data.match(/const version = \[(\d+),\s*(\d+),\s*(\d+)\]/);
+          tuntaskan(m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null);
+        });
+        res.on('error', () => tuntaskan(null));
+      });
+    } catch {
+      tuntaskan(null);
+      return;
+    }
+    req.on('timeout', () => {
+      req.destroy();
+      tuntaskan(null);
+    });
+    req.on('error', () => tuntaskan(null));
+  });
+}
+
+// Resolusi versi WA yang TIDAK PERNAH menggantung: fetch terbaru lewat
+// proxy (maks BATAS_VERSI_MS, dibalap timer keras), selain itu pin.
+async function versiWa() {
+  const v = await Promise.race([
+    ambilVersiTerbaru().catch(() => null),
+    new Promise((r) => setTimeout(() => r(null), BATAS_VERSI_MS)),
+  ]);
+  if (!v || v.join('.') === '2.3000.1035194821') return PIN_VERSI_WA;
+  return v;
+}
 
 const logger = pino({ level: process.env.GATEWAY_LOG_LEVEL || 'warn' });
 
@@ -55,8 +117,8 @@ export function buatFactoryBaileys({ dirSesi }) {
     fs.mkdirSync(dirNomor, { recursive: true });
     const { state, saveCreds } = await useMultiFileAuthState(dirNomor);
 
-    let { version } = await fetchLatestBaileysVersion().catch(() => ({ version: null }));
-    if (!version || version.join('.') === '2.3000.1035194821') version = PIN_VERSI_WA;
+    const version = await versiWa();
+    console.log(`[gateway] buat socket ${nomor} — versi WA ${version.join('.')}`);
 
     const sock = makeWASocket({
       version,
