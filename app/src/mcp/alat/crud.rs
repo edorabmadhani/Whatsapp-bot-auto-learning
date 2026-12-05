@@ -350,10 +350,24 @@ pub async fn hapus_nomor(arg: Value) -> laravel::Result<Value> {
             "Nomor official tidak dihapus dari sini — hapus koneksi Kirim-nya di panel",
         ));
     }
-    crate::gateway::KlienGateway::baru()
-        .hapus(&n.nomor)
-        .await
-        .map_err(|e| galat(&pesan_gateway(e)))?;
+    // Best-effort, sama seperti panel: kegagalan membersihkan sesi di
+    // gateway (sesi mati/timeout) tidak memveto hasil lokal; dicatat
+    // sebagai peringatan di Log Error.
+    if let Err(e) = crate::gateway::KlienGateway::baru().hapus(&n.nomor).await {
+        crate::log_error::catat(
+            crate::log_error::PERINGATAN,
+            crate::log_error::GATEWAY,
+            &format!(
+                "Pembersihan sesi gateway gagal saat hapus_nomor MCP {} — hasil lokal tetap dijalankan: {}",
+                n.nomor,
+                pesan_gateway(e)
+            ),
+            Some(json!({ "nomor": n.nomor, "aksi": "hapus_nomor_mcp" })),
+            n.usaha_id,
+            Some(n.id),
+        )
+        .await;
+    }
     // Pola panel: nomor yang punya riwayat percakapan hanya ditandai
     // terputus; baris dihapus bila belum ada percakapan.
     let punya = Percakapan::query()

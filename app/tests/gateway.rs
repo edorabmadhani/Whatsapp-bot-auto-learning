@@ -2,7 +2,7 @@ use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
-use app::models::{Nomor, Percakapan, Pesan, User};
+use app::models::{LogError, Nomor, Percakapan, Pesan, User};
 
 const TOKEN: &str = "token-uji-gateway";
 const NOMOR_UJI: &str = "6289876543210";
@@ -235,6 +235,64 @@ async fn hapus_unofficial_memanggil_gateway_dan_menghapus_baris(app: Application
         .assert_status(204);
     http.assert_sent_count(1);
     assert_eq!(Nomor::query().count().await.unwrap(), 0);
+    assert_eq!(LogError::query().count().await.unwrap(), 0);
+}
+
+#[laravel::test]
+async fn hapus_unofficial_gateway_rusak_baris_tanpa_percakapan_tetap_terhapus(app: Application) {
+    // Sesi mati di gateway (diwakili balasan 500) tidak boleh memveto
+    // penghapusan lokal — dulu panggilan gateway yang gagal membatalkan
+    // seluruh DELETE (kasus needs-manual pemilik 2026-12-05).
+    let user = User::factory().create().await.unwrap();
+    let _ = nomor_unofficial().await;
+    let _http = client::fake().with(
+        &format!("127.0.0.1:13716/nomor/{NOMOR_UJI}"),
+        client::response()
+            .status(500)
+            .json(serde_json::json!({"success":false,"data":null,"message":"gateway meledak"})),
+    );
+    app.delete(&format!("/api/nomor/unofficial/{NOMOR_UJI}"))
+        .acting_as(&user)
+        .await
+        .assert_status(204);
+    assert_eq!(Nomor::query().count().await.unwrap(), 0);
+    let log = LogError::query().get().await.unwrap();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].level, "peringatan");
+    assert_eq!(log[0].sumber, "gateway");
+}
+
+#[laravel::test]
+async fn hapus_unofficial_gateway_rusak_baris_dengan_percakapan_jadi_terputus(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let n = nomor_unofficial().await;
+    create!(Percakapan {
+        nomor_id: n.id,
+        kontak: "628111222333",
+        nama_kontak: Some("Budi"),
+        status_bot: "aktif",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    let _http = client::fake().with(
+        &format!("127.0.0.1:13716/nomor/{NOMOR_UJI}"),
+        client::response()
+            .status(500)
+            .json(serde_json::json!({"success":false,"data":null,"message":"gateway meledak"})),
+    );
+    app.delete(&format!("/api/nomor/unofficial/{NOMOR_UJI}"))
+        .acting_as(&user)
+        .await
+        .assert_status(204);
+    // Anti-yatim tetap berlaku: baris dipertahankan sebagai terputus.
+    let segar = Nomor::find(n.id).await.unwrap().unwrap();
+    assert_eq!(segar.status, "terputus");
+    let log = LogError::query().get().await.unwrap();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].level, "peringatan");
+    assert_eq!(log[0].sumber, "gateway");
+    assert_eq!(log[0].nomor_id, Some(n.id));
 }
 
 async fn nomor_official(nomor: &str) -> Nomor {

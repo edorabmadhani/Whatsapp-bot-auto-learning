@@ -299,8 +299,22 @@ pub async fn hapus_unofficial(auth: Auth<User>, Params(nomor): Params<String>) -
         Ok(n) => n,
         Err(r) => return r,
     };
+    // Pembersihan sesi di gateway bersifat best-effort: sesi yang sudah
+    // mati di gateway (mis. needs-manual) bisa membuat panggilan ini
+    // timeout/gagal — itu tidak boleh memveto hasil lokal. Kegagalannya
+    // dicatat sebagai peringatan; putusan lokal di bawah tetap berjalan.
     if let Err(e) = KlienGateway::baru().hapus(&nomor).await {
-        return galat_gateway(e);
+        crate::log_error::catat(
+            crate::log_error::PERINGATAN,
+            crate::log_error::GATEWAY,
+            &format!(
+                "Pembersihan sesi gateway gagal saat putuskan/hapus nomor {nomor} — hasil lokal tetap dijalankan: {e:?}"
+            ),
+            Some(json!({ "nomor": nomor, "aksi": "hapus_unofficial" })),
+            n.usaha_id,
+            Some(n.id),
+        )
+        .await;
     }
     // Riwayat percakapan tidak boleh yatim: nomor yang sudah punya percakapan
     // hanya ditandai terputus; baris dihapus hanya bila belum ada percakapan.

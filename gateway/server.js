@@ -45,6 +45,7 @@ const manager = new NomorManager({
   buatSocket: buatFactoryBaileys({ dirSesi }),
   panel,
   dirStatus,
+  dirSesi,
   nomorDitolak: [],
 });
 

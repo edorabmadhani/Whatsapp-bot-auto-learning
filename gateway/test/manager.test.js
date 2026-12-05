@@ -198,3 +198,31 @@ test('pairing code diminta lewat socket dan tersimpan di status', async () => {
   await m.mulai('628111000111', { pairing: true });
   assert.equal(m.status('628111000111').pairing_code, 'KODE1234');
 });
+
+test('berhenti hapusSesi: logout menggantung dibatasi waktu, status + kredensial terhapus', async () => {
+  const dirSesi = fs.mkdtempSync(path.join(os.tmpdir(), 'ultiwa-sesi-'));
+  const buatSocketGantung = async (nomor, handlers) => ({
+    nomor,
+    handlers,
+    async sendMessage() { return { key: { id: 'X' } }; },
+    async requestPairingCode() { return 'KODE'; },
+    // Logout sesi mati: tidak pernah selesai — berhenti() tidak boleh
+    // ikut menggantung karenanya.
+    async logout() { return new Promise(() => {}); },
+    end() {},
+  });
+  const { m, dirStatus } = manajerUji({ buatSocket: buatSocketGantung, dirSesi, batasLogoutMs: 50 });
+  const nomor = '628111000111';
+  fs.mkdirSync(path.join(dirSesi, nomor), { recursive: true });
+  fs.writeFileSync(path.join(dirSesi, nomor, 'creds.json'), '{}');
+  await m.mulai(nomor);
+  assert.ok(fs.existsSync(path.join(dirStatus, `${nomor}.json`)));
+  const t0 = Date.now();
+  const hasil = await m.berhenti(nomor, { hapusSesi: true });
+  const durasi = Date.now() - t0;
+  assert.equal(hasil, true);
+  assert.ok(durasi < 2000, `berhenti harus selesai dalam batas waktu, aktual ${durasi}ms`);
+  assert.equal(m.status(nomor), null);
+  assert.ok(!fs.existsSync(path.join(dirStatus, `${nomor}.json`)), 'berkas status harus terhapus');
+  assert.ok(!fs.existsSync(path.join(dirSesi, nomor)), 'direktori kredensial harus terhapus');
+});

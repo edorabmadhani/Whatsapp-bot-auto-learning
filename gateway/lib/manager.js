@@ -32,16 +32,20 @@ export class NomorManager {
     buatSocket,
     panel = null,
     dirStatus = null,
+    dirSesi = null,
     nomorDitolak = [],
     jedaReconnectMs = 5_000,
     jedaSlowRetryMs = 15 * 60_000,
     maksPercobaanCepat = 3,
     maksKodeManual = 2,
+    batasLogoutMs = 3_000,
   } = {}) {
     if (typeof buatSocket !== 'function') throw new Error('buatSocket wajib');
     this.buatSocket = buatSocket;
     this.panel = panel;
     this.dirStatus = dirStatus;
+    this.dirSesi = dirSesi;
+    this.batasLogoutMs = batasLogoutMs;
     this.nomorDitolak = new Set(nomorDitolak);
     this.jedaReconnectMs = jedaReconnectMs;
     this.jedaSlowRetryMs = jedaSlowRetryMs;
@@ -268,12 +272,28 @@ export class NomorManager {
     e.berhenti = true;
     if (e.timer) clearTimeout(e.timer);
     try {
-      if (hapusSesi && typeof e.socket?.logout === 'function') await e.socket.logout();
+      if (hapusSesi && typeof e.socket?.logout === 'function') {
+        // Logout dibatasi waktu: pada sesi mati (mis. needs-manual yang
+        // socketnya terus dibuat ulang) logout() bisa menggantung
+        // selamanya — itu tidak boleh memblokir penghapusan sesi.
+        await Promise.race([
+          e.socket.logout(),
+          new Promise((resolve) => {
+            const t = setTimeout(resolve, this.batasLogoutMs);
+            t.unref?.();
+          }),
+        ]);
+      }
     } catch { /* sesi mungkin sudah mati */ }
     try { e.socket?.end?.(new Error('dihentikan')); } catch { /* abaikan */ }
     this.entri.delete(nomor);
     if (hapusSesi && this.dirStatus) {
       try { fs.rmSync(path.join(this.dirStatus, `${nomor}.json`), { force: true }); } catch { /* abaikan */ }
+    }
+    if (hapusSesi && this.dirSesi) {
+      // Kredensial ikut dihapus: pemulihan saat boot memindai dirSesi,
+      // jadi sisa kredensial akan menghidupkan lagi nomor yang dihapus.
+      try { fs.rmSync(path.join(this.dirSesi, nomor), { recursive: true, force: true }); } catch { /* abaikan */ }
     }
     return true;
   }
