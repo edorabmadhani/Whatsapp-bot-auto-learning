@@ -325,5 +325,9 @@ async fn daftar_tool_memuat_tool_massal(app: Application) {
     ] {
         assert!(nama.contains(&wajib), "tools/list harus memuat {wajib}");
     }
-    assert_eq!(nama.len(), 92, "total tool harus 92 (85 lama + 7 baru): {nama:?}");
+    assert_eq!(
+        nama.len(),
+        96,
+        "total tool harus 96 (92 lama + 4 jadwal latihan): {nama:?}"
+    );
 }

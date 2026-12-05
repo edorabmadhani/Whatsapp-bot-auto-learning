@@ -4,6 +4,7 @@ pub mod dokumen;
 pub mod fungsi_ai;
 pub mod gateway_internal;
 pub mod grup;
+pub mod jadwal_latihan;
 pub mod kirim;
 pub mod latihan;
 pub mod log_error;

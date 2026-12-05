@@ -246,6 +246,30 @@ pub fn daftar_alat() -> Vec<AlatDef> {
             Tingkat::Tulis,
             massal::impor_koreksi_massal
         ),
+        alat!(
+            "jadwal_latihan_daftar",
+            "Daftar jadwal latihan 24 jam (sesi otomatis terjadwal)",
+            Tingkat::Baca,
+            jadwal::jadwal_latihan_daftar
+        ),
+        alat!(
+            "jadwal_latihan_tambah",
+            "Tambah jadwal latihan 24 jam: jenis interval (tiap N jam) atau harian (jam HH:MM WIB) (alasan wajib)",
+            Tingkat::Tulis,
+            jadwal::jadwal_latihan_tambah
+        ),
+        alat!(
+            "jadwal_latihan_ubah",
+            "Ubah jadwal latihan 24 jam (mode/topik/giliran/pola/aktif) (alasan wajib)",
+            Tingkat::Tulis,
+            jadwal::jadwal_latihan_ubah
+        ),
+        alat!(
+            "jadwal_latihan_hapus",
+            "Hapus permanen satu jadwal latihan 24 jam (alasan wajib)",
+            Tingkat::Hapus,
+            jadwal::jadwal_latihan_hapus
+        ),
     ];
     semua.extend(alat::crud::daftar());
     if let Ok(ekstra) = TAMBAHAN.lock() {
@@ -423,6 +447,45 @@ fn skema_untuk(nama: &str) -> Value {
             ));
             props.push(alasan());
             wajib.extend(["usaha_id", "entri", "alasan"]);
+        }
+        "jadwal_latihan_daftar" => {
+            props.push(angka("usaha_id", "Saring per usaha (opsional)"));
+            props.push(angka("batas", "Jumlah maksimum (bawaan 20, maks 100)"));
+        }
+        "jadwal_latihan_tambah" => {
+            props.push(angka("usaha_id", "ID usaha"));
+            props.push(teks("mode", "latihan atau ujian (bawaan latihan)"));
+            props.push(teks("topik", "Topik sesi (opsional)"));
+            props.push(angka("jumlah_giliran", "Jumlah giliran 1–10 (bawaan 5)"));
+            props.push(teks("jenis", "interval (tiap N jam) atau harian (jam HH:MM WIB)"));
+            props.push(angka("interval_jam", "Untuk jenis interval: tiap berapa jam (1–24)"));
+            props.push(teks("jam_harian", "Untuk jenis harian: jam terbit HH:MM WIB"));
+            props.push((
+                "aktif",
+                json!({ "type": "boolean", "description": "Langsung aktif (bawaan true)" }),
+            ));
+            props.push(alasan());
+            wajib.extend(["usaha_id", "alasan"]);
+        }
+        "jadwal_latihan_ubah" => {
+            props.push(angka("jadwal_id", "ID jadwal latihan"));
+            props.push(teks("mode", "latihan atau ujian (opsional)"));
+            props.push(teks("topik", "Topik baru (opsional)"));
+            props.push(angka("jumlah_giliran", "Jumlah giliran 1–10 (opsional)"));
+            props.push(teks("jenis", "interval atau harian (opsional)"));
+            props.push(angka("interval_jam", "Untuk jenis interval: tiap berapa jam (1–24)"));
+            props.push(teks("jam_harian", "Untuk jenis harian: jam terbit HH:MM WIB"));
+            props.push((
+                "aktif",
+                json!({ "type": "boolean", "description": "Aktif/nonaktif (opsional)" }),
+            ));
+            props.push(alasan());
+            wajib.extend(["jadwal_id", "alasan"]);
+        }
+        "jadwal_latihan_hapus" => {
+            props.push(angka("jadwal_id", "ID jadwal latihan"));
+            props.push(alasan());
+            wajib.extend(["jadwal_id", "alasan"]);
         }
         "impor_skenario_massal"
         | "impor_riwayat_latihan_massal"

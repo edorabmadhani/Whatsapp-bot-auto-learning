@@ -5,6 +5,8 @@ use laravel::time::Timestamp;
 pub struct SesiLatihan {
     pub id: u64,
     pub usaha_id: u64,
+    /// Jadwal pembuat sesi (Jadwal Latihan 24 Jam); NULL = manual/impor.
+    pub jadwal_id: Option<u64>,
     /// ID di sistem sumber (impor MCP); NULL untuk sesi buatan ULTIWA.
     pub id_sumber: Option<String>,
     pub mode: String,

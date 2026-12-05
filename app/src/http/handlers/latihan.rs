@@ -12,7 +12,7 @@ use crate::models::{BankJawaban, PesanLatihan, SesiLatihan, Usaha, User, UsulanB
 
 fn ringkasan_sesi(s: &SesiLatihan) -> serde_json::Value {
     json!({
-        "id": s.id, "usaha_id": s.usaha_id, "mode": s.mode, "topik": s.topik,
+        "id": s.id, "usaha_id": s.usaha_id, "jadwal_id": s.jadwal_id, "mode": s.mode, "topik": s.topik,
         "status": s.status, "skor": s.skor, "lulus": s.lulus,
         "ringkasan_juri": s.ringkasan_juri, "jumlah_giliran": s.jumlah_giliran,
         "dibuat_pada": s.dibuat_pada.as_second(),

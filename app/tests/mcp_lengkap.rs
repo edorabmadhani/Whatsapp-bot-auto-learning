@@ -204,6 +204,10 @@ async fn daftar_tool_tepat_sesuai_prd(app: Application) {
         "impor_nilai_ujian_massal",
         "impor_riwayat_latihan_massal",
         "impor_skenario_massal",
+        "jadwal_latihan_daftar",
+        "jadwal_latihan_hapus",
+        "jadwal_latihan_tambah",
+        "jadwal_latihan_ubah",
         "jeda_bot",
         "kirim_balasan",
         "kirim_balasan_template",
@@ -250,7 +254,7 @@ async fn daftar_tool_tepat_sesuai_prd(app: Application) {
     harap.sort();
     assert_eq!(
         nama, harap,
-        "tools/list harus TEPAT 92 tool: set awal §9.5 + pengetahuan + CRUD penuh semua fitur + log error + massal/impor migrasi (perintah pemilik 2026-12-05)"
+        "tools/list harus TEPAT 96 tool: set awal §9.5 + pengetahuan + CRUD penuh semua fitur + log error + massal/impor migrasi + jadwal latihan 24 jam (perintah pemilik 2026-12-05)"
     );
 }
 

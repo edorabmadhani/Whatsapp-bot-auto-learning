@@ -1,5 +1,6 @@
 mod inspire;
 pub mod kirim_sinkron;
+pub mod latihan_jadwal;
 pub mod log_pangkas;
 pub mod masuk_tautan;
 pub mod report_terbit;
@@ -15,4 +16,5 @@ fn schedule(schedule: &mut Schedule) {
         .without_overlapping();
     schedule.command("report:terbit").every_minute().without_overlapping();
     schedule.command("log:pangkas").daily().without_overlapping();
+    schedule.command("latihan:jadwal").every_minute().without_overlapping();
 }
