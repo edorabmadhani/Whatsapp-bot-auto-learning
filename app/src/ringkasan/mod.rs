@@ -22,17 +22,13 @@ pub async fn hitung() -> laravel::Result<Value> {
     let pesan = Pesan::query().get().await?;
     let pesan_masuk = pesan
         .iter()
-        .filter(|p| {
-            p.arah == "masuk" && p.waktu.as_second() >= mulai && p.waktu.as_second() < selesai
-        })
+        .filter(|p| p.arah == "masuk" && p.waktu.as_second() >= mulai && p.waktu.as_second() < selesai)
         .count();
 
     let log = LogAutoreply::query().get().await?;
     let hitung_keputusan = |nama: &str| {
         log.iter()
-            .filter(|l| {
-                l.keputusan == nama && l.waktu.as_second() >= mulai && l.waktu.as_second() < selesai
-            })
+            .filter(|l| l.keputusan == nama && l.waktu.as_second() >= mulai && l.waktu.as_second() < selesai)
             .count()
     };
 
@@ -43,6 +39,7 @@ pub async fn hitung() -> laravel::Result<Value> {
             json!({
                 "id": n.id, "nomor": n.nomor, "jalur": n.jalur, "status": n.status,
                 "usaha_id": n.usaha_id, "label": n.label, "auto_reply": n.auto_reply,
+                "aktif": n.aktif,
             })
         })
         .collect();

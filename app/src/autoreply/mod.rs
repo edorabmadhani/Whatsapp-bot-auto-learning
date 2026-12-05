@@ -54,6 +54,19 @@ async fn tandai_dibalas(percakapan: &Percakapan) {
 pub async fn proses(nomor: &Nomor, percakapan: &Percakapan, pesan: &Pesan) {
     let pid = Some(pesan.id);
     // (0) GUARDS
+    // Sakelar utama nomor: nonaktif = pesan tetap dicatat pemanggil, tapi
+    // tidak ada balasan bank/AI dan tidak ada notifikasi handoff.
+    if !nomor.aktif {
+        catat(
+            percakapan.id,
+            pid,
+            "lewat",
+            "nomor nonaktif — chat dicatat, tidak dibalas",
+            None,
+        )
+        .await;
+        return;
+    }
     if !nomor.auto_reply {
         catat(percakapan.id, pid, "lewat", "auto_reply nomor mati", None).await;
         return;
@@ -295,7 +308,7 @@ pub async fn putuskan_jawaban(
             catatan_ai = "jawaban AI memakai dokumen pengetahuan".to_owned();
         }
     }
-    match crate::ai::pemanggil::panggil(&provider, &model, &sistem, &user).await {
+    match crate::ai::pemanggil::panggil_fungsi("balas", &provider, &model, &sistem, &user).await {
         Ok(balasan) => KeputusanJawaban {
             sumber: SumberJawaban::Ai,
             teks: Some(balasan),

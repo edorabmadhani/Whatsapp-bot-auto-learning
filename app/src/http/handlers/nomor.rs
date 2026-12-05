@@ -21,7 +21,9 @@ async fn ringkasan(n: &Nomor, usaha_nama: &HashMap<u64, String>) -> serde_json::
         "label": n.label,
         "dipakai_sistem_lama": n.dipakai_sistem_lama,
         "auto_reply": n.auto_reply,
+        "aktif": n.aktif,
         "status": n.status,
+        "status_koneksi": n.status,
     })
 }
 
@@ -81,6 +83,7 @@ pub struct UbahNomor {
     pub label: Option<String>,
     pub dipakai_sistem_lama: Option<bool>,
     pub auto_reply: Option<bool>,
+    pub aktif: Option<bool>,
 }
 
 pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<UbahNomor>) -> Response {
@@ -98,12 +101,21 @@ pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Val
             Ok(None) => return balasan::galat(422, "Usaha tidak ditemukan"),
             Err(_) => return balasan::galat(500, "Usaha tidak bisa dibaca"),
         }
-        if update!(n { usaha_id: Some(usaha_id) }).await.is_err() {
+        if update!(n {
+            usaha_id: Some(usaha_id)
+        })
+        .await
+        .is_err()
+        {
             return balasan::galat(500, "Nomor tidak bisa disimpan");
         }
     }
     if let Some(label) = &input.label {
-        let nilai = if label.trim().is_empty() { None } else { Some(label.trim().to_owned()) };
+        let nilai = if label.trim().is_empty() {
+            None
+        } else {
+            Some(label.trim().to_owned())
+        };
         if update!(n { label: nilai }).await.is_err() {
             return balasan::galat(500, "Nomor tidak bisa disimpan");
         }
@@ -113,10 +125,20 @@ pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Val
             return balasan::galat(500, "Nomor tidak bisa disimpan");
         }
     }
+    if let Some(v) = input.aktif {
+        // Sakelar utama: bebas dari auto_reply & sistem lama — guard
+        // pipeline yang memutuskan urutan penolakannya.
+        if update!(n { aktif: v }).await.is_err() {
+            return balasan::galat(500, "Nomor tidak bisa disimpan");
+        }
+    }
     if let Some(v) = input.auto_reply {
         // Anti-goal PRD §6: nomor yang masih dipakai sistem lama tidak boleh auto-reply di ULTIWA.
         if v && n.dipakai_sistem_lama {
-            return balasan::galat(422, "Nomor masih dipakai sistem lama — auto-reply tidak boleh dinyalakan");
+            return balasan::galat(
+                422,
+                "Nomor masih dipakai sistem lama — auto-reply tidak boleh dinyalakan",
+            );
         }
         if update!(n { auto_reply: v }).await.is_err() {
             return balasan::galat(500, "Nomor tidak bisa disimpan");
@@ -196,7 +218,11 @@ pub async fn mulai_unofficial(auth: Auth<User>, Valid(input): Valid<MulaiUnoffic
         Ok(s) => {
             if !s.status.is_empty() {
                 let st = s.status.clone();
-                let _ = update!(n { status: st.as_str(), status_pada: Some(laravel::now()) }).await;
+                let _ = update!(n {
+                    status: st.as_str(),
+                    status_pada: Some(laravel::now())
+                })
+                .await;
             }
             balasan::ok(json!({
                 "nomor": nomor,
@@ -228,7 +254,11 @@ pub async fn status_unofficial(auth: Auth<User>, Params(nomor): Params<String>) 
         Ok(Some(s)) => {
             if !s.status.is_empty() && s.status != n.status {
                 let st = s.status.clone();
-                let _ = update!(n { status: st.as_str(), status_pada: Some(laravel::now()) }).await;
+                let _ = update!(n {
+                    status: st.as_str(),
+                    status_pada: Some(laravel::now())
+                })
+                .await;
             }
             balasan::ok(json!({
                 "nomor": nomor,
@@ -280,7 +310,12 @@ pub async fn hapus_unofficial(auth: Auth<User>, Params(nomor): Params<String>) -
         > 0;
     if punya_percakapan {
         let mut n = n;
-        match update!(n { status: "terputus", status_pada: Some(laravel::now()) }).await {
+        match update!(n {
+            status: "terputus",
+            status_pada: Some(laravel::now())
+        })
+        .await
+        {
             Ok(_) => laravel::http::StatusCode::NO_CONTENT.into_response(),
             Err(_) => balasan::galat(500, "Nomor tidak bisa diperbarui"),
         }

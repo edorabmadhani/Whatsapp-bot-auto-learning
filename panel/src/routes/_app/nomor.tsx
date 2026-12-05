@@ -28,14 +28,46 @@ function svgQr(teks: string): string {
 
 const STATUS_AKTIF = new Set(['qr', 'reconnecting', 'slow-retry'])
 
-function BarisUnofficial({
+function SakelarAktif({
   n,
-  onSegar,
-  onPutuskan,
+  sibuk,
+  onUbah,
 }: {
   n: Nomor
+  sibuk?: boolean
+  onUbah: (id: number, patch: Partial<Nomor>) => Promise<void>
+}) {
+  return (
+    <div className="space-y-1">
+      <label className="flex items-center gap-2 text-sm">
+        <Sakelar
+          checked={n.aktif}
+          disabled={sibuk}
+          onCheckedChange={(v) => void onUbah(n.id, { aktif: v })}
+        />
+        Aktif menerima chat
+      </label>
+      {!n.aktif ? (
+        <p className="text-xs text-muted-foreground">
+          Nonaktif — chat masuk dicatat tapi tidak dibalas otomatis.
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+function BarisUnofficial({
+  n,
+  sibuk,
+  onSegar,
+  onPutuskan,
+  onUbah,
+}: {
+  n: Nomor
+  sibuk?: boolean
   onSegar: () => Promise<void>
   onPutuskan: (nomor: string) => Promise<void>
+  onUbah: (id: number, patch: Partial<Nomor>) => Promise<void>
 }) {
   const [status, setStatus] = useState(n.status)
   const [qr, setQr] = useState<string | null>(null)
@@ -124,6 +156,13 @@ function BarisUnofficial({
           Putuskan dulu, lalu tautkan ulang.
         </p>
       ) : null}
+      {status === 'connected' && !n.aktif ? (
+        <p className="max-w-md text-sm text-muted-foreground">
+          Nomor sudah terhubung tapi belum aktif. Aktifkan sakelar di bawah untuk mulai menerima
+          &amp; membalas chat.
+        </p>
+      ) : null}
+      <SakelarAktif n={n} sibuk={sibuk} onUbah={onUbah} />
       <div>
         <Tombol
           type="button"
@@ -244,6 +283,9 @@ function BarisNomor({
           />
           Dipakai sistem lama
         </label>
+        <div className="pb-1">
+          <SakelarAktif n={n} sibuk={sibuk} onUbah={onUbah} />
+        </div>
       </div>
     </li>
   )
@@ -396,7 +438,14 @@ function HalamanNomor() {
             ) : (
               <ul className="divide-y">
                 {unofficial.map((n) => (
-                  <BarisUnofficial key={`${n.id}-${n.status}`} n={n} onSegar={muat} onPutuskan={putuskan} />
+                  <BarisUnofficial
+                    key={`${n.id}-${n.status}`}
+                    n={n}
+                    sibuk={sibuk}
+                    onSegar={muat}
+                    onPutuskan={putuskan}
+                    onUbah={ubah}
+                  />
                 ))}
               </ul>
             )}

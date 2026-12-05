@@ -37,7 +37,11 @@ async fn tempel_ke_usaha(app: Application) {
     Pengaturan::simpan("mode_usaha", "multi").await.unwrap();
     buat_koneksi(&app, &user).await;
     let usaha = {
-        app.post("/api/usaha").acting_as(&user).json(serde_json::json!({"nama":"Cuci Mobil"})).await.assert_created();
+        app.post("/api/usaha")
+            .acting_as(&user)
+            .json(serde_json::json!({"nama":"Cuci Mobil"}))
+            .await
+            .assert_created();
         Usaha::first_where(Usaha::slug.eq("cuci-mobil")).await.unwrap().unwrap()
     };
     // Selaraskan dulu lewat GET.
@@ -87,12 +91,44 @@ async fn label_dan_sistem_lama(app: Application) {
 }
 
 #[laravel::test]
+async fn nomor_baru_nonaktif_dan_sakelar_aktif(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    buat_koneksi(&app, &user).await;
+    // Nomor yang muncul dari koneksi mulai nonaktif; status koneksi dan
+    // sakelar aktif terekspos sebagai dua field yang berbeda.
+    app.get("/api/nomor")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("data.items.0.aktif", false)
+        .assert_json_path("data.items.0.status_koneksi", "terhubung");
+    let n = Nomor::query().get().await.unwrap().into_iter().next().unwrap();
+    app.patch(&format!("/api/nomor/{}", n.id))
+        .acting_as(&user)
+        .json(serde_json::json!({ "aktif": true }))
+        .await
+        .assert_ok()
+        .assert_json_path("data.aktif", true)
+        .assert_json_path("data.status", "terhubung");
+    app.patch(&format!("/api/nomor/{}", n.id))
+        .acting_as(&user)
+        .json(serde_json::json!({ "aktif": false }))
+        .await
+        .assert_ok()
+        .assert_json_path("data.aktif", false);
+    assert!(!Nomor::find(n.id).await.unwrap().unwrap().aktif);
+}
+
+#[laravel::test]
 async fn hapus_koneksi_nomor_tetap(app: Application) {
     let user = User::factory().create().await.unwrap();
     buat_koneksi(&app, &user).await;
     app.get("/api/nomor").acting_as(&user).await.assert_ok();
     let kid = app::models::KoneksiKirim::query().get().await.unwrap()[0].id;
-    app.delete(&format!("/api/kirim/{kid}")).acting_as(&user).await.assert_no_content();
+    app.delete(&format!("/api/kirim/{kid}"))
+        .acting_as(&user)
+        .await
+        .assert_no_content();
     app.get("/api/nomor")
         .acting_as(&user)
         .await
@@ -105,5 +141,8 @@ async fn hapus_koneksi_nomor_tetap(app: Application) {
 #[laravel::test]
 async fn butuh_login(app: Application) {
     app.get("/api/nomor").await.assert_status(401);
-    app.patch("/api/nomor/1").json(serde_json::json!({ "label": "x" })).await.assert_status(401);
+    app.patch("/api/nomor/1")
+        .json(serde_json::json!({ "label": "x" }))
+        .await
+        .assert_status(401);
 }

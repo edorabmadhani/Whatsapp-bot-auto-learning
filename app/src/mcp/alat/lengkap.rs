@@ -7,9 +7,7 @@ use laravel::model::{create, update};
 use serde_json::{Value, json};
 
 use super::ringkasan::samarkan_nomor;
-use crate::models::{
-    BankJawaban, Grup, Nomor, Percakapan, Pesan, ReportGrup, SesiLatihan, Usaha,
-};
+use crate::models::{BankJawaban, Grup, Nomor, Percakapan, Pesan, ReportGrup, SesiLatihan, Usaha};
 
 fn galat(pesan: &str) -> laravel::Error {
     laravel::Error::msg(pesan.to_owned())
@@ -22,7 +20,10 @@ fn arg_u64(arg: &Value, kunci: &str) -> laravel::Result<u64> {
 }
 
 fn arg_str<'a>(arg: &'a Value, kunci: &str) -> Option<&'a str> {
-    arg.get(kunci).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
+    arg.get(kunci)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
 }
 
 fn wajib_alasan(arg: &Value) -> laravel::Result<()> {
@@ -38,6 +39,7 @@ fn nomor_json(n: &Nomor) -> Value {
         "id": n.id, "nomor": samarkan_nomor(&n.nomor), "jalur": n.jalur,
         "status": n.status, "usaha_id": n.usaha_id, "label": n.label,
         "auto_reply": n.auto_reply, "dipakai_sistem_lama": n.dipakai_sistem_lama,
+        "aktif": n.aktif,
     })
 }
 
@@ -108,21 +110,21 @@ pub async fn baca_percakapan(arg: Value) -> laravel::Result<Value> {
         .get()
         .await?;
     let mut data = percakapan_json(&p);
-    data["pesan"] = json!(pesan
-        .iter()
-        .map(|m| json!({
-            "id": m.id, "arah": m.arah, "isi": m.isi, "waktu": m.waktu.as_second(),
-        }))
-        .collect::<Vec<_>>());
+    data["pesan"] = json!(
+        pesan
+            .iter()
+            .map(|m| json!({
+                "id": m.id, "arah": m.arah, "isi": m.isi, "waktu": m.waktu.as_second(),
+            }))
+            .collect::<Vec<_>>()
+    );
     Ok(data)
 }
 
 pub async fn cari_bank(arg: Value) -> laravel::Result<Value> {
     let kata = arg_str(&arg, "kata").ok_or_else(|| galat("argumen kata wajib diisi"))?;
-    let mut q = BankJawaban::query().filter(
-        BankJawaban::pemicu.contains(kata.to_owned())
-            | BankJawaban::jawaban.contains(kata.to_owned()),
-    );
+    let mut q = BankJawaban::query()
+        .filter(BankJawaban::pemicu.contains(kata.to_owned()) | BankJawaban::jawaban.contains(kata.to_owned()));
     if let Some(uid) = arg.get("usaha_id").and_then(Value::as_u64) {
         q = q.filter(BankJawaban::usaha_id.eq(uid));
     }
@@ -266,17 +268,13 @@ pub async fn setujui_report(arg: Value) -> laravel::Result<Value> {
     wajib_alasan(&arg)?;
     let id = arg_u64(&arg, "report_id")?;
     // Jalur yang sama dengan panel: report::setujui_report -> kirim_ke_grup.
-    let r = crate::report::setujui_report(id)
-        .await
-        .map_err(|e| galat(&e))?;
+    let r = crate::report::setujui_report(id).await.map_err(|e| galat(&e))?;
     Ok(report_json(&r).await)
 }
 
 pub async fn tolak_report(arg: Value) -> laravel::Result<Value> {
     let id = arg_u64(&arg, "report_id")?;
-    let r = crate::report::tolak_report(id)
-        .await
-        .map_err(|e| galat(&e))?;
+    let r = crate::report::tolak_report(id).await.map_err(|e| galat(&e))?;
     Ok(report_json(&r).await)
 }
 

@@ -3,8 +3,8 @@ use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
 use app::models::{
-    BankJawaban, FungsiAi, KoneksiKirim, LogAutoreply, Nomor, Percakapan, Pengaturan, Pesan,
-    ProviderAi, SerahTerima, Usaha,
+    BankJawaban, FungsiAi, KoneksiKirim, LogAutoreply, Nomor, Pengaturan, Percakapan, Pesan, ProviderAi, SerahTerima,
+    Usaha,
 };
 
 const NOMOR_TOKO: &str = "6281234567890";
@@ -26,6 +26,7 @@ async fn seed(app: &Application, auto_reply: bool, sistem_lama: bool) -> (Nomor,
         usaha_id: Some(u.id),
         auto_reply: auto_reply,
         dipakai_sistem_lama: sistem_lama,
+        aktif: true,
     })
     .await
     .unwrap();
@@ -53,7 +54,12 @@ fn fake_kirim() -> laravel::http::client::HttpFake {
 }
 
 async fn log_terakhir() -> LogAutoreply {
-    LogAutoreply::query().order_by(LogAutoreply::id.desc()).first().await.unwrap().unwrap()
+    LogAutoreply::query()
+        .order_by(LogAutoreply::id.desc())
+        .first()
+        .await
+        .unwrap()
+        .unwrap()
 }
 
 async fn pesan_keluar() -> Vec<Pesan> {
@@ -86,7 +92,9 @@ async fn handoff_jeda_record_dan_notify(app: Application) {
 async fn bank_hit_kirim_verbatim(app: Application) {
     let (_, u) = seed(&app, true, false).await;
     create!(BankJawaban {
-        usaha_id: u.id, pemicu: "harga cuci mobil berapa", jawaban: "Cuci mobil mulai Rp50.000 kak",
+        usaha_id: u.id,
+        pemicu: "harga cuci mobil berapa",
+        jawaban: "Cuci mobil mulai Rp50.000 kak",
         dibuat_pada: laravel::now(),
     })
     .await
@@ -107,13 +115,19 @@ async fn bank_miss_lanjut_ai(app: Application) {
     let (_, u) = seed(&app, true, false).await;
     let _ = u;
     let provider = create!(ProviderAi {
-        nama: "AI Uji", metode_auth: "api_key", base_url: Some("https://ai.contoh.id/v1"),
-        api_key: Some("kunci-ai-1"), status_koneksi: "terhubung", dibuat_pada: laravel::now(),
+        nama: "AI Uji",
+        metode_auth: "api_key",
+        base_url: Some("https://ai.contoh.id/v1"),
+        api_key: Some("kunci-ai-1"),
+        status_koneksi: "terhubung",
+        dibuat_pada: laravel::now(),
     })
     .await
     .unwrap();
     create!(FungsiAi {
-        fungsi: "balas", provider_ai_id: Some(provider.id), model: Some("model-x"),
+        fungsi: "balas",
+        provider_ai_id: Some(provider.id),
+        model: Some("model-x"),
         dibuat_pada: laravel::now(),
     })
     .await
@@ -141,19 +155,27 @@ async fn bank_miss_lanjut_ai(app: Application) {
 async fn bank_placeholder_gagal_lanjut_ai(app: Application) {
     let (_, u) = seed(&app, true, false).await;
     create!(BankJawaban {
-        usaha_id: u.id, pemicu: "harga cuci mobil berapa",
-        jawaban: "Cuci mobil {{harga_cuci}} kak", dibuat_pada: laravel::now(),
+        usaha_id: u.id,
+        pemicu: "harga cuci mobil berapa",
+        jawaban: "Cuci mobil {{harga_cuci}} kak",
+        dibuat_pada: laravel::now(),
     })
     .await
     .unwrap();
     let provider = create!(ProviderAi {
-        nama: "AI Uji", metode_auth: "api_key", base_url: Some("https://ai.contoh.id/v1"),
-        api_key: Some("kunci-ai-1"), status_koneksi: "terhubung", dibuat_pada: laravel::now(),
+        nama: "AI Uji",
+        metode_auth: "api_key",
+        base_url: Some("https://ai.contoh.id/v1"),
+        api_key: Some("kunci-ai-1"),
+        status_koneksi: "terhubung",
+        dibuat_pada: laravel::now(),
     })
     .await
     .unwrap();
     create!(FungsiAi {
-        fungsi: "balas", provider_ai_id: Some(provider.id), model: Some("model-x"),
+        fungsi: "balas",
+        provider_ai_id: Some(provider.id),
+        model: Some("model-x"),
         dibuat_pada: laravel::now(),
     })
     .await
@@ -183,7 +205,9 @@ async fn bank_placeholder_gagal_lanjut_ai(app: Application) {
 async fn jeda_guard_pesan_kedua_dilewati(app: Application) {
     let (_, u) = seed(&app, true, false).await;
     create!(BankJawaban {
-        usaha_id: u.id, pemicu: "harga cuci mobil berapa", jawaban: "Mulai Rp50.000 kak",
+        usaha_id: u.id,
+        pemicu: "harga cuci mobil berapa",
+        jawaban: "Mulai Rp50.000 kak",
         dibuat_pada: laravel::now(),
     })
     .await
@@ -218,10 +242,73 @@ async fn auto_reply_mati(app: Application) {
 }
 
 #[laravel::test]
+async fn nomor_nonaktif_dicatat_tidak_dibalas(app: Application) {
+    // Nomor dari koneksi mulai NONAKTIF (bawaan migrasi 0031): auto_reply
+    // menyala pun pipeline tidak jalan sampai pemilik mengaktifkan nomor.
+    let k = create!(KoneksiKirim {
+        nomor: NOMOR_TOKO,
+        api_key: "kunci-kirim-uji",
+        webhook_secret: "secret-uji",
+        cakupan: "[]",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    let mut n = Nomor::dari_koneksi(&k).await.unwrap();
+    assert!(!n.aktif, "nomor baru harus mulai nonaktif");
+    let u = Usaha::utama().await.unwrap();
+    update!(n {
+        usaha_id: Some(u.id),
+        auto_reply: true,
+    })
+    .await
+    .unwrap();
+    Pengaturan::simpan("nomor_pemilik", PEMILIK).await.unwrap();
+    create!(BankJawaban {
+        usaha_id: u.id,
+        pemicu: "harga cuci mobil berapa",
+        jawaban: "Cuci mobil mulai Rp50.000 kak",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+
+    let http = fake_kirim();
+    // Kata handoff pun tidak memicu apa-apa selama nomor nonaktif.
+    kirim_webhook(&app, "628111222333", "bisa nego harga tidak", "wamid.ar9a").await;
+    http.assert_nothing_sent();
+    assert_eq!(SerahTerima::query().count().await.unwrap(), 0);
+    // Tapi pesannya TETAP tercatat di percakapan.
+    let p = Percakapan::query().first().await.unwrap().unwrap();
+    let masuk = Pesan::query()
+        .filter(Pesan::percakapan_id.eq(p.id) & Pesan::arah.eq("masuk"))
+        .get()
+        .await
+        .unwrap();
+    assert_eq!(masuk.len(), 1);
+    assert!(pesan_keluar().await.is_empty());
+    let log = log_terakhir().await;
+    assert_eq!(log.keputusan, "lewat");
+    assert!(log.alasan.contains("nonaktif"), "alasan: {}", log.alasan);
+
+    // Pemilik mengaktifkan → pesan berikutnya dibalas bank seperti biasa.
+    let mut n = Nomor::find(n.id).await.unwrap().unwrap();
+    update!(n { aktif: true }).await.unwrap();
+    kirim_webhook(&app, "628111222333", "harga cuci mobil berapa", "wamid.ar9b").await;
+    let keluar = pesan_keluar().await;
+    assert_eq!(keluar.len(), 1);
+    assert_eq!(keluar[0].isi.as_deref(), Some("Cuci mobil mulai Rp50.000 kak"));
+    assert_eq!(log_terakhir().await.keputusan, "bank");
+    http.assert_sent_count(1);
+}
+
+#[laravel::test]
 async fn jendela_tertutup_tidak_kirim(app: Application) {
     let (_, u) = seed(&app, true, false).await;
     create!(BankJawaban {
-        usaha_id: u.id, pemicu: "harga cuci mobil berapa", jawaban: "Mulai Rp50.000 kak",
+        usaha_id: u.id,
+        pemicu: "harga cuci mobil berapa",
+        jawaban: "Mulai Rp50.000 kak",
         dibuat_pada: laravel::now(),
     })
     .await
