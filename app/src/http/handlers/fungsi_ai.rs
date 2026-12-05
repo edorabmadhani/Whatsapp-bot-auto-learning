@@ -12,14 +12,31 @@ pub async fn index(auth: Auth<User>) -> Response {
         return r;
     }
     let semua = FungsiAi::query().get().await.unwrap_or_default();
+    let providers = ProviderAi::query().get().await.unwrap_or_default();
     let items: Vec<_> = FUNGSI
         .iter()
         .map(|f| {
             let baris = semua.iter().find(|b| &b.fungsi == f);
+            let prov = baris
+                .and_then(|b| b.provider_ai_id)
+                .and_then(|pid| providers.iter().find(|p| p.id == pid));
+            // Penugasan lama ke provider tanpa transport chat harus
+            // NAMPAK sebagai peringatan, bukan ranjau senyap.
+            let peringatan = prov
+                .filter(|p| !crate::ai::bisa_chat_provider(p))
+                .map(|p| {
+                    format!(
+                        "Provider {} belum bisa chat (transport {} belum terimplementasi) — fungsi ini akan gagal sampai dipindah ke provider yang bisa chat",
+                        p.nama,
+                        crate::ai::transport_provider(p).nama()
+                    )
+                });
             json!({
                 "fungsi": f,
                 "provider_ai_id": baris.and_then(|b| b.provider_ai_id),
                 "model": baris.and_then(|b| b.model.clone()),
+                "bisa_chat": prov.map(crate::ai::bisa_chat_provider),
+                "peringatan": peringatan,
             })
         })
         .collect();
@@ -47,7 +64,21 @@ pub async fn update(auth: Auth<User>, Valid(input): Valid<SimpanFungsi>) -> Resp
     }
     if let Some(pid) = input.provider_ai_id {
         match ProviderAi::find(pid).await {
-            Ok(Some(_)) => {}
+            Ok(Some(p)) => {
+                // Validasi berbasis KAPABILITAS transport (registry
+                // enum), bukan daftar provider: preset tanpa transport
+                // chat yang terimplementasi ditolak saat simpan.
+                if !crate::ai::bisa_chat_provider(&p) {
+                    return balasan::galat(
+                        422,
+                        &format!(
+                            "Provider {} belum bisa chat (transport {} belum terimplementasi) — pilih provider yang bisa chat",
+                            p.nama,
+                            crate::ai::transport_provider(&p).nama()
+                        ),
+                    );
+                }
+            }
             Ok(None) => return balasan::galat(422, "provider_ai_id tidak ditemukan"),
             Err(_) => return balasan::galat(500, "Fungsi AI tidak bisa disimpan"),
         }

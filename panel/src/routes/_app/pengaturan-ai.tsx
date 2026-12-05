@@ -623,40 +623,52 @@ function HalamanPengaturanAi() {
           {FUNGSI.map((namaFungsi) => {
             const saat = fungsi.find((f) => f.fungsi === namaFungsi)
             const p = pilihan[namaFungsi] ?? { provider: '', model: '' }
+            const terpilih = daftar.find((x) => String(x.id) === p.provider)
+            const tidakBisaChat = terpilih?.bisa_chat === false
             return (
-              <div
-                key={namaFungsi}
-                className="grid items-center gap-2 md:grid-cols-[4.5rem_minmax(10rem,14rem)_minmax(0,1fr)_auto]"
-              >
-                <span className="font-medium">
-                  {LABEL_FUNGSI[namaFungsi] ?? namaFungsi}
-                  {saat?.provider_ai_id ? null : (
-                    <span className="block text-xs font-normal text-muted-foreground">belum diatur</span>
-                  )}
-                </span>
-                <select
-                  className="h-10 w-full rounded-md border bg-background px-3"
-                  value={p.provider}
-                  onChange={(e) => setPilihan({ ...pilihan, [namaFungsi]: { ...p, provider: e.target.value } })}
-                  aria-label={`Provider untuk fungsi ${namaFungsi}`}
-                >
-                  <option value="">— belum diatur —</option>
-                  {daftar.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.nama}
-                    </option>
-                  ))}
-                </select>
-                <PemilihModel
-                  nilai={p.model}
-                  onUbah={(m) => setPilihan({ ...pilihan, [namaFungsi]: { ...p, model: m } })}
-                  pilihan={modelTerdeteksi[Number(p.provider)]?.model ?? []}
-                  placeholder="Pilih atau ketik model…"
-                  ariaLabel={`Model untuk fungsi ${namaFungsi}`}
-                />
-                <Tombol ukuran="sm" className="h-10" onClick={() => void simpanFungsi(namaFungsi)} disabled={sibuk}>
-                  <Save /> Simpan
-                </Tombol>
+              <div key={namaFungsi}>
+                <div className="grid items-center gap-2 md:grid-cols-[4.5rem_minmax(10rem,14rem)_minmax(0,1fr)_auto]">
+                  <span className="font-medium">
+                    {LABEL_FUNGSI[namaFungsi] ?? namaFungsi}
+                    {saat?.provider_ai_id ? null : (
+                      <span className="block text-xs font-normal text-muted-foreground">belum diatur</span>
+                    )}
+                  </span>
+                  <select
+                    className="h-10 w-full rounded-md border bg-background px-3"
+                    value={p.provider}
+                    onChange={(e) => setPilihan({ ...pilihan, [namaFungsi]: { ...p, provider: e.target.value } })}
+                    aria-label={`Provider untuk fungsi ${namaFungsi}`}
+                  >
+                    <option value="">— belum diatur —</option>
+                    {daftar.map((x) => (
+                      <option
+                        key={x.id}
+                        value={x.id}
+                        disabled={x.bisa_chat === false && String(x.id) !== p.provider}
+                      >
+                        {x.nama}
+                        {x.bisa_chat === false ? ' — belum bisa chat' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <PemilihModel
+                    nilai={p.model}
+                    onUbah={(m) => setPilihan({ ...pilihan, [namaFungsi]: { ...p, model: m } })}
+                    pilihan={modelTerdeteksi[Number(p.provider)]?.model ?? []}
+                    placeholder="Pilih atau ketik model…"
+                    ariaLabel={`Model untuk fungsi ${namaFungsi}`}
+                  />
+                  <Tombol ukuran="sm" className="h-10" onClick={() => void simpanFungsi(namaFungsi)} disabled={sibuk}>
+                    <Save /> Simpan
+                  </Tombol>
+                </div>
+                {tidakBisaChat ? (
+                  <p className="mt-1 text-xs text-amber-600 dark:text-amber-500" role="alert">
+                    {saat?.peringatan ??
+                      `Provider ${terpilih?.nama} belum bisa chat — fungsi ini akan gagal; pilih provider yang bisa chat.`}
+                  </p>
+                ) : null}
               </div>
             )
           })}

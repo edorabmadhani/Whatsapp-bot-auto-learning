@@ -43,6 +43,8 @@ function provider(aktif: boolean, modelTersimpan: string[] = []): ProviderAi {
     model_dideteksi_pada: modelTersimpan.length ? 1764900000 : null,
     status_koneksi: 'terhubung',
     aktif,
+    transport_chat: 'anthropic',
+    bisa_chat: true,
     oauth_terkonfigurasi: true,
     preset_label: 'Claude',
     oauth_varian: 'manual',
@@ -199,6 +201,43 @@ describe('Pengaturan AI — daftar model ringkas, tanpa dinding chip', () => {
     await waitFor(() => expect(panggilan('PUT')).toHaveLength(1))
     const [, opsi] = panggilan('PUT')[0] as [string, { body: string }]
     expect(JSON.parse(opsi.body)).toMatchObject({ fungsi: 'balas', provider_ai_id: 7, model: 'model-gamma' })
+  })
+
+  it('provider belum bisa chat: opsi berlabel dan peringatan tampil di baris Fungsi AI', async () => {
+    const p = provider(true)
+    p.nama = 'Codex Uji'
+    p.jenis_preset = 'codex'
+    p.preset_label = 'ChatGPT'
+    p.transport_chat = 'codex_responses'
+    p.bisa_chat = false
+    mintaMock.mockImplementation(async (url: string, opsi?: { method?: string }) => {
+      if (url.startsWith('/api/provider-ai?')) return { items: [p] }
+      if (url === '/api/fungsi-ai') {
+        if (opsi?.method === 'PUT') return {}
+        return {
+          items: [
+            {
+              fungsi: 'balas',
+              provider_ai_id: 7,
+              model: 'gpt-x',
+              bisa_chat: false,
+              peringatan: 'Provider Codex Uji belum bisa chat (transport codex_responses belum terimplementasi)',
+            },
+          ],
+        }
+      }
+      throw new Error(`minta tak terduga: ${url}`)
+    })
+    await act(async () => {
+      render(<Halaman />)
+    })
+    await screen.findByRole('button', { name: 'Aksi lain untuk Codex Uji' }, { timeout: 15000 })
+
+    // Opsi provider di select Fungsi AI membawa label kapabilitas.
+    const pilih = screen.getByRole('combobox', { name: 'Provider untuk fungsi balas' })
+    expect(within(pilih as HTMLElement).getByRole('option', { name: /belum bisa chat/ })).toBeInTheDocument()
+    // Peringatan server tampil di baris fungsi (bukan ranjau senyap).
+    expect(await screen.findByText(/belum bisa chat \(transport codex_responses/)).toBeInTheDocument()
   })
 
   it('tidak ada datalist bawaan browser di halaman', async () => {

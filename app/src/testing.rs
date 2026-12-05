@@ -26,9 +26,19 @@ pub fn configure() -> ApplicationBuilder {
             ("ULTIWA_SUPERADMIN_EMAIL", "pemilik@contoh.id"),
             ("GATEWAY_TOKEN", "token-uji-gateway"),
             ("ULTIWA_OAUTH_CLAUDE_CLIENT_ID", "client-uji-claude"),
-            ("ULTIWA_OAUTH_CLAUDE_AUTHORIZE_URL", "https://oauth.contoh.id/claude/authorize"),
+            (
+                "ULTIWA_OAUTH_CLAUDE_AUTHORIZE_URL",
+                "https://oauth.contoh.id/claude/authorize",
+            ),
             ("ULTIWA_OAUTH_CLAUDE_TOKEN_URL", "https://oauth.contoh.id/claude/token"),
-            ("ULTIWA_OAUTH_CLAUDE_CHAT_URL", "https://oauth.contoh.id/claude/chat/completions"),
+            (
+                "ULTIWA_OAUTH_CLAUDE_CHAT_URL",
+                "https://oauth.contoh.id/claude/chat/completions",
+            ),
+            (
+                "ULTIWA_OAUTH_CLAUDE_MESSAGES_URL",
+                "https://oauth.contoh.id/claude/messages",
+            ),
             ("ULTIWA_OAUTH_CLAUDE_SCOPES", "chat baca"),
             ("WORKFLOW_STORE", "memory"),
         ])

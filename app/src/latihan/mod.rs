@@ -348,7 +348,17 @@ pub fn parse_juri(teks: &str) -> Option<VerdictJuri> {
     if akhir <= mulai {
         return None;
     }
-    let nilai: serde_json::Value = serde_json::from_str(&teks[mulai..=akhir]).ok()?;
+    // Coba irisan {..} utuh dulu; model yang ceroboh kadang menutup
+    // dengan kurung berlebih / ekor teks — parser streaming mengambil
+    // nilai JSON lengkap PERTAMA dan mengabaikan sisanya (pola yang
+    // sama dengan parse_body pemanggil AI; terbukti live 2026-12-05:
+    // verdict valid dari router gagal parse karena satu kurung ekstra).
+    let nilai: serde_json::Value = serde_json::from_str(&teks[mulai..=akhir]).ok().or_else(|| {
+        serde_json::Deserializer::from_str(&teks[mulai..])
+            .into_iter::<serde_json::Value>()
+            .next()
+            .and_then(Result::ok)
+    })?;
     if !nilai.is_object() {
         return None;
     }

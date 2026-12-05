@@ -44,6 +44,8 @@ pub struct OAuth {
     pub claude_token_url: Option<String>,
     #[env("ULTIWA_OAUTH_CLAUDE_CHAT_URL")]
     pub claude_chat_url: Option<String>,
+    #[env("ULTIWA_OAUTH_CLAUDE_MESSAGES_URL")]
+    pub claude_messages_url: Option<String>,
     #[env("ULTIWA_OAUTH_CLAUDE_SCOPES")]
     pub claude_scopes: Option<String>,
     #[env("ULTIWA_OAUTH_CLAUDE_PKCE")]

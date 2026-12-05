@@ -29,8 +29,27 @@ Halaman redirect adalah halaman resmi Anthropic yang MENAMPILKAN kode
 dalam format `kode#state`; pemilik menyalin teks itu utuh ke panel.
 Penukaran Anthropic memakai body JSON (bukan form) dan menyertakan
 `state`. Endpoint chat Anthropic (`/v1/messages`) bukan format
-OpenAI-compatible, jadi `chat_url` bawaan dikosongkan — Tes koneksi
-preset ini memeriksa status/refresh token, bukan chat.
+OpenAI-compatible, jadi `chat_url` bawaan dikosongkan.
+
+**Transport chat (sejak perbaikan audit Juri OAuth, 2026-12-05):**
+kapabilitas chat dimodelkan sebagai enum `TransportChat`
+(`OpenAiCompat | Anthropic | CodexResponses | GeminiInternal | Tidak`)
+di registry preset, bukan dari ada/tidaknya `chat_url`. Preset Claude
+memakai transport native **Anthropic**: `POST https://api.anthropic.com/v1/messages`
+(override env `ULTIWA_OAUTH_CLAUDE_MESSAGES_URL`) dengan header
+`Authorization: Bearer` (tanpa `x-api-key`), `anthropic-version: 2023-06-01`,
+`anthropic-beta: oauth-2025-04-20,claude-code-20250219`; system berupa
+array blok dengan blok pertama prefix identitas Claude Code dan prompt
+ULTIWA sebagai blok kedua; balasan digabung dari blok `text` saja.
+Siklus token: refresh pra-penerbangan <120 detik (single-flight per
+akun), 401 → satu retry refresh paksa, `invalid_grant` → akun
+terdegradasi dan fallback lintas provider mengambil alih. Tes koneksi
+preset Claude sekarang memanggil chat sungguhan. Codex
+(`CodexResponses`) dan Antigravity (`GeminiInternal`) terdaftar di
+enum tetapi adapternya Gelombang 2 — panel menandainya "belum bisa
+chat" dan penugasan Fungsi AI ke preset itu ditolak saat simpan;
+kegagalan transport memicu fallback lintas provider (kelas galat
+`TransportTidakDidukung`) dengan auto-heal penugasan fungsi.
 
 Sumber:
 - CLIProxyAPI (Go, pkg.go.dev `router-for-me/CLIProxyAPI/v6/internal/auth/claude`):

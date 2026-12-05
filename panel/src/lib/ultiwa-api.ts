@@ -33,6 +33,8 @@ export interface ProviderAi {
   model_dideteksi_pada: number | null
   status_koneksi: string
   aktif: boolean
+  transport_chat: string
+  bisa_chat: boolean
   oauth_terkonfigurasi: boolean
   preset_label: string | null
   oauth_varian: 'manual' | 'server' | null
@@ -43,6 +45,8 @@ export interface FungsiAi {
   fungsi: string
   provider_ai_id: number | null
   model: string | null
+  bisa_chat?: boolean | null
+  peringatan?: string | null
 }
 
 export interface BankJawaban {

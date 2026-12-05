@@ -35,6 +35,8 @@ pub fn ringkasan(p: &ProviderAi) -> serde_json::Value {
         "model_dideteksi_pada": p.model_dideteksi_pada.map(|t| t.as_second()),
         "status_koneksi": p.status_koneksi,
         "aktif": p.aktif,
+        "transport_chat": crate::ai::transport_provider(p).nama(),
+        "bisa_chat": crate::ai::bisa_chat_provider(p),
         "oauth_terkonfigurasi": cfg.as_ref().map(|c| c.terkonfigurasi()).unwrap_or(false),
         "oauth_varian": cfg.as_ref().map(|c| if c.varian_manual() { "manual" } else { "server" }),
         "oauth_alasan_belum": cfg.as_ref().and_then(|c| c.alasan_belum()),
@@ -296,13 +298,16 @@ pub async fn tes(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<
         Ok(p) => p,
         Err(r) => return r,
     };
-    if p.oauth() && !crate::ai::preset(p.jenis_preset.as_deref().unwrap_or("")).chat_url_is_set() {
-        // Tanpa endpoint chat preset: tes = hasil status koneksi saja.
+    if p.oauth() && !crate::ai::bisa_chat_provider(&p) {
+        // Transport chat preset belum terimplementasi (Codex/Antigravity,
+        // Gelombang 2): tes TIDAK memanggil chat — hanya status koneksi.
+        // Catatan dibuat eksplisit agar "terhubung" tidak dibaca sebagai
+        // bukti provider bisa menjawab Fungsi AI.
         return balasan::ok(json!({
             "terhubung": p.status_koneksi == "terhubung",
             "status_koneksi": p.status_koneksi,
             "balasan": null,
-            "catatan": "Preset oauth ini tidak punya endpoint chat terkonfigurasi; tes dibatasi status koneksi",
+            "catatan": "Preset oauth ini belum punya transport chat yang terimplementasi; tes hanya memeriksa status koneksi, BUKAN kemampuan chat",
         }))
         .into_response();
     }

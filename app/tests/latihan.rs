@@ -323,3 +323,16 @@ async fn latihan_siswa_model_mati_pulih_via_fallback(app: Application) {
         .unwrap();
     assert_eq!(f.model.as_deref(), Some("model-hidup"));
 }
+
+#[test]
+fn parse_juri_toleran_kurung_ekstra_dan_ekor_teks() {
+    // Model ceroboh menutup JSON dengan satu kurung berlebih (kasus
+    // live sesi ujian 2026-12-05): verdict tetap harus terbaca.
+    let teks = "{\"skor\": 80, \"ringkasan\": \"Cukup baik\", \"skor_giliran\": [70, 90], \"usulan\": [], \"usulan_sinonim\": []}}";
+    let v = app::latihan::parse_juri(teks).expect("verdict harus terbaca");
+    assert_eq!(v.skor, Some(80.0));
+    assert_eq!(v.ringkasan, "Cukup baik");
+    assert_eq!(v.skor_giliran, vec![70.0, 90.0]);
+    // Teks sampah tetap None — tidak ada verdict karangan.
+    assert!(app::latihan::parse_juri("bukan json sama sekali").is_none());
+}

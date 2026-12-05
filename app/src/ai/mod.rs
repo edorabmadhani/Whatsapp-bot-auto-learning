@@ -23,12 +23,51 @@ pub fn label_preset(jenis: &str) -> &'static str {
     }
 }
 
+/// Transport chat satu preset/provider — kapabilitas chat DIMODELKAN di
+/// sini, bukan lagi disimpulkan dari ada/tidaknya `chat_url` (akar masalah
+/// audit Juri OAuth 2026-12-05: tiga backend langganan non-OpenAI tidak
+/// punya adapter dan kegagalannya senyap). `OpenAiCompat` memakai
+/// `chat_url`; varian lain punya builder/parser sendiri di pemanggil.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TransportChat {
+    OpenAiCompat,
+    Anthropic,
+    CodexResponses,
+    GeminiInternal,
+    #[default]
+    Tidak,
+}
+
+impl TransportChat {
+    /// Nama stabil untuk API/UI/log.
+    pub fn nama(&self) -> &'static str {
+        match self {
+            TransportChat::OpenAiCompat => "openai_compat",
+            TransportChat::Anthropic => "anthropic",
+            TransportChat::CodexResponses => "codex_responses",
+            TransportChat::GeminiInternal => "gemini_internal",
+            TransportChat::Tidak => "tidak",
+        }
+    }
+
+    /// Apakah transport ini SUDAH terimplementasi di pemanggil.
+    /// Gelombang 1: OpenAiCompat + Anthropic. Codex/Antigravity
+    /// (Gelombang 2) terdaftar di enum tapi belum terimplementasi —
+    /// kapabilitas panel/fallback membaca fungsi ini, jadi preset itu
+    /// jujur "belum bisa chat" sampai adapternya mendarat.
+    pub fn terimplementasi(&self) -> bool {
+        matches!(self, TransportChat::OpenAiCompat | TransportChat::Anthropic)
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct PresetOAuth {
     pub client_id: Option<String>,
     pub authorize_url: Option<String>,
     pub token_url: Option<String>,
     pub chat_url: Option<String>,
+    /// Endpoint Messages API Anthropic (transport Anthropic preset claude).
+    pub messages_url: Option<String>,
     pub scopes: Option<String>,
     pub pkce: bool,
     /// Redirect URI yang terdaftar untuk client publik vendor. Bila terisi,
@@ -53,6 +92,21 @@ pub struct PresetOAuth {
 impl PresetOAuth {
     pub fn chat_url_is_set(&self) -> bool {
         self.chat_url.is_some()
+    }
+
+    /// Transport chat preset ini menurut registry: identitas preset
+    /// menentukan backend-nya (Claude = Messages API Anthropic, Codex =
+    /// Responses API ChatGPT, Antigravity = v1internal Gemini); preset
+    /// lain (grok/custom) memakai endpoint OpenAI-compatible bila
+    /// `chat_url` terisi.
+    pub fn transport_untuk(&self, jenis: &str) -> TransportChat {
+        match jenis {
+            "claude" => TransportChat::Anthropic,
+            "codex" => TransportChat::CodexResponses,
+            "antigravity" => TransportChat::GeminiInternal,
+            _ if self.chat_url.is_some() => TransportChat::OpenAiCompat,
+            _ => TransportChat::Tidak,
+        }
     }
 
     pub fn varian_manual(&self) -> bool {
@@ -103,6 +157,10 @@ fn bawaan(jenis: &str) -> PresetOAuth {
             p.token_url = Some("https://console.anthropic.com/v1/oauth/token".into());
             p.scopes = Some("user:profile user:inference".into());
             p.redirect_uri = Some("https://console.anthropic.com/oauth/code/callback".into());
+            // Transport chat native: Messages API Anthropic dengan token
+            // langganan (jalur yang sama dengan Claude Code / konektor
+            // A2A pemilik — Gelombang 1 audit Juri OAuth).
+            p.messages_url = Some("https://api.anthropic.com/v1/messages".into());
             // Endpoint profil OAuth Anthropic (dipakai Claude Code untuk
             // menampilkan akun; scope user:profile).
             p.profil_url = Some("https://api.anthropic.com/api/oauth/profile".into());
@@ -224,6 +282,11 @@ pub fn preset(jenis: &str) -> PresetOAuth {
         ),
     };
     let mut p = bawaan(jenis);
+    if jenis == "claude"
+        && let Some(v) = bersih(&cfg.claude_messages_url)
+    {
+        p.messages_url = Some(v);
+    }
     if let Some(v) = bersih(cid) {
         p.client_id = Some(v);
     }
@@ -343,6 +406,23 @@ pub fn model_kurasi(jenis: &str) -> Vec<String> {
     daftar.iter().map(|s| s.to_string()).collect()
 }
 
+/// Transport chat efektif satu provider: api_key selalu
+/// OpenAI-compatible; oauth mengikuti registry preset.
+pub fn transport_provider(p: &ProviderAi) -> TransportChat {
+    if !p.oauth() {
+        return TransportChat::OpenAiCompat;
+    }
+    let jenis = p.jenis_preset.as_deref().unwrap_or("");
+    preset(jenis).transport_untuk(jenis)
+}
+
+/// Apakah provider ini bisa melayani panggilan chat saat ini (transport
+/// terimplementasi). Dasar validasi penugasan Fungsi AI + pool fallback
+/// lintas provider di pemanggil.
+pub fn bisa_chat_provider(p: &ProviderAi) -> bool {
+    transport_provider(p).terimplementasi()
+}
+
 pub fn app_url() -> String {
     let ikatan = laravel::config();
     ikatan
@@ -394,6 +474,10 @@ mod tests {
             Some("https://console.anthropic.com/oauth/code/callback")
         );
         assert!(c.terkonfigurasi() && c.varian_manual() && c.token_json);
+        // Transport native Claude (Gelombang 1): Messages API Anthropic.
+        assert_eq!(c.messages_url.as_deref(), Some("https://api.anthropic.com/v1/messages"));
+        assert_eq!(c.transport_untuk("claude"), super::TransportChat::Anthropic);
+        assert!(c.transport_untuk("claude").terimplementasi());
 
         let x = bawaan("codex");
         assert_eq!(x.client_id.as_deref(), Some("app_EMoamEEZ73f0CkXaXp7hrann"));
@@ -404,6 +488,10 @@ mod tests {
         assert_eq!(x.token_url.as_deref(), Some("https://auth.openai.com/oauth/token"));
         assert_eq!(x.redirect_uri.as_deref(), Some("http://localhost:1455/auth/callback"));
         assert!(x.terkonfigurasi() && x.varian_manual());
+        // Codex terdaftar sebagai Responses API tapi adapternya
+        // Gelombang 2 — kapabilitas harus jujur belum terimplementasi.
+        assert_eq!(x.transport_untuk("codex"), super::TransportChat::CodexResponses);
+        assert!(!x.transport_untuk("codex").terimplementasi());
 
         let g = bawaan("grok");
         assert_eq!(g.client_id.as_deref(), Some("b1a00492-073a-47ea-816f-4c329264a828"));
@@ -415,6 +503,7 @@ mod tests {
             Some("https://cli-chat-proxy.grok.com/v1/chat/completions")
         );
         assert!(g.terkonfigurasi() && g.varian_manual());
+        assert_eq!(g.transport_untuk("grok"), super::TransportChat::OpenAiCompat);
 
         let a = bawaan("antigravity");
         assert_eq!(

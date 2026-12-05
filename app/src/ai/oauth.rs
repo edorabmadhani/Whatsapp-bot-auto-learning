@@ -128,6 +128,36 @@ struct BalasanToken {
     id_token: Option<String>,
 }
 
+/// Detail galat dari badan respons token endpoint: bentuk OAuth2 datar
+/// (`{"error": "invalid_grant", "error_description": "..."}`) atau
+/// bersarang ala Anthropic (`{"error": {"type": ..., "message": ...}}`).
+fn detail_galat_token(body: &serde_json::Value) -> Option<String> {
+    let err = &body["error"];
+    if let Some(s) = err.as_str() {
+        let desk = body["error_description"].as_str();
+        return Some(match desk {
+            Some(d) => format!("{s}: {d}"),
+            None => s.to_owned(),
+        });
+    }
+    if err.is_object() {
+        let tipe = err["type"].as_str().unwrap_or("");
+        let pesan = err["message"].as_str().unwrap_or("");
+        let gabung = format!("{tipe}: {pesan}").trim().trim_matches(':').trim().to_owned();
+        if !gabung.is_empty() {
+            return Some(gabung);
+        }
+    }
+    None
+}
+
+/// Apakah galat refresh menandai refresh token MATI (invalid_grant)?
+/// Akun dalam keadaan ini terdegradasi: berhenti mencoba, serahkan ke
+/// fallback lintas provider.
+pub fn galat_invalid_grant(e: &GalatAi) -> bool {
+    e.pesan.contains("invalid_grant")
+}
+
 async fn tukar_token(cfg: &super::PresetOAuth, form: serde_json::Value) -> Result<BalasanToken, GalatAi> {
     let token_url = cfg
         .token_url
@@ -144,7 +174,14 @@ async fn tukar_token(cfg: &super::PresetOAuth, form: serde_json::Value) -> Resul
     let status = response.status().as_u16();
     let body: serde_json::Value = response.json().unwrap_or(serde_json::Value::Null);
     if !(200..300).contains(&status) {
-        return Err(GalatAi::baru(format!("Server OAuth preset membalas status {status}")));
+        // Sertakan kode galat vendor (mis. `invalid_grant`) agar pemanggil
+        // bisa membedakan akun mati (degraded → fallback lintas provider)
+        // dari kegagalan sesaat. Kode galat BUKAN rahasia.
+        let detail = detail_galat_token(&body);
+        return Err(GalatAi::baru(match detail {
+            Some(d) => format!("Server OAuth preset membalas status {status} ({d})"),
+            None => format!("Server OAuth preset membalas status {status}"),
+        }));
     }
     let access = body["access_token"]
         .as_str()
@@ -165,7 +202,9 @@ async fn simpan_token(provider: &mut ProviderAi, t: BalasanToken) -> Result<(), 
     let refresh = t.refresh;
     let refresh_ref = refresh.as_deref();
     // id_token lama dipertahankan bila balasan refresh tidak mengirim baru.
-    let id_token = t.id_token.or_else(|| provider.oauth_id_token.as_ref().map(|v| v.as_str().to_owned()));
+    let id_token = t
+        .id_token
+        .or_else(|| provider.oauth_id_token.as_ref().map(|v| v.as_str().to_owned()));
     let id_ref = id_token.as_deref();
     update!(provider {
         oauth_access: Some(t.access.as_str()),
@@ -320,11 +359,40 @@ fn form_refresh(cfg: &super::PresetOAuth, refresh: &str) -> serde_json::Value {
     form
 }
 
+/// Gembok refresh per provider (single-flight): refresh token vendor
+/// BEROTASI, jadi dua panggilan paralel yang sama-sama menyegarkan bisa
+/// saling membatalkan (yang kalah memegang token yang sudah mati).
+/// Satu panggilan menyegarkan; yang lain menunggu lalu membaca hasil
+/// refresh dari DB.
+fn gembok_refresh(provider_id: u64) -> std::sync::Arc<tokio::sync::Mutex<()>> {
+    static SEMUA: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<u64, std::sync::Arc<tokio::sync::Mutex<()>>>>,
+    > = std::sync::OnceLock::new();
+    let peta = SEMUA.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    let mut peta = peta.lock().unwrap_or_else(|e| e.into_inner());
+    peta.entry(provider_id)
+        .or_insert_with(|| std::sync::Arc::new(tokio::sync::Mutex::new(())))
+        .clone()
+}
+
 /// Refresh PAKSA atas permintaan pemilik (tombol Refresh, F-OAUTH-2):
 /// menukar refresh token sekarang juga, apa pun sisa umur access token.
 /// Sukses → token + kedaluwarsa + status `terhubung` diperbarui.
 /// Gagal → status `gagal` dan galat berisi alasan vendor.
 pub async fn refresh_paksa(provider: &mut ProviderAi) -> Result<(), GalatAi> {
+    refresh_paksa_token(provider).await.map(|_| ())
+}
+
+/// Seperti [`refresh_paksa`] tetapi mengembalikan access token baru —
+/// dipakai jalur chat Anthropic untuk satu retry setelah 401.
+pub async fn refresh_paksa_token(provider: &mut ProviderAi) -> Result<String, GalatAi> {
+    let gembok = gembok_refresh(provider.id);
+    let _jaga = gembok.lock().await;
+    // Panggilan paralel lain mungkin baru saja menyegarkan: sinkronkan
+    // salinan lokal dari DB sebelum memutuskan menukar lagi.
+    if let Ok(Some(segar)) = ProviderAi::find(provider.id).await {
+        *provider = segar;
+    }
     let refresh: String = provider.oauth_refresh.as_deref().cloned().unwrap_or_default();
     if refresh.is_empty() {
         super::tandai_status(provider.id, "gagal").await;
@@ -336,11 +404,13 @@ pub async fn refresh_paksa(provider: &mut ProviderAi) -> Result<(), GalatAi> {
     let cfg = preset(&jenis);
     match tukar_token(&cfg, form_refresh(&cfg, &refresh)).await {
         Ok(token) => {
+            let akses = token.access.clone();
             let token = BalasanToken {
                 refresh: token.refresh.or(Some(refresh)),
                 ..token
             };
-            simpan_token(provider, token).await
+            simpan_token(provider, token).await?;
+            Ok(akses)
         }
         Err(e) => {
             super::tandai_status(provider.id, "gagal").await;
@@ -351,7 +421,10 @@ pub async fn refresh_paksa(provider: &mut ProviderAi) -> Result<(), GalatAi> {
 
 fn base64url_decode(s: &str) -> Option<Vec<u8>> {
     let mut tabel = [255u8; 256];
-    for (i, c) in b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".iter().enumerate() {
+    for (i, c) in b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+        .iter()
+        .enumerate()
+    {
         tabel[*c as usize] = i as u8;
     }
     let mut out = Vec::new();
@@ -395,7 +468,9 @@ pub struct InfoAkun {
 }
 
 fn ambil_str(v: &serde_json::Value, kunci: &[&str]) -> Option<String> {
-    kunci.iter().find_map(|k| v[k].as_str().map(str::to_owned).filter(|s| !s.is_empty()))
+    kunci
+        .iter()
+        .find_map(|k| v[k].as_str().map(str::to_owned).filter(|s| !s.is_empty()))
 }
 
 /// Cek akun terhubung (F-OAUTH-2): segarkan token dulu bila perlu, lalu
@@ -423,7 +498,11 @@ pub async fn cek_akun(provider: &mut ProviderAi) -> Result<InfoAkun, GalatAi> {
             )));
         }
         // Bentuk profil Anthropic bersarang di `account`; OIDC datar.
-        let akun = if body["account"].is_object() { &body["account"] } else { &body };
+        let akun = if body["account"].is_object() {
+            &body["account"]
+        } else {
+            &body
+        };
         let email = ambil_str(akun, &["email", "email_address"]).or_else(|| ambil_str(&body, &["email"]));
         let nama = ambil_str(akun, &["name", "full_name", "display_name"]).or_else(|| ambil_str(&body, &["name"]));
         return Ok(InfoAkun {
@@ -455,12 +534,33 @@ pub async fn cek_akun(provider: &mut ProviderAi) -> Result<InfoAkun, GalatAi> {
 /// refresh menandai provider `gagal` dan membatalkan panggilan (tanpa
 /// fallback diam-diam). Mengembalikan access token yang siap pakai.
 pub async fn access_token_segresh(provider: &mut ProviderAi) -> Result<String, GalatAi> {
+    access_token_segresh_ambang(provider, 60).await
+}
+
+/// Seperti [`access_token_segresh`] dengan ambang pra-penerbangan
+/// khusus. Jalur chat memakai 120 detik (anjuran audit Claude): token
+/// yang hampir mati disegarkan SEBELUM panggilan, bukan gagal di
+/// tengah. Refresh berjalan single-flight per provider dan salinan
+/// lokal disinkronkan dari DB di dalam gembok (panggilan paralel yang
+/// menunggu mendapat token hasil refresh, bukan menukar ulang).
+pub async fn access_token_segresh_ambang(provider: &mut ProviderAi, ambang_detik: i64) -> Result<String, GalatAi> {
     let sekarang = laravel::now().timestamp().as_second();
     let kedaluwarsa = provider.oauth_kedaluwarsa_pada.map(|t| t.as_second());
-    let perlu_refresh = kedaluwarsa.map(|k| k - sekarang < 60).unwrap_or(true);
+    let perlu_refresh = kedaluwarsa.map(|k| k - sekarang < ambang_detik).unwrap_or(true);
     let access: String = provider.oauth_access.as_deref().cloned().unwrap_or_default();
     if !perlu_refresh && !access.is_empty() {
         return Ok(access);
+    }
+    let gembok = gembok_refresh(provider.id);
+    let _jaga = gembok.lock().await;
+    if let Ok(Some(segar)) = ProviderAi::find(provider.id).await {
+        *provider = segar;
+        let sekarang = laravel::now().timestamp().as_second();
+        let kedaluwarsa = provider.oauth_kedaluwarsa_pada.map(|t| t.as_second());
+        let access: String = provider.oauth_access.as_deref().cloned().unwrap_or_default();
+        if kedaluwarsa.map(|k| k - sekarang >= ambang_detik).unwrap_or(false) && !access.is_empty() {
+            return Ok(access);
+        }
     }
     let refresh: String = provider.oauth_refresh.as_deref().cloned().unwrap_or_default();
     if refresh.is_empty() {
