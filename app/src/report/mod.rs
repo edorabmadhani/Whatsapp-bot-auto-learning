@@ -103,11 +103,7 @@ pub fn ringkasan_fallback(pesan: &[PesanGrup]) -> String {
         }
     }
     hitung.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    let teratas: Vec<String> = hitung
-        .iter()
-        .take(3)
-        .map(|(n, c)| format!("{n} ({c} pesan)"))
-        .collect();
+    let teratas: Vec<String> = hitung.iter().take(3).map(|(n, c)| format!("{n} ({c} pesan)")).collect();
     format!(
         "Periode ini terekam {} pesan dari {} pengirim. Pengirim teraktif: {}.",
         pesan.len(),
@@ -117,13 +113,12 @@ pub fn ringkasan_fallback(pesan: &[PesanGrup]) -> String {
 }
 
 async fn fungsi_provider(nama: &str) -> Result<(ProviderAi, String), String> {
-    let fungsi = FungsiAi::first_where(FungsiAi::fungsi.eq(nama))
-        .await
-        .ok()
-        .flatten();
+    let fungsi = FungsiAi::first_where(FungsiAi::fungsi.eq(nama)).await.ok().flatten();
     let (Some(provider_id), Some(model)) = (
         fungsi.as_ref().and_then(|f| f.provider_ai_id),
-        fungsi.as_ref().and_then(|f| f.model.clone().filter(|m| !m.trim().is_empty())),
+        fungsi
+            .as_ref()
+            .and_then(|f| f.model.clone().filter(|m| !m.trim().is_empty())),
     ) else {
         return Err(format!("fungsi {nama} belum diatur"));
     };
@@ -196,10 +191,13 @@ async fn susun(grup: &Grup) -> Result<Susunan, String> {
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
-            match crate::ai::pemanggil::panggil(&provider, &model, &sistem, &transkrip).await {
+            match crate::ai::pemanggil::panggil_fungsi("report", &provider, &model, &sistem, &transkrip).await {
                 Ok(t) if !t.trim().is_empty() => t.trim().to_owned(),
                 Ok(_) => {
-                    tracing::warn!(grup_id = grup.id, "AI report membalas kosong — memakai ringkasan fallback");
+                    tracing::warn!(
+                        grup_id = grup.id,
+                        "AI report membalas kosong — memakai ringkasan fallback"
+                    );
                     ringkasan_fallback(&pesan)
                 }
                 Err(e) => {
@@ -393,7 +391,10 @@ pub async fn setujui_report(report_id: u64) -> Result<ReportGrup, String> {
         return Err("report tidak dalam status menunggu persetujuan".to_owned());
     }
     if report.disetujui_pada.is_none() {
-        let _ = update!(report { disetujui_pada: Some(laravel::now()) }).await;
+        let _ = update!(report {
+            disetujui_pada: Some(laravel::now())
+        })
+        .await;
     }
     match kirim_ke_grup(&report).await {
         Ok(_) => {
@@ -407,7 +408,11 @@ pub async fn setujui_report(report_id: u64) -> Result<ReportGrup, String> {
         }
         Err(e) => {
             let pesan = e.pesan();
-            let _ = update!(report { status: "gagal", galat: Some(pesan.as_str()) }).await;
+            let _ = update!(report {
+                status: "gagal",
+                galat: Some(pesan.as_str())
+            })
+            .await;
         }
     }
     Ok(report)

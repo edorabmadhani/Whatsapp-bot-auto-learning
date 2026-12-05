@@ -7,6 +7,8 @@
 //! Kegagalan AI tidak melempar — sesi ditutup `selesai` dengan ringkasan
 //! galat yang jelas di `ringkasan_juri`.
 
+pub mod jadwal;
+
 use laravel::model::{create, update};
 use laravel::queue::{Queueable, job};
 
@@ -117,7 +119,7 @@ pub async fn jalankan_sesi(sesi_id: u64) {
         .filter(|g| !g.trim().is_empty());
 
     // --- Bot siswa ---
-    let (siswa_provider, siswa_model) = match fungsi_provider("siswa").await {
+    let (mut siswa_provider, mut siswa_model) = match fungsi_provider("siswa").await {
         Ok(v) => v,
         Err(pesan) => {
             tutup_sesi(sesi_id, &pesan, None, None).await;
@@ -144,6 +146,12 @@ pub async fn jalankan_sesi(sesi_id: u64) {
 
     let jumlah = sesi.jumlah_giliran.clamp(1, 10);
     for _ in 0..jumlah {
+        // Segarkan resolusi fungsi siswa tiap giliran: bila fallback
+        // model memulihkan fungsi di tengah sesi, giliran berikutnya
+        // langsung memakai model yang terbukti bekerja.
+        if let Ok(v) = fungsi_provider("siswa").await {
+            (siswa_provider, siswa_model) = v;
+        }
         let riwayat = PesanLatihan::query()
             .filter(PesanLatihan::sesi_id.eq(sesi_id))
             .order_by(PesanLatihan::id.asc())
@@ -158,18 +166,25 @@ pub async fn jalankan_sesi(sesi_id: u64) {
                 transkrip(&riwayat)
             )
         };
-        let pesan_siswa =
-            match crate::ai::pemanggil::panggil(&siswa_provider, &siswa_model, &sistem_siswa, &user_siswa).await {
-                Ok(t) if !t.trim().is_empty() => t.trim().to_owned(),
-                Ok(_) => {
-                    tutup_sesi(sesi_id, "AI siswa membalas kosong", None, None).await;
-                    return;
-                }
-                Err(e) => {
-                    tutup_sesi(sesi_id, &format!("AI siswa gagal: {}", e.pesan), None, None).await;
-                    return;
-                }
-            };
+        let pesan_siswa = match crate::ai::pemanggil::panggil_fungsi(
+            "siswa",
+            &siswa_provider,
+            &siswa_model,
+            &sistem_siswa,
+            &user_siswa,
+        )
+        .await
+        {
+            Ok(t) if !t.trim().is_empty() => t.trim().to_owned(),
+            Ok(_) => {
+                tutup_sesi(sesi_id, "AI siswa membalas kosong", None, None).await;
+                return;
+            }
+            Err(e) => {
+                tutup_sesi(sesi_id, &format!("AI siswa gagal: {}", e.pesan), None, None).await;
+                return;
+            }
+        };
         if simpan_pesan(sesi_id, "siswa", &pesan_siswa).await.is_none() {
             tutup_sesi(sesi_id, "pesan latihan tidak bisa disimpan", None, None).await;
             return;
@@ -245,13 +260,15 @@ pub async fn jalankan_sesi(sesi_id: u64) {
             .map(|r| format!("\n\nRujukan dokumen resmi usaha (nilai ketepatan jawaban CS terhadap rujukan ini):\n{r}"))
             .unwrap_or_default()
     );
-    let teks_juri = match crate::ai::pemanggil::panggil(&juri_provider, &juri_model, &sistem_juri, &user_juri).await {
-        Ok(t) => t,
-        Err(e) => {
-            tutup_sesi(sesi_id, &format!("AI juri gagal: {}", e.pesan), None, None).await;
-            return;
-        }
-    };
+    let teks_juri =
+        match crate::ai::pemanggil::panggil_fungsi("juri", &juri_provider, &juri_model, &sistem_juri, &user_juri).await
+        {
+            Ok(t) => t,
+            Err(e) => {
+                tutup_sesi(sesi_id, &format!("AI juri gagal: {}", e.pesan), None, None).await;
+                return;
+            }
+        };
 
     match parse_juri(&teks_juri) {
         None => {

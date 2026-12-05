@@ -696,7 +696,7 @@ pub async fn kandidat_ai(usaha_id: u64, kata: &str) -> Result<Vec<String>, Strin
             sudah_ada.join(", ")
         },
     );
-    let teks = crate::ai::pemanggil::panggil(&provider, &model, &sistem, &user)
+    let teks = crate::ai::pemanggil::panggil_fungsi("sinonim", &provider, &model, &sistem, &user)
         .await
         .map_err(|e| format!("AI gagal: {}", e.pesan))?;
     Ok(parse_kandidat_ai(&teks, kata))
@@ -735,7 +735,7 @@ pub async fn usulan_ai_sapu(usaha_id: u64) -> Result<usize, String> {
         label_ada.join(", "),
         kamus.iter().map(|k| k.kata.clone()).collect::<Vec<_>>().join(", ")
     );
-    let teks = crate::ai::pemanggil::panggil(&provider, &model, &sistem, &user)
+    let teks = crate::ai::pemanggil::panggil_fungsi("sinonim", &provider, &model, &sistem, &user)
         .await
         .map_err(|e| format!("AI gagal: {}", e.pesan))?;
     let usulan = parse_usulan_ai(&teks);

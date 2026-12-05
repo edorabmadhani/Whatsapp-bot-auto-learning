@@ -249,7 +249,7 @@ async fn panggil_batch(
         "ambil semua fakta spesifik: tanggal, hari, jam, lokasi, kuota/kapasitas, harga, nama, dan nomor kontak",
     );
     let user = format!("Fokus ekstraksi dari pemilik: {fokus_teks}\n\nTeks dokumen:\n{teks_batch}");
-    let teks = crate::ai::pemanggil::panggil(provider, model, SISTEM, &user)
+    let teks = crate::ai::pemanggil::panggil_fungsi("ekstrak", provider, model, SISTEM, &user)
         .await
         .map_err(|e| format!("AI gagal: {}", e.pesan))?;
     let entri = parse_entri(&teks);
@@ -263,7 +263,7 @@ async fn panggil_batch(
         "{SISTEM} PERHATIKAN: jawaban sebelumnya tidak valid. Balas ULANG hanya JSON array, \
          maksimal 8 entri terpenting, kutipan_sumber sangat pendek (satu klausa)."
     );
-    let teks2 = crate::ai::pemanggil::panggil(provider, model, &sistem2, &user)
+    let teks2 = crate::ai::pemanggil::panggil_fungsi("ekstrak", provider, model, &sistem2, &user)
         .await
         .map_err(|e| format!("AI gagal: {}", e.pesan))?;
     Ok(parse_entri(&teks2))

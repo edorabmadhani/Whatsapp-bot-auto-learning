@@ -3,8 +3,7 @@ use laravel::model::create;
 use laravel::testing::prelude::*;
 
 use app::models::{
-    BankJawaban, FungsiAi, Percakapan, Pesan, PesanLatihan, ProviderAi, SesiLatihan, Usaha,
-    UsulanBank, User,
+    BankJawaban, FungsiAi, Percakapan, Pesan, PesanLatihan, ProviderAi, SesiLatihan, Usaha, User, UsulanBank,
 };
 
 fn chat(teks: &str) -> serde_json::Value {
@@ -45,9 +44,18 @@ async fn seed_ai(juri: &str) -> client::HttpFake {
     atur_fungsi("balas", balas.id).await;
     atur_fungsi("juri", juri_p.id).await;
     client::fake()
-        .with("siswa.contoh.id/v1/chat/completions", client::response().json(chat("harga cuci mobil berapa")))
-        .with("balas.contoh.id/v1/chat/completions", client::response().json(chat("Jawaban AI untuk pelanggan")))
-        .with("juri.contoh.id/v1/chat/completions", client::response().json(chat(juri)))
+        .with(
+            "siswa.contoh.id/v1/chat/completions",
+            client::response().json(chat("harga cuci mobil berapa")),
+        )
+        .with(
+            "balas.contoh.id/v1/chat/completions",
+            client::response().json(chat("Jawaban AI untuk pelanggan")),
+        )
+        .with(
+            "juri.contoh.id/v1/chat/completions",
+            client::response().json(chat(juri)),
+        )
 }
 
 async fn mulai(app: &Application, user: &User, usaha_id: u64, mode: &str, giliran: u64) -> u64 {
@@ -56,7 +64,13 @@ async fn mulai(app: &Application, user: &User, usaha_id: u64, mode: &str, gilira
         .json(serde_json::json!({ "usaha_id": usaha_id, "mode": mode, "jumlah_giliran": giliran }))
         .await
         .assert_created();
-    SesiLatihan::query().order_by(SesiLatihan::id.desc()).first().await.unwrap().unwrap().id
+    SesiLatihan::query()
+        .order_by(SesiLatihan::id.desc())
+        .first()
+        .await
+        .unwrap()
+        .unwrap()
+        .id
 }
 
 #[laravel::test]
@@ -64,8 +78,10 @@ async fn latihan_selesai_bank_lalu_ai_tanpa_kirim(app: Application) {
     let user = User::factory().create().await.unwrap();
     let u = Usaha::utama().await.unwrap();
     create!(BankJawaban {
-        usaha_id: u.id, pemicu: "harga cuci mobil berapa",
-        jawaban: "Cuci mobil Rp50.000 kak", dibuat_pada: laravel::now(),
+        usaha_id: u.id,
+        pemicu: "harga cuci mobil berapa",
+        jawaban: "Cuci mobil Rp50.000 kak",
+        dibuat_pada: laravel::now(),
     })
     .await
     .unwrap();
@@ -232,4 +248,78 @@ async fn api_latihan_butuh_login(app: Application) {
         .await
         .assert_status(401);
     app.get("/api/latihan/1").await.assert_status(401);
+}
+
+#[laravel::test]
+async fn latihan_siswa_model_mati_pulih_via_fallback(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let u = Usaha::utama().await.unwrap();
+    create!(BankJawaban {
+        usaha_id: u.id,
+        pemicu: "harga cuci mobil berapa",
+        jawaban: "Cuci mobil Rp50.000 kak",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    // Siswa: model yang diatur sudah mati (410), daftar tersimpan
+    // provider punya model lain yang hidup.
+    let daftar = serde_json::to_string(&["model-mati", "model-hidup"]).unwrap();
+    let siswa = create!(ProviderAi {
+        nama: "Siswa",
+        metode_auth: "api_key",
+        base_url: Some("https://siswa.contoh.id/v1"),
+        api_key: Some("kunci-uji-1234"),
+        daftar_model: Some(daftar.as_str()),
+        status_koneksi: "belum",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    create!(FungsiAi {
+        fungsi: "siswa",
+        provider_ai_id: Some(siswa.id),
+        model: Some("model-mati"),
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    let juri_p = provider("Juri", "https://juri.contoh.id/v1").await;
+    atur_fungsi("juri", juri_p.id).await;
+    let juri = r#"{"skor": null, "ringkasan": "CS menjawab dengan tepat.", "usulan": []}"#;
+    let _http = client::fake()
+        .with("siswa.contoh.id/v1/chat/completions", |req: &client::Request| {
+            if req.data()["model"] == "model-mati" {
+                client::response()
+                    .status(410)
+                    .json(serde_json::json!({ "error": { "message": "model retired" } }))
+            } else {
+                client::response().json(chat("harga cuci mobil berapa"))
+            }
+        })
+        .with(
+            "juri.contoh.id/v1/chat/completions",
+            client::response().json(chat(juri)),
+        );
+
+    let id = mulai(&app, &user, u.id, "latihan", 1).await;
+    let sesi = SesiLatihan::find(id).await.unwrap().unwrap();
+    assert_eq!(sesi.status, "selesai");
+    // Bukan catatan gagal siswa: juri benar-benar menilai sesi.
+    assert_eq!(sesi.ringkasan_juri.as_deref(), Some("CS menjawab dengan tepat."));
+    let pesan = PesanLatihan::query()
+        .filter(PesanLatihan::sesi_id.eq(id))
+        .order_by(PesanLatihan::id.asc())
+        .get()
+        .await
+        .unwrap();
+    let peran: Vec<&str> = pesan.iter().map(|p| p.peran.as_str()).collect();
+    assert_eq!(peran, vec!["siswa", "cs", "juri"]);
+    assert_eq!(pesan[1].isi, "Cuci mobil Rp50.000 kak");
+    // Fungsi siswa terpulihkan ke model yang hidup.
+    let f = FungsiAi::first_where(FungsiAi::fungsi.eq("siswa"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(f.model.as_deref(), Some("model-hidup"));
 }

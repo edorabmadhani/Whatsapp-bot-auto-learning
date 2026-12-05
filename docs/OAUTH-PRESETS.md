@@ -140,6 +140,31 @@ OpenAI-style (chat_url Claude/ChatGPT kosong by design), jadi:
   mengisi pilihan model di Tes dan di Fungsi AI
   (balas/siswa/juri/report) lewat datalist panel.
 
+## Fallback model otomatis (permintaan pemilik 2026-12-05)
+
+Semua panggilan AI berbasis fungsi (`panggil_fungsi`: balas, siswa,
+juri, report, sinonim, ekstrak) memakai fallback model: bila model
+yang diatur gagal di **tingkat model** — HTTP 410/404, atau badan
+galat yang menandai model tidak dikenal/dipensiunkan — pemanggil
+mencoba model berikutnya dari **daftar model tersimpan** provider
+(`provider_ai.daftar_model`, hasil Deteksi model terakhir) secara
+berurutan, maks **5 percobaan** total. Aturan mainnya:
+
+- Model yang berhasil **memulihkan fungsi**: baris `fungsi_ai`
+  diperbarui ke model itu, dan pergantiannya dicatat di Log Error
+  (level `peringatan`, sumber `ai`, konteks berisi fungsi +
+  model_gagal + model_pengganti). Panel Fungsi AI menampilkan model
+  baru karena memang itu nilai tersimpannya.
+- **Tidak ada fallback** untuk: 401/403 / refresh OAuth gagal
+  (masalah kredensial), 429 (batas laju — model lain tidak dibakar),
+  provider tak terjangkau, dan galat konfigurasi. Galat 5xx hanya
+  mengulangi model yang sama satu kali.
+- Bila semua kandidat gagal, galatnya jujur menyebut jumlah dan nama
+  model yang dicoba.
+- Tombol **Tes** provider sengaja TIDAK memakai fallback
+  (`panggil` satu percobaan): menguji model tertentu harus apa
+  adanya.
+
 ## Daftar model kurasi (diperluas 2026-12-04 malam)
 
 Permintaan pemilik setelah uji live ("Model claude kok cuma itu ya?
