@@ -102,7 +102,12 @@ pub fn daftar_alat() -> Vec<AlatDef> {
             Tingkat::Baca,
             lengkap::daftar_report
         ),
-        alat!("baca_report", "Baca satu report grup", Tingkat::Baca, lengkap::baca_report),
+        alat!(
+            "baca_report",
+            "Baca satu report grup",
+            Tingkat::Baca,
+            lengkap::baca_report
+        ),
         alat!(
             "hasil_latihan",
             "Hasil sesi latihan & ujian terakhir",
@@ -115,14 +120,24 @@ pub fn daftar_alat() -> Vec<AlatDef> {
             Tingkat::Tulis,
             lengkap::kirim_balasan
         ),
-        alat!("jeda_bot", "Jeda bot pada satu percakapan", Tingkat::Tulis, lengkap::jeda_bot),
+        alat!(
+            "jeda_bot",
+            "Jeda bot pada satu percakapan",
+            Tingkat::Tulis,
+            lengkap::jeda_bot
+        ),
         alat!(
             "lanjutkan_bot",
             "Lanjutkan bot pada satu percakapan",
             Tingkat::Tulis,
             lengkap::lanjutkan_bot
         ),
-        alat!("ubah_bank", "Ubah satu entri bank jawaban", Tingkat::Tulis, lengkap::ubah_bank),
+        alat!(
+            "ubah_bank",
+            "Ubah satu entri bank jawaban",
+            Tingkat::Tulis,
+            lengkap::ubah_bank
+        ),
         alat!(
             "tambah_bank",
             "Tambah entri bank jawaban baru",
@@ -188,6 +203,48 @@ pub fn daftar_alat() -> Vec<AlatDef> {
             "Baca satu log error lengkap dengan konteksnya",
             Tingkat::Baca,
             log_error::log_error_ambil
+        ),
+        alat!(
+            "tambah_bank_massal",
+            "Tambah banyak entri bank jawaban sekaligus (maks 100/panggilan, sukses sebagian)",
+            Tingkat::Tulis,
+            massal::tambah_bank_massal
+        ),
+        alat!(
+            "tambah_sinonim_massal",
+            "Tambah banyak grup sinonim sekaligus (maks 100/panggilan, sukses sebagian)",
+            Tingkat::Tulis,
+            massal::tambah_sinonim_massal
+        ),
+        alat!(
+            "tambah_fakta_massal",
+            "Tambah banyak fakta sumber data sekaligus (maks 100/panggilan, sukses sebagian)",
+            Tingkat::Tulis,
+            massal::tambah_fakta_massal
+        ),
+        alat!(
+            "impor_skenario_massal",
+            "Impor massal skenario latihan (sesi) dari sistem lama — idempoten via id_sumber (maks 200/panggilan)",
+            Tingkat::Tulis,
+            massal::impor_skenario_massal
+        ),
+        alat!(
+            "impor_riwayat_latihan_massal",
+            "Impor massal riwayat pesan latihan per sesi (rujuk sesi via sesi_id_sumber) — idempoten (maks 200/panggilan)",
+            Tingkat::Tulis,
+            massal::impor_riwayat_latihan_massal
+        ),
+        alat!(
+            "impor_nilai_ujian_massal",
+            "Impor massal nilai ujian ke sesi yang sudah diimpor (rujuk via sesi_id_sumber) — idempoten (maks 200/panggilan)",
+            Tingkat::Tulis,
+            massal::impor_nilai_ujian_massal
+        ),
+        alat!(
+            "impor_koreksi_massal",
+            "Impor massal koreksi (usulan bank) dari sistem lama, status dipertahankan — idempoten (maks 200/panggilan)",
+            Tingkat::Tulis,
+            massal::impor_koreksi_massal
         ),
     ];
     semua.extend(alat::crud::daftar());
@@ -339,6 +396,46 @@ fn skema_untuk(nama: &str) -> Value {
         "log_error_ambil" => {
             props.push(angka("id", "ID log error"));
             wajib.push("id");
+        }
+        "tambah_bank_massal" => {
+            props.push(angka("usaha_id", "ID usaha"));
+            props.push((
+                "entri",
+                json!({ "type": "array", "items": { "type": "object" }, "description": "Entri bank: {pemicu, jawaban, kata_unit?, aktif?} — maks 100" }),
+            ));
+            props.push(alasan());
+            wajib.extend(["usaha_id", "entri", "alasan"]);
+        }
+        "tambah_sinonim_massal" => {
+            props.push(angka("usaha_id", "ID usaha"));
+            props.push((
+                "grup",
+                json!({ "type": "array", "items": { "type": "object" }, "description": "Grup sinonim: {label, kata: [min 2], varian_typo?} — maks 100" }),
+            ));
+            props.push(alasan());
+            wajib.extend(["usaha_id", "grup", "alasan"]);
+        }
+        "tambah_fakta_massal" => {
+            props.push(angka("usaha_id", "ID usaha"));
+            props.push((
+                "entri",
+                json!({ "type": "array", "items": { "type": "object" }, "description": "Fakta: {kunci, nilai, label?} — maks 100" }),
+            ));
+            props.push(alasan());
+            wajib.extend(["usaha_id", "entri", "alasan"]);
+        }
+        "impor_skenario_massal"
+        | "impor_riwayat_latihan_massal"
+        | "impor_nilai_ujian_massal"
+        | "impor_koreksi_massal" => {
+            props.push(angka("usaha_id", "ID usaha"));
+            props.push(teks("mode", "Duplikat: lewati (bawaan) atau timpa"));
+            props.push((
+                "items",
+                json!({ "type": "array", "items": { "type": "object" }, "description": "Item impor (maks 200) — lihat deskripsi tool & docs/MCP.md untuk bentuk per tool" }),
+            ));
+            props.push(alasan());
+            wajib.extend(["usaha_id", "items", "alasan"]);
         }
         _ => {}
     }

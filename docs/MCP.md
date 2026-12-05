@@ -65,7 +65,7 @@ cakupan kurang yang memanggil tool di atas tingkatnya menerima error JSON-RPC
 
 ## Aturan tool
 
-- **83 tool** (daftar lengkap di bawah).
+- **92 tool** (daftar lengkap di bawah).
 - Setiap tool ubah/tambah/hapus **wajib** menyertakan parameter `alasan` (string
   bebas) — tanpa alasan, panggilan ditolak (`-32602`). Alasan tersimpan di jejak.
 - **Semua** panggilan (berhasil/gagal/ditolak) tercatat di `jejak_mcp`: tool,
@@ -78,7 +78,7 @@ cakupan kurang yang memanggil tool di atas tingkatnya menerima error JSON-RPC
 - Rahasia (API key provider, token sumber data, nomor WA) selalu tersamar
   `****` + 4 karakter terakhir di keluaran tool.
 
-## Katalog tool (85)
+## Katalog tool (92)
 
 ### Baca (mcp:baca)
 `ringkasan`, `daftar_usaha`, `baca_usaha`, `daftar_nomor`, `baca_nomor`,
@@ -103,7 +103,10 @@ cakupan kurang yang memanggil tool di atas tingkatnya menerima error JSON-RPC
 `setujui_usulan_sinonim`, `tolak_usulan_sinonim`, `aksi_tak_terjawab`,
 `tambah_template`, `ubah_template`, `ubah_grup`, `buat_report_grup`,
 `setujui_report`, `tolak_report`, `mulai_latihan`, `setujui_usulan_bank`,
-`tolak_usulan_bank`, `ubah_pengaturan`.
+`tolak_usulan_bank`, `ubah_pengaturan`, `tambah_bank_massal`,
+`tambah_sinonim_massal`, `tambah_fakta_massal`, `impor_skenario_massal`,
+`impor_riwayat_latihan_massal`, `impor_nilai_ujian_massal`,
+`impor_koreksi_massal`.
 
 Catatan: `deteksi_model_provider` memanggil API provider dan **menyimpan** daftar
 model hasil deteksi ke provider (perilaku sama dengan tombol Cek/Deteksi di panel),
@@ -125,3 +128,42 @@ tetap diterima sebagai Bearer:
 
 Untuk klien baru, gunakan OAuth. Token statis tidak punya kedaluwarsa dan tidak
 bisa dibatasi per-tingkat sehalus scope OAuth.
+
+## Tool massal & impor migrasi
+
+Untuk migrasi data dalam jumlah besar (perintah pemilik 2026-12-05), tool
+satu-entri tidak cukup — tersedia tool batch. Semua `mcp:tulis`, wajib
+`alasan`, dan mengembalikan hasil **per item**: satu item rusak tidak
+menggagalkan batch. Setiap panggilan juga menulis satu baris jejak rincian
+berisi peta id hasil (untuk impor: `id_sumber` → `id_baru`) sebagai log
+migrasi.
+
+### Tambah massal (maks 100 item/panggilan)
+
+- `tambah_bank_massal` `{usaha_id, entri: [{pemicu, jawaban, kata_unit?, aktif?}], alasan}`
+  → `{total, sukses, gagal, hasil: [{indeks, sukses, id_baru?|galat?}]}`
+- `tambah_sinonim_massal` `{usaha_id, grup: [{label, kata: [≥2], varian_typo?}], alasan}` — bentuk hasil sama.
+- `tambah_fakta_massal` `{usaha_id, entri: [{kunci, nilai, label?}], alasan}` — kunci yang sudah dipakai fakta lain gagal per item (tidak ditimpa).
+
+### Impor latihan dari sistem lama (maks 200 item/panggilan)
+
+Empat tool impor memetakan data sistem lama (OSC) ke skema latihan ULTIWA:
+skenario → `sesi_latihan`, riwayat → `pesan_latihan`, nilai ujian → skor
+pada sesi, koreksi → `usulan_bank` (status dipertahankan; koreksi berstatus
+`disetujui` TIDAK otomatis membuat entri bank — setujui lewat tool/panel
+bila ingin diterapkan). Semua item membawa `id_sumber` (id di sistem lama)
+dan bersifat **idempoten**: argumen `mode` = `lewati` (bawaan; duplikat
+dilewati) atau `timpa` (duplikat diperbarui). Hasil per item:
+`{indeks, id_sumber, aksi: dibuat|dilewati|ditumpa|gagal, id_baru, galat?}`
+plus hitungan `{dibuat, dilewati, ditimpa, gagal}` — menjalankan batch yang
+sama dua kali aman dan tidak menggandakan data.
+
+- `impor_skenario_massal` — item: `{id_sumber, mode: latihan|ujian, topik?, jumlah_giliran?, status?, dibuat_pada?, selesai_pada?}` (waktu = detik epoch).
+- `impor_riwayat_latihan_massal` — item: `{id_sumber, sesi_id_sumber, peran: siswa|cs|juri, isi, skor_giliran?, waktu?}`. `sesi_id_sumber` diterjemahkan server ke sesi hasil impor; yang tidak ketemu gagal per item dengan alasan jelas.
+- `impor_nilai_ujian_massal` — item: `{sesi_id_sumber, skor, lulus?, ringkasan_juri?, selesai_pada?}`. `lulus` dihitung dari ambang lulus bila tidak disertakan. Sesi tanpa skor dihitung `dibuat`; yang sudah punya skor dilewati (atau `ditumpa` dengan mode timpa).
+- `impor_koreksi_massal` — item: `{id_sumber, sesi_id_sumber, pemicu, jawaban, kata_unit?, status: menunggu|disetujui|ditolak, dibuat_pada?}`.
+
+Urutan migrasi: skenario → riwayat/nilai/koreksi. Untuk riwayat ±266.925
+baris: pecah menjadi panggilan-panggilan 200 item (±1.335 panggilan),
+urut per sesi tidak wajib — rujukan diterjemahkan per item. Ulangi
+panggilan yang terputus apa adanya; duplikat otomatis dilewati.

@@ -200,6 +200,10 @@ async fn daftar_tool_tepat_sesuai_prd(app: Application) {
         "hapus_template",
         "hapus_usaha",
         "hasil_latihan",
+        "impor_koreksi_massal",
+        "impor_nilai_ujian_massal",
+        "impor_riwayat_latihan_massal",
+        "impor_skenario_massal",
         "jeda_bot",
         "kirim_balasan",
         "kirim_balasan_template",
@@ -216,10 +220,13 @@ async fn daftar_tool_tepat_sesuai_prd(app: Application) {
         "setujui_usulan_sumber",
         "sinonim_daftar",
         "tambah_bank",
+        "tambah_bank_massal",
         "tambah_dokumen",
+        "tambah_fakta_massal",
         "tambah_nomor",
         "tambah_provider",
         "tambah_sinonim",
+        "tambah_sinonim_massal",
         "tambah_sumber",
         "tambah_template",
         "tambah_usaha",
@@ -243,7 +250,7 @@ async fn daftar_tool_tepat_sesuai_prd(app: Application) {
     harap.sort();
     assert_eq!(
         nama, harap,
-        "tools/list harus TEPAT 85 tool: set awal §9.5 + pengetahuan + CRUD penuh semua fitur + log error (perintah pemilik 2026-12-05)"
+        "tools/list harus TEPAT 92 tool: set awal §9.5 + pengetahuan + CRUD penuh semua fitur + log error + massal/impor migrasi (perintah pemilik 2026-12-05)"
     );
 }
 
