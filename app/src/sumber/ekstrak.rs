@@ -88,43 +88,156 @@ pub struct EntriEkstrak {
     pub kutipan_valid: bool,
 }
 
-/// Parse array entri dari keluaran AI (defensif, pola parse_juri).
-pub fn parse_entri(teks: &str) -> Vec<(String, String, String, String)> {
-    let mulai = teks.find('[');
-    let akhir = teks.rfind(']');
-    let (Some(m), Some(a)) = (mulai, akhir) else {
-        return Vec::new();
-    };
-    if a <= m {
-        return Vec::new();
+/// Nilai JSON → teks: string apa adanya; angka/bool diformat; selain
+/// itu None. Model kecil kerap mengirim nilai numerik tanpa tanda kutip.
+fn nilai_ke_teks(v: &serde_json::Value) -> Option<String> {
+    match v {
+        serde_json::Value::String(s) => Some(s.trim().to_owned()),
+        serde_json::Value::Number(n) => Some(n.to_string()),
+        serde_json::Value::Bool(b) => Some(b.to_string()),
+        _ => None,
     }
-    let nilai: serde_json::Value = match serde_json::from_str(&teks[m..=a]) {
-        Ok(v) => v,
-        Err(_) => return Vec::new(),
-    };
-    let Some(arr) = nilai.as_array() else { return Vec::new() };
-    arr.iter()
-        .filter_map(|u| {
-            let kunci = u["kunci"].as_str()?.trim().to_owned();
-            let label = u["label"].as_str().unwrap_or("").trim().to_owned();
-            let nilai = u["nilai"].as_str()?.trim().to_owned();
-            let kutipan = u["kutipan_sumber"].as_str()?.trim().to_owned();
-            if kunci.is_empty() || nilai.is_empty() || kutipan.is_empty() {
-                return None;
+}
+
+fn entri_dari_objek(u: &serde_json::Value) -> Option<(String, String, String, String)> {
+    let kunci = nilai_ke_teks(&u["kunci"])?.trim().to_owned();
+    let label = nilai_ke_teks(&u["label"]).unwrap_or_default().trim().to_owned();
+    let nilai = nilai_ke_teks(&u["nilai"])?.trim().to_owned();
+    let kutipan = nilai_ke_teks(&u["kutipan_sumber"])?.trim().to_owned();
+    if kunci.is_empty() || nilai.is_empty() || kutipan.is_empty() {
+        return None;
+    }
+    Some((kunci, label, nilai, kutipan))
+}
+
+/// Parse array entri dari keluaran AI (defensif, pola parse_juri).
+/// Bila array utuh tidak lolos parse — kasus nyata: keluaran terpotong
+/// batas token provider di tengah objek — selamatkan objek-objek yang
+/// sudah lengkap dengan memindai kurung kurawal seimbang.
+pub fn parse_entri(teks: &str) -> Vec<(String, String, String, String)> {
+    let bersih = teks.replace("```json", " ").replace("```", " ");
+    if let (Some(m), Some(a)) = (bersih.find('['), bersih.rfind(']')) {
+        if a > m {
+            if let Ok(nilai) = serde_json::from_str::<serde_json::Value>(&bersih[m..=a]) {
+                if let Some(arr) = nilai.as_array() {
+                    return arr.iter().filter_map(entri_dari_objek).collect();
+                }
             }
-            Some((kunci, label, nilai, kutipan))
-        })
-        .collect()
+        }
+    }
+    // Penyelamatan: pindai objek {...} seimbang satu per satu.
+    let mut hasil = Vec::new();
+    let b = bersih.as_bytes();
+    let mut i = 0usize;
+    while i < b.len() {
+        if b[i] != b'{' {
+            i += 1;
+            continue;
+        }
+        let mut kedalaman = 0i32;
+        let mut dalam_teks = false;
+        let mut lolos = false;
+        let mut j = i;
+        while j < b.len() {
+            match b[j] {
+                b'\\' if dalam_teks => {
+                    j += 1;
+                }
+                b'"' => dalam_teks = !dalam_teks,
+                b'{' if !dalam_teks => kedalaman += 1,
+                b'}' if !dalam_teks => {
+                    kedalaman -= 1;
+                    if kedalaman == 0 {
+                        lolos = true;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            j += 1;
+        }
+        if lolos {
+            if let Ok(obj) = serde_json::from_str::<serde_json::Value>(&bersih[i..=j]) {
+                if let Some(e) = entri_dari_objek(&obj) {
+                    hasil.push(e);
+                }
+            }
+            i = j + 1;
+        } else {
+            break; // objek terakhir terpotong — berhenti.
+        }
+    }
+    hasil
+}
+
+/// Bentuk "remasan" teks untuk pencocokan kabur: hanya karakter
+/// alfanumerik huruf kecil, berurutan. Mengembalikan remasan + peta
+/// posisi byte asal tiap karakter remasan di teks asli.
+fn remasan(teks: &str) -> (String, Vec<usize>) {
+    let mut hasil = String::new();
+    let mut peta = Vec::new();
+    for (idx, c) in teks.char_indices() {
+        if c.is_alphanumeric() {
+            for lc in c.to_lowercase() {
+                hasil.push(lc);
+                peta.push(idx);
+            }
+        }
+    }
+    (hasil, peta)
+}
+
+/// Perbaiki kutipan yang nyaris verbatim: cari remasan kutipan sebagai
+/// substring remasan dokumen. Kebal beda spasi/tanda baca yang lazim
+/// di teks hasil ekstrak PDF ("19.00–21.00" vs "19.00– 21. 00",
+/// tanda titik yang berpindah, dst.) tetapi tetap ketat soal isi kata
+/// — kutipan karangan tidak akan ketemu. Mengembalikan potongan PERSIS
+/// dari dokumen (verbatim) bila ketemu, agar kutipan tersimpan adalah
+/// kutipan asli dokumen, bukan karangan model.
+pub fn perbaiki_kutipan(kutipan: &str, teks_dokumen: &str) -> Option<String> {
+    let (remas_kutipan, _) = remasan(kutipan);
+    if remas_kutipan.chars().count() < 12 {
+        return None; // terlalu pendek — rawan positif palsu.
+    }
+    let (remas_dok, peta) = remasan(teks_dokumen);
+    let posisi = remas_dok.find(&remas_kutipan)?;
+    // Indeks karakter (bukan byte) di remasan dokumen.
+    let idx_awal = remas_dok[..posisi].chars().count();
+    let idx_akhir = idx_awal + remas_kutipan.chars().count() - 1;
+    let dari = *peta.get(idx_awal)?;
+    let sampai_karakter = *peta.get(idx_akhir)?;
+    let sampai = teks_dokumen[sampai_karakter..]
+        .char_indices()
+        .next()
+        .map(|(_, c)| sampai_karakter + c.len_utf8())
+        .unwrap_or(teks_dokumen.len());
+    Some(teks_dokumen[dari..sampai].to_owned())
+}
+
+/// Nilai "fakta" yang sebenarnya pengakuan kosong dari model — bukan
+/// fakta, tidak boleh masuk antrean.
+fn nilai_kosong(nilai: &str) -> bool {
+    let n = nilai.trim().to_lowercase();
+    n.is_empty()
+        || n == "-"
+        || n == "n/a"
+        || n.contains("tidak disebutkan")
+        || n.contains("tidak tercantum")
+        || n.contains("tidak ada informasi")
 }
 
 const SISTEM: &str = "Kamu mengekstrak fakta atomik dari dokumen usaha untuk dijadikan sumber data \
     (nilai placeholder). Balas HANYA JSON array objek: \
     [{\"kunci\": \"<snake_case>\", \"label\": \"<nama tampil>\", \"nilai\": \"<fakta singkat>\", \
-    \"kutipan_sumber\": \"<kalimat PERSIS dari dokumen>\"}]. Aturan ketat: kutipan_sumber HARUS salinan \
-    persis satu kalimat/segmen dari teks dokumen (jangan diubah, diringkas, atau diterjemahkan); nilai \
-    adalah fakta singkat yang tercantum di kutipan itu (tanggal, hari, jam, lokasi, kuota, harga, nama, \
-    nomor kontak); kunci snake_case huruf kecil yang menggambarkan faktanya; JANGAN mengarang fakta \
-    yang tidak tertulis di dokumen. Tanpa penjelasan di luar JSON.";
+    \"kutipan_sumber\": \"<kutipan PERSIS dari dokumen>\"}]. Aturan ketat: \
+    (1) kutipan_sumber HARUS salinan persis dari teks dokumen (jangan diubah, diringkas, atau \
+    diterjemahkan) dan PENDEK saja — satu klausa/kalimat pendek (maks ±25 kata) yang memuat faktanya; \
+    (2) nilai adalah fakta singkat yang tercantum di kutipan itu (tanggal, hari, jam, lokasi, kuota, \
+    harga, nama, nomor kontak) — salin angka/tanggal persis seperti tertulis; \
+    (3) kunci snake_case huruf kecil yang menggambarkan faktanya; \
+    (4) LEWATI fakta yang tidak tertulis di dokumen — JANGAN membuat entri bernilai \"tidak \
+    disebutkan\" atau sejenisnya; (5) satu entri per fakta, jangan menggabung beberapa fakta dalam \
+    satu nilai. Tanpa penjelasan, tanpa pagar kode, hanya JSON array.";
 
 async fn panggil_batch(
     provider: &ProviderAi,
@@ -139,7 +252,21 @@ async fn panggil_batch(
     let teks = crate::ai::pemanggil::panggil(provider, model, SISTEM, &user)
         .await
         .map_err(|e| format!("AI gagal: {}", e.pesan))?;
-    Ok(parse_entri(&teks))
+    let entri = parse_entri(&teks);
+    if !entri.is_empty() {
+        return Ok(entri);
+    }
+    // Satu kali ulangan dengan perintah lebih tegas & hemat: keluaran
+    // kosong/tidak lolos parse kerap karena model menjawab bertele-tele
+    // atau terpotong; minta entri lebih sedikit dan kutipan lebih pendek.
+    let sistem2 = format!(
+        "{SISTEM} PERHATIKAN: jawaban sebelumnya tidak valid. Balas ULANG hanya JSON array, \
+         maksimal 8 entri terpenting, kutipan_sumber sangat pendek (satu klausa)."
+    );
+    let teks2 = crate::ai::pemanggil::panggil(provider, model, &sistem2, &user)
+        .await
+        .map_err(|e| format!("AI gagal: {}", e.pesan))?;
+    Ok(parse_entri(&teks2))
 }
 
 /// Jalankan ekstraksi atas satu dokumen `siap`. Mengembalikan jumlah
@@ -194,20 +321,45 @@ pub async fn ekstrak_dokumen(dokumen_id: u64, fokus: Option<&str>) -> Result<usi
         mentah.extend(panggil_batch(&provider, &model, fokus, &batch).await?);
     }
 
+    // Usulan yang masih menunggu untuk dokumen ini tidak digandakan
+    // bila ekstraksi dijalankan ulang.
+    let menunggu: std::collections::BTreeSet<String> = UsulanSumberData::query()
+        .filter(UsulanSumberData::dokumen_id.eq(dokumen.id) & UsulanSumberData::status.eq("menunggu"))
+        .get()
+        .await
+        .unwrap_or_default()
+        .iter()
+        .map(|u| u.kunci.clone())
+        .collect();
+
     // Dedupe per kunci (yang pertama menang), verifikasi kutipan, simpan.
     let mut sudah: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     let mut dibuat = 0usize;
     for (kunci_mentah, label, nilai, kutipan) in &mentah {
         let kunci = slug_kunci(kunci_mentah);
-        if kunci.is_empty() || !sudah.insert(kunci.clone()) {
+        if kunci.is_empty() || !sudah.insert(kunci.clone()) || menunggu.contains(&kunci) {
             continue;
         }
+        if nilai_kosong(nilai) {
+            continue; // "tidak disebutkan" bukan fakta — buang.
+        }
         let kutipan_norm = normalisasi_spasi(kutipan);
-        let kutipan_valid = !kutipan_norm.is_empty() && teks_utuh.contains(&kutipan_norm);
+        let mut kutipan_simpan = kutipan.clone();
+        let mut kutipan_valid = !kutipan_norm.is_empty() && teks_utuh.contains(&kutipan_norm);
+        if !kutipan_valid {
+            // Perbaikan kabur: kutipan nyaris verbatim (beda spasi/tanda
+            // baca dari teks hasil ekstrak PDF) diganti potongan persis
+            // dari dokumen dan dinyatakan valid.
+            if let Some(hasil) = perbaiki_kutipan(&kutipan_norm, &teks_utuh) {
+                kutipan_simpan = hasil;
+                kutipan_valid = true;
+            }
+        }
+        let kutipan_simpan_norm = normalisasi_spasi(&kutipan_simpan);
         let potongan_id = if kutipan_valid {
             peta_potongan
                 .iter()
-                .find(|(_, isi)| isi.contains(&kutipan_norm))
+                .find(|(_, isi)| isi.contains(&kutipan_simpan_norm))
                 .map(|(id, _)| *id)
         } else {
             None
@@ -224,7 +376,7 @@ pub async fn ekstrak_dokumen(dokumen_id: u64, fokus: Option<&str>) -> Result<usi
             kunci: kunci.as_str(),
             label: label_simpan,
             nilai: nilai.as_str(),
-            kutipan_sumber: kutipan.as_str(),
+            kutipan_sumber: kutipan_simpan.as_str(),
             kutipan_valid: kutipan_valid,
             fokus: fokus.map(str::trim).filter(|s| !s.is_empty()),
             status: "menunggu",
@@ -304,5 +456,40 @@ mod tests {
         assert_eq!(v.len(), 1);
         assert_eq!(v[0].0, "kuota_peserta");
         assert!(parse_entri("bukan json").is_empty());
+    }
+
+    #[test]
+    fn parse_entri_selamatkan_array_terpotong() {
+        // Keluaran terpotong batas token di tengah objek ketiga
+        // (kasus live 2026-12-05): dua objek lengkap harus selamat.
+        let terpotong = "[{\"kunci\": \"tanggal\", \"label\": \"Tanggal\", \"nilai\": \"5 Desember 2026\", \"kutipan_sumber\": \"Sabtu, 5 Desember 2026\"}, \
+            {\"kunci\": \"kuota\", \"label\": \"Kuota\", \"nilai\": 20, \"kutipan_sumber\": \"Kuota 20 orang.\"}, \
+            {\"kunci\": \"lokasi\", \"label\": \"Lokasi\", \"nilai\": \"Arrah\", \"kutipan_sumber\": \"di Arrah Pulang Co";
+        let v = parse_entri(terpotong);
+        assert_eq!(v.len(), 2, "{v:?}");
+        assert_eq!(v[0].0, "tanggal");
+        // Nilai numerik tanpa kutip tetap diterima sebagai teks.
+        assert_eq!(v[1].2, "20");
+    }
+
+    #[test]
+    fn perbaiki_kutipan_nyaris_verbatim() {
+        let dok = normalisasi_spasi("Kopdar pukul 19.00– 21. 00 WIB di Arrah Pulang Coffee, Berkoh. Acara gratis.");
+        // Kutipan model: tanda hubung rapat + tanpa "21. 00" terpisah.
+        let hasil = perbaiki_kutipan("pukul 19.00–21.00 WIB di Arrah Pulang Coffee, Berkoh.", &dok);
+        assert!(hasil.is_some(), "kutipan nyaris harus bisa diperbaiki");
+        let hasil = hasil.unwrap();
+        assert!(dok.contains(&hasil), "hasil harus potongan persis dokumen: {hasil}");
+        // Kutipan karangan total tidak boleh "diperbaiki" jadi valid.
+        assert!(perbaiki_kutipan("Hadiah utama berupa satu unit laptop gaming terbaru.", &dok).is_none());
+        // Kutipan terlalu pendek tidak dicoba.
+        assert!(perbaiki_kutipan("Arrah Pulang", &dok).is_none());
+    }
+
+    #[test]
+    fn nilai_kosong_terdeteksi() {
+        assert!(nilai_kosong("tidak disebutkan"));
+        assert!(nilai_kosong("Tidak tercantum di dokumen"));
+        assert!(!nilai_kosong("20 orang"));
     }
 }

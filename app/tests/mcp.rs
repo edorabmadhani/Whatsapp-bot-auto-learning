@@ -28,9 +28,13 @@ async fn rpc(app: &Application, token: Option<&str>, body: Value) -> laravel::te
 
 #[laravel::test]
 async fn tanpa_token_401(app: Application) {
-    rpc(&app, None, json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }))
-        .await
-        .assert_status(401);
+    rpc(
+        &app,
+        None,
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }),
+    )
+    .await
+    .assert_status(401);
 }
 
 #[laravel::test]
@@ -38,12 +42,21 @@ async fn initialize_dan_daftar_alat(app: Application) {
     let user = User::factory().create().await.unwrap();
     let (_, token) = buat_token(&app, &user, "baca").await;
 
-    rpc(&app, Some(&token), json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }))
-        .await
-        .assert_ok()
-        .assert_json_path("result.serverInfo.name", "ultiwa");
+    rpc(
+        &app,
+        Some(&token),
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path("result.serverInfo.name", "ultiwa");
 
-    let response = rpc(&app, Some(&token), json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {} })).await;
+    let response = rpc(
+        &app,
+        Some(&token),
+        json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {} }),
+    )
+    .await;
     response.assert_ok();
     let body = response.json();
     let nama: Vec<&str> = body["result"]["tools"]
@@ -52,7 +65,10 @@ async fn initialize_dan_daftar_alat(app: Application) {
         .iter()
         .filter_map(|t| t["name"].as_str())
         .collect();
-    assert!(nama.contains(&"ringkasan"), "tools/list harus memuat ringkasan: {nama:?}");
+    assert!(
+        nama.contains(&"ringkasan"),
+        "tools/list harus memuat ringkasan: {nama:?}"
+    );
 }
 
 #[laravel::test]
@@ -71,7 +87,10 @@ async fn panggil_ringkasan(app: Application) {
         .as_str()
         .unwrap()
         .to_owned();
-    assert!(teks.contains("\"mode_jalur\""), "ringkasan harus memuat mode_jalur: {teks}");
+    assert!(
+        teks.contains("\"mode_jalur\""),
+        "ringkasan harus memuat mode_jalur: {teks}"
+    );
     assert!(!teks.contains("kir_"), "ringkasan tidak boleh memuat API key: {teks}");
 }
 
@@ -85,9 +104,13 @@ async fn token_dicabut_401(app: Application) {
         .await
         .assert_no_content();
 
-    rpc(&app, Some(&token), json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }))
-        .await
-        .assert_status(401);
+    rpc(
+        &app,
+        Some(&token),
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }),
+    )
+    .await
+    .assert_status(401);
 }
 
 #[laravel::test]
@@ -95,7 +118,7 @@ async fn cakupan_baca_tidak_boleh_ubah(app: Application) {
     app::mcp::daftar_alat_uji(app::mcp::AlatDef {
         nama: "uji_ubah",
         deskripsi: "tool ubah khusus test",
-        ubah: true,
+        tingkat: app::mcp::Tingkat::Tulis,
         panggil: |_arg| Box::pin(async { Ok(json!({ "ok": true })) }),
     });
 
@@ -121,5 +144,8 @@ async fn token_hanya_tampil_sekali(app: Application) {
 
     let response = app.get("/api/mcp/token").acting_as(&user).await;
     response.assert_ok();
-    assert!(!response.text().contains(&token), "daftar token tidak boleh memuat token utuh");
+    assert!(
+        !response.text().contains(&token),
+        "daftar token tidak boleh memuat token utuh"
+    );
 }

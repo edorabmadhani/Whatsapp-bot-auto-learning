@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AuthRouteImport } from './routes/_auth'
+import { Route as PersetujuanMcpRouteImport } from './routes/persetujuan-mcp'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppBankRouteImport } from './routes/_app/bank'
 import { Route as AppGrupRouteImport } from './routes/_app/grup'
@@ -44,6 +45,11 @@ const AppRoute = AppRouteImport.update({
 } as any)
 const AuthRoute = AuthRouteImport.update({
   id: '/_auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PersetujuanMcpRoute = PersetujuanMcpRouteImport.update({
+  id: '/persetujuan-mcp',
+  path: '/persetujuan-mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -179,6 +185,7 @@ const AppPengaturanUltiwaRoute = AppPengaturanUltiwaRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/persetujuan-mcp': typeof PersetujuanMcpRoute
   '/bank': typeof AppBankRoute
   '/grup': typeof AppGrupRoute
   '/kunci-api': typeof AppKunciApiRoute
@@ -207,6 +214,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
+  '/persetujuan-mcp': typeof PersetujuanMcpRoute
   '/bank': typeof AppBankRoute
   '/grup': typeof AppGrupRoute
   '/kunci-api': typeof AppKunciApiRoute
@@ -236,6 +244,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/_auth': typeof AuthRouteWithChildren
+  '/persetujuan-mcp': typeof PersetujuanMcpRoute
   '/_app/bank': typeof AppBankRoute
   '/_app/grup': typeof AppGrupRoute
   '/_app/kunci-api': typeof AppKunciApiRoute
@@ -267,6 +276,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/persetujuan-mcp'
     | '/bank'
     | '/grup'
     | '/kunci-api'
@@ -295,6 +305,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/persetujuan-mcp'
     | '/bank'
     | '/grup'
     | '/kunci-api'
@@ -323,6 +334,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/_auth'
+    | '/persetujuan-mcp'
     | '/_app/bank'
     | '/_app/grup'
     | '/_app/kunci-api'
@@ -354,6 +366,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   AuthRoute: typeof AuthRouteWithChildren
+  PersetujuanMcpRoute: typeof PersetujuanMcpRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -370,6 +383,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/persetujuan-mcp': {
+      id: '/persetujuan-mcp'
+      path: '/persetujuan-mcp'
+      fullPath: '/persetujuan-mcp'
+      preLoaderRoute: typeof PersetujuanMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/': {
@@ -638,6 +658,7 @@ const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   AuthRoute: AuthRouteWithChildren,
+  PersetujuanMcpRoute: PersetujuanMcpRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

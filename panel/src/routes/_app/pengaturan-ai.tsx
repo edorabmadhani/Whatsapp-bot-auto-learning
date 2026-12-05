@@ -97,6 +97,22 @@ function HalamanPengaturanAi() {
       ])
       setDaftar(p.items)
       setFungsi(f.items)
+      // Daftar model hasil deteksi tersimpan di server — tampilkan lagi
+      // tanpa pemilik harus menekan Deteksi model setiap kali halaman
+      // dimuat (bug 2026-12-05). Deteksi manual menimpa daftar ini.
+      const tersimpan: Record<number, Deteksi> = {}
+      for (const x of p.items) {
+        if (x.daftar_model?.length) {
+          tersimpan[x.id] = {
+            model: x.daftar_model,
+            sumber: x.sumber_model ?? 'live',
+            pada: (x.model_dideteksi_pada ?? 0) * 1000,
+          }
+        }
+      }
+      // Data server menimpa; hasil deteksi sesi ini yang belum
+      // tercermin di respons daftar tidak dibuang.
+      setModelTerdeteksi((lama) => ({ ...lama, ...tersimpan }))
       const awal: Record<string, { provider: string; model: string }> = {}
       for (const x of f.items) {
         awal[x.fungsi] = { provider: x.provider_ai_id ? String(x.provider_ai_id) : '', model: x.model ?? '' }
@@ -512,8 +528,8 @@ function HalamanPengaturanAi() {
                     <div className="space-y-2">
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                         <span>
-                          {deteksi.model.length} model · sumber: {deteksi.sumber} · terakhir dideteksi{' '}
-                          {formatJam(deteksi.pada)}
+                          {deteksi.model.length} model · sumber: {deteksi.sumber}
+                          {deteksi.pada > 0 ? ` · terakhir dideteksi ${formatJam(deteksi.pada)}` : ''}
                         </span>
                         <button
                           type="button"

@@ -488,3 +488,72 @@ async fn proses_ulang_dokumen_gagal(app: Application) {
     let alasan = dok["alasan_gagal"].as_str().unwrap_or_default();
     assert!(alasan.contains("operator teks"), "alasan: {alasan}");
 }
+
+#[laravel::test]
+async fn cari_sinonim_ai_kaya_dan_robust(app: Application) {
+    use app::models::{FungsiAi, ProviderAi};
+    use laravel::http::client;
+
+    let user = User::factory().create().await.unwrap();
+    let a = Usaha::utama().await.unwrap();
+
+    // Provider AI terfake: balasan "cerewet" — prosa + pagar kode +
+    // objek berkelompok, 12 kandidat mentah (1 kata asal, 1 duplikat).
+    let kunci_uji = ["kunci", "uji"].join("-");
+    let p = create!(ProviderAi {
+        nama: "Sinonim AI",
+        metode_auth: "api_key",
+        base_url: Some("https://sinonim.contoh.id/v1"),
+        api_key: Some(kunci_uji.as_str()),
+        status_koneksi: "belum",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    create!(FungsiAi {
+        fungsi: "sinonim",
+        provider_ai_id: Some(p.id),
+        model: Some("model-x"),
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    let balasan = "Baik, ini kandidat sinonimnya:\n```json\n{\"inti\": [\"biaya pengiriman\", \"ongkos kirim\", \"ongkir\"], \"formal\": [\"tarif pengiriman\", \"biaya distribusi\"], \"chat\": [\"ongkirnya\", \"ongkos kirim\"], \"singkatan\": [\"ongkir\"], \"terkait\": [\"ekspedisi\", \"jasa kurir\"], \"ejaan\": [\"ongkeer\"]}\n```\nSemoga membantu!";
+    let _http = client::fake().with(
+        "sinonim.contoh.id/v1/chat/completions",
+        client::response().json(json!({ "choices": [{ "message": { "content": balasan } }] })),
+    );
+
+    let resp = app
+        .post("/api/sinonim/cari")
+        .acting_as(&user)
+        .json(json!({ "usaha_id": a.id, "kata": "ongkir", "pakai_ai": true }))
+        .await;
+    resp.assert_ok();
+    let data = resp.json()["data"].clone();
+    assert!(data["catatan_ai"].is_null(), "AI tidak boleh gagal: {data}");
+    let semua = data["kandidat"].as_array().unwrap();
+    let ai: Vec<&str> = semua
+        .iter()
+        .filter(|k| k["sumber"] == "ai")
+        .map(|k| k["kata"].as_str().unwrap())
+        .collect();
+    // Parser menghasilkan 10 kandidat unik dari balasan berkelompok;
+    // yang sudah ada di kamus dasar (biaya pengiriman, ongkos kirim,
+    // tarif pengiriman) ter-dedupe saat penggabungan — tersisa 5 murni
+    // AI. Kata asal tidak pernah jadi kandidat.
+    assert_eq!(ai.len(), 5, "kandidat AI sesudah gabung: {ai:?}");
+    assert!(ai.contains(&"biaya distribusi"));
+    assert!(ai.contains(&"ongkirnya"));
+    assert!(ai.contains(&"ekspedisi"));
+    assert!(ai.contains(&"jasa kurir"));
+    assert!(ai.contains(&"ongkeer"));
+    assert!(!semua.iter().any(|k| k["kata"] == "ongkir"));
+    // Kandidat kamus dasar tetap hadir berlabel sumbernya.
+    assert!(
+        semua
+            .iter()
+            .any(|k| k["kata"] == "biaya pengiriman" && k["sumber"] == "dasar"),
+        "kandidat dasar harus tetap ada: {semua:?}"
+    );
+}

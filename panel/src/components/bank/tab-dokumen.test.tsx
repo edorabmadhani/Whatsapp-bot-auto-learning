@@ -148,4 +148,31 @@ describe('Tab Dokumen', () => {
     const [, opsi] = panggilan('POST', '/api/dokumen/1/ekstrak-sumber')[0] as [string, { body: string }]
     expect(JSON.parse(opsi.body)).toEqual({ fokus: 'ambil tanggal dan kuota' })
   })
+
+  it('dialog Ekstrak: judul pendek tetap; nama berkas panjang jadi baris terpotong bertitle penuh', async () => {
+    // Nama tanpa jeda seperti berkas asli pemilik (2026-12-05) — judul
+    // dialog TIDAK boleh menyisipkannya (dulu meluber keluar dialog).
+    const namaPanjang = 'Struktur_Pengurus_dan_Rundown_Kopdar_Komunitas_AI_Purwokerto.pdf'
+    daftarSaatIni = [dokumen({ nama: namaPanjang, nama_file: 'struktur.pdf' })]
+    pasangMinta()
+    await act(async () => {
+      render(<TabDokumen usahaId={1} />)
+    })
+    await screen.findByText(namaPanjang, undefined, { timeout: 15000 })
+
+    const pemicu = screen.getByRole('button', { name: `Aksi lain untuk dokumen ${namaPanjang}` })
+    fireEvent.pointerDown(pemicu, { button: 0, ctrlKey: false })
+    const menu = await screen.findByRole('menu', undefined, { timeout: 15000 })
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Ekstrak Sumber Data/ }))
+
+    // Judul dialog persis "Ekstrak Sumber Data" (heading), tanpa nama berkas.
+    const judul = await screen.findByRole('heading', { name: 'Ekstrak Sumber Data' }, { timeout: 15000 })
+    expect(judul).toBeInTheDocument()
+    // Nama berkas tampil sebagai baris terpotong (kelas truncate) dengan
+    // nama penuh di atribut title, di dalam dialog.
+    const dialog = judul.closest('[role="dialog"]') as HTMLElement
+    const barisNama = within(dialog).getByTitle(namaPanjang)
+    expect(barisNama).toHaveClass('truncate')
+    expect(barisNama).toHaveTextContent(namaPanjang)
+  })
 })

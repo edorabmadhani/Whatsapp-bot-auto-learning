@@ -387,3 +387,39 @@ async fn isolasi_ekstrak_antar_usaha(app: Application) {
     );
     assert!(app::bank::render("Kuota: {{kuota_peserta}}", a.id).await.is_ok());
 }
+
+/// Balasan AI bermasalah (pola kegagalan live 2026-12-05): entri
+/// "tidak disebutkan", kutipan beda spasi tipis dari dokumen, lalu
+/// array TERPOTONG di tengah objek ketiga.
+const BALASAN_AI_TERPUTONG: &str = r#"[
+  {"kunci": "biaya_pendaftaran", "label": "Biaya Pendaftaran", "nilai": "Rp25.000 per orang", "kutipan_sumber": "Biaya pendaftaran Rp 25.000 per orang."},
+  {"kunci": "kuota_acara", "label": "Kuota Acara", "nilai": "tidak disebutkan", "kutipan_sumber": "Kuota peserta kopdar adalah 20 orang."},
+  {"kunci": "lokasi_kopdar", "label": "Lokasi Kopdar", "nilai": "Arrah Pulang Coffee, Berkoh", "kutipan_sumber": "di Arrah Pulang Co"#;
+
+const ISI_DENGAN_HARGA: &str = "Pengumuman Kopdar Komunitas\n\nBiaya pendaftaran Rp25.000 per orang. Kuota peserta kopdar adalah 20 orang. Acara digelar di Arrah Pulang Coffee, Berkoh untuk seluruh anggota komunitas yang sudah terdaftar resmi di situs komunitas Purwokerto dan sekitarnya.";
+
+#[laravel::test]
+async fn ekstrak_selamatkan_terpotong_dan_perbaiki_kutipan(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let a = Usaha::utama().await.unwrap();
+    let _http = pasang_ai(BALASAN_AI_TERPUTONG).await;
+    let dok_id = unggah(&app, &user, a.id, "harga.txt", ISI_DENGAN_HARGA.as_bytes()).await;
+
+    let resp = ekstrak(&app, &user, dok_id).await;
+    resp.assert_ok();
+    // Hanya 1 usulan sah: biaya (terselamatkan + kutipannya diperbaiki).
+    // Entri "tidak disebutkan" dibuang; objek terpotong tidak lolos.
+    assert_eq!(resp.json()["data"]["dibuat"], 1, "{}", resp.json());
+    let usulan = daftar_usulan(&app, &user, a.id).await;
+    assert_eq!(usulan.len(), 1);
+    let biaya = &usulan[0];
+    assert_eq!(biaya["kunci"], "biaya_pendaftaran");
+    assert_eq!(
+        biaya["kutipan_valid"], true,
+        "kutipan beda spasi harus diperbaiki jadi valid: {biaya}"
+    );
+    // Kutipan tersimpan adalah potongan persis dari dokumen (remasan
+    // alfanumerik: berhenti di karakter alfanumerik terakhir).
+    assert_eq!(biaya["kutipan_sumber"], "Biaya pendaftaran Rp25.000 per orang");
+    assert!(biaya["potongan_id"].as_u64().is_some());
+}

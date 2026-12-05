@@ -109,7 +109,7 @@ export function IsiKonfirmasi({
   return (
     <AlertDialogPrimitive.Portal>
       <AlertDialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
-      <AlertDialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-card border border-border bg-card p-6 shadow-raised data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95">
+      <AlertDialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] min-w-0 max-w-md -translate-x-1/2 -translate-y-1/2 rounded-card border border-border bg-card p-6 shadow-raised data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95">
         <div className="flex gap-4">
           <span
             className={cn(
@@ -119,9 +119,12 @@ export function IsiKonfirmasi({
           >
             <TriangleAlert className="size-5" aria-hidden />
           </span>
-          <div className="space-y-1.5">
-            <AlertDialogPrimitive.Title className="text-base font-bold">{judul}</AlertDialogPrimitive.Title>
-            <AlertDialogPrimitive.Description className="text-sm text-muted-foreground">
+          <div className="min-w-0 space-y-1.5">
+            {/* Judul konfirmasi sering menyisipkan nama panjang tanpa
+                jeda (nama dokumen/grup/token) — bungkus paksa agar
+                tidak meluber keluar dialog. */}
+            <AlertDialogPrimitive.Title className="text-base font-bold [overflow-wrap:anywhere]">{judul}</AlertDialogPrimitive.Title>
+            <AlertDialogPrimitive.Description className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
               {deskripsi}
             </AlertDialogPrimitive.Description>
           </div>

@@ -30,6 +30,9 @@ pub fn ringkasan(p: &ProviderAi) -> serde_json::Value {
         "akun_email": p.akun_email,
         "akun_nama": p.akun_nama,
         "terakhir_cek_pada": p.terakhir_cek_pada.map(|t| t.as_second()),
+        "daftar_model": p.daftar_model_vec(),
+        "sumber_model": p.sumber_model,
+        "model_dideteksi_pada": p.model_dideteksi_pada.map(|t| t.as_second()),
         "status_koneksi": p.status_koneksi,
         "aktif": p.aktif,
         "oauth_terkonfigurasi": cfg.as_ref().map(|c| c.terkonfigurasi()).unwrap_or(false),
@@ -230,6 +233,20 @@ async fn cari(auth: &Auth<User>, id: u64) -> Result<ProviderAi, Response> {
     }
 }
 
+/// Simpan hasil deteksi model ke baris provider agar daftar model
+/// tetap tersedia sesudah halaman dimuat ulang (bug pemilik 2026-12-05).
+/// Best-effort: kegagalan simpan tidak menggagalkan respons deteksi.
+async fn simpan_hasil_deteksi(p: &ProviderAi, model: &[String], sumber: &str) {
+    let daftar = serde_json::to_string(model).unwrap_or_else(|_| "[]".to_owned());
+    let mut salinan = p.clone();
+    let _ = update!(salinan {
+        daftar_model: Some(daftar.as_str()),
+        sumber_model: Some(sumber),
+        model_dideteksi_pada: Some(laravel::now()),
+    })
+    .await;
+}
+
 /// POST /api/provider-ai/{id}/deteksi-model
 pub async fn deteksi_model(auth: Auth<User>, Params(id): Params<u64>) -> Response {
     let mut p = match cari(&auth, id).await {
@@ -243,6 +260,7 @@ pub async fn deteksi_model(auth: Auth<User>, Params(id): Params<u64>) -> Respons
         return match crate::ai::pemanggil::deteksi_model_oauth(&mut p).await {
             Ok((model, sumber)) => {
                 crate::ai::tandai_status(p.id, "terhubung").await;
+                simpan_hasil_deteksi(&p, &model, sumber).await;
                 balasan::ok(json!({
                     "terhubung": true, "model": model, "metode": "oauth", "sumber": sumber
                 }))
@@ -254,7 +272,9 @@ pub async fn deteksi_model(auth: Auth<User>, Params(id): Params<u64>) -> Respons
     match crate::ai::pemanggil::deteksi_model_api_key(&p).await {
         Ok(model) => {
             crate::ai::tandai_status(p.id, "terhubung").await;
-            balasan::ok(json!({ "terhubung": true, "model": model, "metode": "api_key" })).into_response()
+            simpan_hasil_deteksi(&p, &model, "live").await;
+            balasan::ok(json!({ "terhubung": true, "model": model, "metode": "api_key", "sumber": "live" }))
+                .into_response()
         }
         Err(e) => {
             crate::ai::tandai_status(p.id, "gagal").await;
@@ -341,14 +361,7 @@ pub async fn cek_akun(auth: Auth<User>, Params(id): Params<u64>) -> Response {
                 status_koneksi: "terhubung",
             })
             .await;
-            catat_jejak(
-                &p,
-                &aktor,
-                "cek-akun",
-                "ok",
-                Some(&format!("sumber {}", info.sumber)),
-            )
-            .await;
+            catat_jejak(&p, &aktor, "cek-akun", "ok", Some(&format!("sumber {}", info.sumber))).await;
             let segar = ProviderAi::find(p.id).await.ok().flatten().unwrap_or(p);
             let mut data = ringkasan(&segar);
             data["akun_sumber"] = json!(info.sumber);

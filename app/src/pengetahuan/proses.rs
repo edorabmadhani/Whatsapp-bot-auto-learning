@@ -33,16 +33,59 @@ pub fn jalur_berkas(usaha_id: u64, dokumen_id: u64, tipe: &str) -> String {
     format!("{}/{}/{}.{}", direktori_dasar(), usaha_id, dokumen_id, ekstensi(tipe))
 }
 
+/// Jalur berkas bernama hash isi: `<id>-<hash12>.<tipe>`. Nama berbasis
+/// hash membuat berkas kebal tabrakan antar-instance yang berbagi
+/// direktori penyimpanan yang sama dengan id dokumen yang sama
+/// (kasus nyata: test paralel laravel-rust berbagi cwd — berkas dokumen
+/// satu test tertimpa test lain dan pipeline membaca isi yang salah).
+pub fn jalur_berkas_hash(usaha_id: u64, dokumen_id: u64, tipe: &str, hash_isi: &str) -> String {
+    let ringkas: String = hash_isi.chars().take(12).collect();
+    format!(
+        "{}/{}/{}-{}.{}",
+        direktori_dasar(),
+        usaha_id,
+        dokumen_id,
+        ringkas,
+        ekstensi(tipe)
+    )
+}
+
 pub async fn simpan_berkas(usaha_id: u64, dokumen_id: u64, tipe: &str, berkas: &[u8]) -> std::io::Result<()> {
-    let jalur = jalur_berkas(usaha_id, dokumen_id, tipe);
+    let jalur = jalur_berkas_hash(usaha_id, dokumen_id, tipe, &hash_isi(berkas));
     if let Some(induk) = std::path::Path::new(&jalur).parent() {
         tokio::fs::create_dir_all(induk).await?;
     }
     tokio::fs::write(&jalur, berkas).await
 }
 
+/// Baca berkas milik baris dokumen: jalur hash dari `hash_isi` baris
+/// diutamakan; jalur lama (tanpa hash, berkas sebelum perubahan ini)
+/// jadi cadangan.
+pub async fn baca_berkas(dokumen: &DokumenPengetahuan) -> Option<Vec<u8>> {
+    let jalur_hash = jalur_berkas_hash(dokumen.usaha_id, dokumen.id, &dokumen.tipe, &dokumen.hash_isi);
+    if let Ok(b) = tokio::fs::read(&jalur_hash).await {
+        return Some(b);
+    }
+    tokio::fs::read(jalur_berkas(dokumen.usaha_id, dokumen.id, &dokumen.tipe))
+        .await
+        .ok()
+}
+
+/// Hapus semua varian berkas satu dokumen: jalur lama + semua jalur
+/// hash untuk tipe ini.
 pub async fn hapus_berkas(usaha_id: u64, dokumen_id: u64, tipe: &str) {
     let _ = tokio::fs::remove_file(jalur_berkas(usaha_id, dokumen_id, tipe)).await;
+    let dir = format!("{}/{}", direktori_dasar(), usaha_id);
+    let awalan = format!("{dokumen_id}-");
+    let akhiran = format!(".{}", ekstensi(tipe));
+    if let Ok(mut baca) = tokio::fs::read_dir(&dir).await {
+        while let Ok(Some(entri)) = baca.next_entry().await {
+            let nama = entri.file_name().to_string_lossy().into_owned();
+            if nama.starts_with(&awalan) && nama.ends_with(&akhiran) {
+                let _ = tokio::fs::remove_file(entri.path()).await;
+            }
+        }
+    }
 }
 
 /// Job antrean: proses satu dokumen sampai `siap` atau `gagal`.
@@ -85,10 +128,9 @@ async fn proses_dokumen_inti(dokumen_id: u64) {
         _ => return,
     };
     tandai(dokumen_id, "memproses", None, None).await;
-    let jalur = jalur_berkas(dokumen.usaha_id, dokumen.id, &dokumen.tipe);
-    let berkas = match tokio::fs::read(&jalur).await {
-        Ok(b) => b,
-        Err(_) => {
+    let berkas = match baca_berkas(&dokumen).await {
+        Some(b) => b,
+        None => {
             tandai(
                 dokumen_id,
                 "gagal",
@@ -99,6 +141,19 @@ async fn proses_dokumen_inti(dokumen_id: u64) {
             return;
         }
     };
+    if hash_isi(&berkas) != dokumen.hash_isi {
+        tandai(
+            dokumen_id,
+            "gagal",
+            Some(
+                "Berkas di penyimpanan tidak cocok dengan dokumen ini (hash berbeda) — unggah ulang berkasnya"
+                    .to_owned(),
+            ),
+            None,
+        )
+        .await;
+        return;
+    }
     let teks = match crate::pengetahuan::ekstrak::ekstrak(&dokumen.tipe, &berkas) {
         Ok(t) => t,
         Err(pesan) => {

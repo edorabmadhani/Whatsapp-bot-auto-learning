@@ -84,6 +84,18 @@ async fn deteksi_dan_tes_api_key(app: Application) {
         .await
         .assert_ok()
         .assert_json_path("data.model.0", "m1");
+    // Hasil deteksi TERSIMPAN di server: GET segar (simulasi muat ulang
+    // halaman) tetap memuat daftar model + sumber + cap waktunya.
+    let segar = ProviderAi::find(p.id).await.unwrap().unwrap();
+    assert_eq!(segar.daftar_model_vec(), vec!["m1".to_owned()]);
+    assert_eq!(segar.sumber_model.as_deref(), Some("live"));
+    assert!(segar.model_dideteksi_pada.is_some());
+    app.get(&format!("/api/provider-ai/{}", p.id))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("data.daftar_model.0", "m1")
+        .assert_json_path("data.sumber_model", "live");
     app.post(&format!("/api/provider-ai/{}/tes", p.id))
         .acting_as(&user)
         .json(serde_json::json!({ "model": "m1" }))
@@ -384,6 +396,11 @@ async fn deteksi_model_oauth_kurasi_claude(app: Application) {
         .assert_json_path("data.sumber", "kurasi")
         .assert_json_path("data.model.0", "claude-fable-5-2")
         .assert_json_path("data.model.1", "claude-mythos-5-2");
+    // Daftar kurasi juga tersimpan persisten di baris provider.
+    let segar = ProviderAi::find(p.id).await.unwrap().unwrap();
+    assert_eq!(segar.daftar_model_vec().len(), 19);
+    assert_eq!(segar.sumber_model.as_deref(), Some("kurasi"));
+    assert!(segar.model_dideteksi_pada.is_some());
 }
 
 #[laravel::test]
@@ -480,7 +497,9 @@ async fn cek_akun_gagal_menandai_gagal(app: Application) {
     let p = provider_oauth_terhubung("claude").await;
     let _http = client::fake().with(
         "api.anthropic.com/api/oauth/profile",
-        client::response().status(401).json(serde_json::json!({ "error": "ditolak" })),
+        client::response()
+            .status(401)
+            .json(serde_json::json!({ "error": "ditolak" })),
     );
     app.post(&format!("/api/provider-ai/{}/cek-akun", p.id))
         .acting_as(&user)
@@ -522,7 +541,9 @@ async fn refresh_akun_paksa_sukses_dan_gagal(app: Application) {
     let p2 = provider_oauth_terhubung("claude").await;
     let _http2 = client::fake().with(
         "oauth.contoh.id/claude/token",
-        client::response().status(400).json(serde_json::json!({ "error": "invalid_grant" })),
+        client::response()
+            .status(400)
+            .json(serde_json::json!({ "error": "invalid_grant" })),
     );
     app.post(&format!("/api/provider-ai/{}/refresh-akun", p2.id))
         .acting_as(&user)
@@ -594,10 +615,7 @@ async fn patch_aktif_toggle_token_utuh(app: Application) {
     // Baris dan token OAuth TIDAK hilang saat dinonaktifkan.
     let segar = ProviderAi::find(p.id).await.unwrap().expect("provider masih ada");
     assert!(!segar.aktif);
-    assert_eq!(
-        segar.oauth_access.as_ref().map(|v| v.as_str()),
-        Some("akses-uji-5555")
-    );
+    assert_eq!(segar.oauth_access.as_ref().map(|v| v.as_str()), Some("akses-uji-5555"));
     assert_eq!(
         segar.oauth_refresh.as_ref().map(|v| v.as_str()),
         Some("refresh-uji-6666")

@@ -307,7 +307,7 @@ export function TabDokumen({ usahaId }: { usahaId: number | null }) {
               <li key={d.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{d.nama}</span>
+                    <span className="font-medium [overflow-wrap:anywhere]">{d.nama}</span>
                     <Lencana warna="netral" ukuran="sm">
                       {d.tipe.toUpperCase()}
                     </Lencana>
@@ -320,7 +320,7 @@ export function TabDokumen({ usahaId }: { usahaId: number | null }) {
                       </Lencana>
                     ) : null}
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">{d.nama_file}</p>
+                  <p className="mt-0.5 truncate text-xs text-muted-foreground" title={d.nama_file}>{d.nama_file}</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {formatUkuranBerkas(d.ukuran)} · {d.jumlah_potongan} potongan
                   </p>
@@ -416,10 +416,13 @@ export function TabDokumen({ usahaId }: { usahaId: number | null }) {
       {/* Dialog potongan dokumen */}
       <Dialog open={potonganUntuk !== null} onOpenChange={(buka) => { if (!buka) setPotonganUntuk(null) }}>
         <IsiDialog
-          judul={`Potongan — ${potonganUntuk?.nama ?? ''}`}
+          judul="Potongan Dokumen"
           deskripsi="Potongan teks hasil pemecahan dokumen, sesuai urutan bacanya."
           lebar="lg"
         >
+          <p className="truncate text-sm font-medium" title={potonganUntuk?.nama}>
+            {potonganUntuk?.nama}
+          </p>
           {muatPotongan ? (
             <p className="text-sm text-muted-foreground">Memuat potongan…</p>
           ) : potongan.length === 0 ? (
@@ -443,9 +446,14 @@ export function TabDokumen({ usahaId }: { usahaId: number | null }) {
       {/* Dialog ekstrak sumber data */}
       <Dialog open={ekstrakUntuk !== null} onOpenChange={(buka) => { if (!buka) setEkstrakUntuk(null) }}>
         <IsiDialog
-          judul={`Ekstrak Sumber Data — ${ekstrakUntuk?.nama ?? ''}`}
+          judul="Ekstrak Sumber Data"
           deskripsi="AI membaca dokumen ini dan mengusulkan fakta atomik (tanggal, lokasi, kuota, harga, …) ke antrean Usulan Ekstrak di tab Sumber Data. Tidak ada yang menjadi resmi sebelum kamu menyetujuinya di sana."
         >
+          {/* Nama dokumen di baris sendiri: terpotong elipsis, nama
+              penuh di atribut title — judul dialog tetap pendek. */}
+          <p className="-mt-2 truncate text-sm font-medium" title={ekstrakUntuk?.nama}>
+            {ekstrakUntuk?.nama}
+          </p>
           <KolomForm id="dokumen-fokus-ekstrak" label="Fokus ekstraksi (opsional)">
             <Masukan
               id="dokumen-fokus-ekstrak"

@@ -58,16 +58,19 @@ export function IsiDialog({
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
       <DialogPrimitive.Content
         className={cn(
-          'fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-card border border-border bg-card p-6 shadow-raised duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
+          'fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] min-w-0 -translate-x-1/2 -translate-y-1/2 gap-4 rounded-card border border-border bg-card p-6 shadow-raised duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
           lebarDialog[lebar],
           className,
         )}
         {...props}
       >
-        <div className="space-y-1 pr-8">
-          <DialogPrimitive.Title className="text-lg font-bold">{judul}</DialogPrimitive.Title>
+        <div className="min-w-0 space-y-1 pr-8">
+          {/* Judul boleh memuat nama berkas/nama pengguna yang panjang
+              tanpa jeda — paksa bungkus di mana pun agar tidak meluber
+              keluar dialog (temuan pemilik 2026-12-05). */}
+          <DialogPrimitive.Title className="text-lg font-bold [overflow-wrap:anywhere]">{judul}</DialogPrimitive.Title>
           {deskripsi ? (
-            <DialogPrimitive.Description className="text-sm text-muted-foreground">
+            <DialogPrimitive.Description className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
               {deskripsi}
             </DialogPrimitive.Description>
           ) : (
@@ -116,9 +119,9 @@ export function PanelGeser({
         )}
         {...props}
       >
-        <div className="space-y-1 pr-8">
-          <DialogPrimitive.Title className="text-lg font-bold">{judul}</DialogPrimitive.Title>
-          <DialogPrimitive.Description className={cn('text-sm text-muted-foreground', !deskripsi && 'sr-only')}>
+        <div className="min-w-0 space-y-1 pr-8">
+          <DialogPrimitive.Title className="text-lg font-bold [overflow-wrap:anywhere]">{judul}</DialogPrimitive.Title>
+          <DialogPrimitive.Description className={cn('text-sm text-muted-foreground [overflow-wrap:anywhere]', !deskripsi && 'sr-only')}>
             {deskripsi ?? judul}
           </DialogPrimitive.Description>
         </div>

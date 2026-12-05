@@ -198,7 +198,7 @@ export function TabSumberEkstrak({ usahaId }: { usahaId: number | null }) {
                     <blockquote className="mt-2 border-l-2 pl-3 text-sm text-muted-foreground">
                       “{u.kutipan_sumber}”
                     </blockquote>
-                    <div className="mt-1 text-xs text-muted-foreground">
+                    <div className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
                       dari dokumen: {u.nama_dokumen ?? '—'}
                       {u.fokus ? ` · fokus: ${u.fokus}` : ''}
                     </div>
@@ -299,7 +299,7 @@ export function TabSumberEkstrak({ usahaId }: { usahaId: number | null }) {
                         Nilai: <span className="font-medium">{f.nilai}</span>
                       </div>
                     )}
-                    <div className="mt-1 text-xs text-muted-foreground">
+                    <div className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
                       dari dokumen: {f.nama_dokumen ?? '— (dokumen sudah dihapus)'}
                     </div>
                     {f.kutipan_sumber ? (
@@ -386,14 +386,14 @@ export function TabSumberEkstrak({ usahaId }: { usahaId: number | null }) {
                 <div className="rounded-lg border p-3">
                   <p className="text-xs font-semibold text-muted-foreground">Nilai saat ini</p>
                   <p className="mt-1 font-medium">{konflik.faktaAda.nilai}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
                     dari dokumen: {konflik.faktaAda.nama_dokumen ?? '—'}
                   </p>
                 </div>
                 <div className="rounded-lg border p-3">
                   <p className="text-xs font-semibold text-muted-foreground">Nilai usulan baru</p>
                   <p className="mt-1 font-medium">{konflik.usulan.nilai}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
                     dari dokumen: {konflik.usulan.nama_dokumen ?? '—'}
                   </p>
                 </div>

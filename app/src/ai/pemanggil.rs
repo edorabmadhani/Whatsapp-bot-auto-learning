@@ -13,6 +13,11 @@ async fn chat_completion(url: &str, token: &str, model: &str, sistem: &str, user
         .accept_json()
         .json(serde_json::json!({
             "model": model,
+            // Batas keluaran eksplisit: beberapa provider/model memakai
+            // bawaan sangat kecil (256 token di Workers AI) yang memotong
+            // JSON terstruktur di tengah jalan (temuan audit ekstrak
+            // 2026-12-05: finish_reason "length", 0 usulan lolos parse).
+            "max_tokens": 2048,
             "messages": [
                 { "role": "system", "content": sistem },
                 { "role": "user", "content": user },

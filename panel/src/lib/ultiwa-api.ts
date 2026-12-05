@@ -28,6 +28,9 @@ export interface ProviderAi {
   akun_email: string | null
   akun_nama: string | null
   terakhir_cek_pada: number | null
+  daftar_model: string[]
+  sumber_model: string | null
+  model_dideteksi_pada: number | null
   status_koneksi: string
   aktif: boolean
   oauth_terkonfigurasi: boolean
@@ -395,4 +398,32 @@ export interface TokenMcp {
   cakupan: string
   terakhir_dipakai_pada: number | string | null
   dicabut_pada: number | string | null
+}
+
+export interface TokenOauth {
+  id: number
+  cakupan: string
+  dibuat_pada: number
+  kedaluwarsa_pada: number
+  terakhir_dipakai_pada: number | null
+  dicabut_pada: number | null
+  berlaku: boolean
+}
+
+export interface KlienOauth {
+  id: number
+  client_id: string
+  nama: string
+  redirect_uris: string[]
+  cakupan: string
+  dibuat_pada: number
+  dicabut_pada: number | null
+  token: TokenOauth[]
+}
+
+export interface PermintaanOauth {
+  client_id: string
+  nama_klien: string
+  redirect_uri: string
+  cakupan: string[]
 }

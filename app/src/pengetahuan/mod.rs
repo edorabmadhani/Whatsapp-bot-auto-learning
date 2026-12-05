@@ -570,37 +570,136 @@ pub fn parse_usulan_ai(teks: &str) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
+/// Kategori kandidat sinonim AI — urutan prioritas saat digabung rata.
+const KATEGORI_SINONIM_AI: [&str; 6] = ["inti", "formal", "chat", "singkatan", "terkait", "ejaan"];
+
+/// Parse kandidat sinonim dari keluaran AI (defensif). Bentuk utama:
+/// objek JSON berkelompok per kategori; bentuk cadangan: array string
+/// polos. Teks pengantar/penutup dan pagar kode ditoleransi. Hasil
+/// ter-dedupe case-insensitive, kata asal sendiri dibuang, maksimal 20.
+pub fn parse_kandidat_ai(teks: &str, kata_asal: &str) -> Vec<String> {
+    let bersih = teks.replace("```json", " ").replace("```", " ");
+    let mut mentah: Vec<String> = Vec::new();
+    // Bentuk objek berkelompok: ambil dari kurung kurawal pertama–terakhir.
+    if let (Some(m), Some(a)) = (bersih.find('{'), bersih.rfind('}')) {
+        if a > m {
+            if let Ok(obj) = serde_json::from_str::<serde_json::Value>(&bersih[m..=a]) {
+                if obj.is_object() {
+                    for kategori in KATEGORI_SINONIM_AI {
+                        if let Some(arr) = obj[kategori].as_array() {
+                            for k in arr {
+                                if let Some(s) = k.as_str() {
+                                    mentah.push(s.to_owned());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Bentuk cadangan: array string (atau objek berkunci "kata").
+    if mentah.is_empty() {
+        if let (Some(m), Some(a)) = (bersih.find('['), bersih.rfind(']')) {
+            if a > m {
+                if let Ok(arr) = serde_json::from_str::<serde_json::Value>(&bersih[m..=a]) {
+                    if let Some(items) = arr.as_array() {
+                        for k in items {
+                            match k.as_str() {
+                                Some(s) => mentah.push(s.to_owned()),
+                                None => {
+                                    if let Some(s) = k["kata"].as_str() {
+                                        mentah.push(s.to_owned());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let asal = sinonim::frasa(kata_asal);
+    let mut hasil: Vec<String> = Vec::new();
+    let mut sudah: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for k in mentah {
+        let k = k.trim().trim_matches(|c| c == '"' || c == ',').trim().to_owned();
+        if k.is_empty() || k.chars().count() > 60 {
+            continue;
+        }
+        let f = sinonim::frasa(&k);
+        if f == asal || !sudah.insert(f) {
+            continue;
+        }
+        hasil.push(k);
+        if hasil.len() >= 20 {
+            break;
+        }
+    }
+    hasil
+}
+
 /// Kandidat sinonim dari AI untuk satu kata (fungsi `sinonim`).
+/// Prompt meminta himpunan kaya (±10–15 kandidat) berkelompok, dan
+/// konteks usaha (nama, gaya bahasa, kosakata dokumen teratas, grup
+/// yang sudah ada) disertakan agar kandidat cocok bidang usaha dan
+/// tidak mengulang yang sudah ada di kamus.
 pub async fn kandidat_ai(usaha_id: u64, kata: &str) -> Result<Vec<String>, String> {
     let (provider, model) = fungsi_provider("sinonim").await?;
     let usaha = Usaha::find(usaha_id).await.ok().flatten();
     let nama_usaha = usaha.as_ref().map(|u| u.nama.clone()).unwrap_or_default();
-    let sistem = "Kamu membantu menyusun kamus sinonim untuk customer service Indonesia. \
-        Balas HANYA JSON array string berisi kata/frasa yang setara makna dengan kata yang diberikan, \
-        termasuk varian bahasa chat dan istilah bidang usaha bila relevan. Tanpa penjelasan."
+    let gaya = usaha
+        .as_ref()
+        .and_then(|u| u.gaya_bahasa.clone())
+        .filter(|g| !g.trim().is_empty())
+        .unwrap_or_else(|| "-".to_owned());
+    // Kosakata dokumen/chat teratas usaha ini — jangkar bidang usaha.
+    let mut kamus = KataKamus::query()
+        .filter(KataKamus::usaha_id.eq(usaha_id))
+        .get()
+        .await
+        .unwrap_or_default();
+    kamus.sort_by(|a, b| {
+        (b.frekuensi_dokumen + b.frekuensi_chat)
+            .cmp(&(a.frekuensi_dokumen + a.frekuensi_chat))
+            .then(a.kata.cmp(&b.kata))
+    });
+    let kosakata: Vec<String> = kamus.iter().take(40).map(|k| k.kata.clone()).collect();
+    // Yang sudah ada di kamus lokal tidak perlu diusulkan ulang.
+    let lokal = kandidat_lokal(usaha_id, kata).await;
+    let sudah_ada: Vec<String> = lokal.iter().map(|k| k.kata.clone()).collect();
+    let sistem = "Kamu ahli leksikon Bahasa Indonesia untuk customer service dan perdagangan. \
+        Tugasmu: berikan himpunan sinonim yang KAYA untuk kata/frasa yang diberikan, dikelompokkan. \
+        Balas HANYA objek JSON dengan kunci persis: \
+        {\"inti\": [...], \"formal\": [...], \"chat\": [...], \"singkatan\": [...], \"terkait\": [...], \"ejaan\": [...]}. \
+        Arti kunci: inti = sinonim inti yang benar-benar setara makna; formal = istilah baku/resmi; \
+        chat = ungkapan sehari-hari dan bahasa chat pelanggan Indonesia; singkatan = singkatan atau \
+        akronim yang umum dipakai; terkait = istilah dagang/bidang usaha yang berkaitan erat dan sering \
+        dipakai bergantian oleh pelanggan; ejaan = varian ejaan yang lazim (termasuk ejaan tidak baku \
+        yang sering muncul). Target TOTAL 10-15 kandidat unik (inti 3-5, kategori lain 1-4 bila memang ada). \
+        Jangan mengarang kategori yang kosong — kunci boleh berisi array kosong. Tanpa duplikat, \
+        tanpa penjelasan, tanpa teks di luar JSON."
         .to_owned();
-    let user = format!("Usaha: {nama_usaha}\nKata: {kata}\nBerikan 4-10 kata/frasa setara.");
+    let user = format!(
+        "Usaha: {nama_usaha}\nGaya bahasa usaha: {gaya}\nKata/frasa: {kata}\n\
+         Kosakata khas usaha ini (dari dokumen & chat): {}\n\
+         Sudah ada di kamus (JANGAN diulang): {}\n\
+         Berikan kandidat sinonim yang kaya untuk \"{kata}\" sesuai konteks usaha di atas.",
+        if kosakata.is_empty() {
+            "-".to_owned()
+        } else {
+            kosakata.join(", ")
+        },
+        if sudah_ada.is_empty() {
+            "-".to_owned()
+        } else {
+            sudah_ada.join(", ")
+        },
+    );
     let teks = crate::ai::pemanggil::panggil(&provider, &model, &sistem, &user)
         .await
         .map_err(|e| format!("AI gagal: {}", e.pesan))?;
-    let mulai = teks.find('[');
-    let akhir = teks.rfind(']');
-    let (Some(m), Some(a)) = (mulai, akhir) else {
-        return Ok(Vec::new());
-    };
-    if a <= m {
-        return Ok(Vec::new());
-    }
-    let nilai: serde_json::Value = serde_json::from_str(&teks[m..=a]).unwrap_or(serde_json::Value::Null);
-    Ok(nilai
-        .as_array()
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|k| k.as_str().map(str::trim).map(str::to_owned))
-                .filter(|k| !k.is_empty())
-                .collect()
-        })
-        .unwrap_or_default())
+    Ok(parse_kandidat_ai(&teks, kata))
 }
 
 /// Sapu dokumen: AI mengusulkan grup sinonim dari kosakata dokumen usaha
@@ -696,6 +795,37 @@ mod tests {
     fn ekspresi_kueri_kosong() {
         assert!(bangun_ekspresi(&[], "   ").is_none());
         assert!(bangun_ekspresi(&[], "harga").is_some());
+    }
+
+    #[test]
+    fn parse_kandidat_kaya_berkelompok() {
+        // Keluaran "cerewet": prosa + pagar kode + objek berkelompok,
+        // ada duplikat lintas kategori dan kata asal sendiri.
+        let teks = "Berikut kandidatnya:\n```json\n{\"inti\": [\"biaya pengiriman\", \"ongkos kirim\", \"Ongkir\"], \
+            \"formal\": [\"tarif pengiriman\"], \"chat\": [\"Ongkos Kirim\", \"ongkirnya\"], \"singkatan\": [], \
+            \"terkait\": [\"biaya kirim\", \"jasa ekspedisi\"], \"ejaan\": [\"ongkir\"]}\n```\nSemoga membantu!";
+        let v = parse_kandidat_ai(teks, "ongkir");
+        // "ongkir" (kata asal + duplikat ejaan) dibuang; "biaya kirim"
+        // hanya muncul sekali; urutan mengikuti prioritas kategori.
+        assert_eq!(
+            v,
+            vec![
+                "biaya pengiriman",
+                "ongkos kirim",
+                "tarif pengiriman",
+                "ongkirnya",
+                "biaya kirim",
+                "jasa ekspedisi"
+            ]
+        );
+    }
+
+    #[test]
+    fn parse_kandidat_cadangan_array_dan_kekacauan() {
+        let v = parse_kandidat_ai("hasilnya: [\"stok\", \"persediaan\", \"Stok\"] ya", "stok");
+        assert_eq!(v, vec!["persediaan"]);
+        assert!(parse_kandidat_ai("tidak ada json sama sekali", "stok").is_empty());
+        assert!(parse_kandidat_ai("", "stok").is_empty());
     }
 
     #[test]

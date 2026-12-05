@@ -2,9 +2,9 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    autoreply, bank, dokumen, fungsi_ai, gateway_internal, grup, kirim, latihan, masuk, mcp, nomor, pengaturan,
-    percakapan, provider_ai, report, ringkasan, sinonim, sumber_data, tautan, template, token_mcp, usaha,
-    usulan_sumber, webhook_kirim,
+    autoreply, bank, dokumen, fungsi_ai, gateway_internal, grup, kirim, latihan, masuk, mcp, nomor, oauth_mcp,
+    pengaturan, percakapan, provider_ai, report, ringkasan, sinonim, sumber_data, tautan, template, token_mcp,
+    usaha, usulan_sumber, webhook_kirim,
 };
 
 async fn spa_index() -> Response {
@@ -123,6 +123,22 @@ pub fn routes(route: &mut Router) {
     route.post("/api/mcp/token", token_mcp::store);
     route.get("/api/mcp/token", token_mcp::index);
     route.delete("/api/mcp/token/{id}", token_mcp::destroy);
+    // OAuth 2.1 untuk MCP: discovery (RFC 9728/8414), registrasi dinamis
+    // (RFC 7591), authorize + persetujuan superadmin, token (PKCE S256).
+    route.get("/.well-known/oauth-protected-resource", oauth_mcp::penemuan_sumber);
+    route.get("/.well-known/oauth-authorization-server", oauth_mcp::penemuan_server);
+    route.get("/oauth/authorize", oauth_mcp::otorisasi);
+    route.get("/api/oauth/permintaan", oauth_mcp::permintaan);
+    route.post("/api/oauth/keputusan", oauth_mcp::keputusan);
+    route.get("/api/oauth/klien", oauth_mcp::klien_index);
+    route.delete("/api/oauth/klien/{id}", oauth_mcp::klien_cabut);
+    route.delete("/api/oauth/token/{id}", oauth_mcp::token_cabut);
+    route
+        .post("/oauth/register", oauth_mcp::daftar)
+        .without_middleware::<PreventRequestForgery>();
+    route
+        .post("/oauth/token", oauth_mcp::token)
+        .without_middleware::<PreventRequestForgery>();
     route
         .post("/webhook/kirim", webhook_kirim::tangani)
         .without_middleware::<PreventRequestForgery>();

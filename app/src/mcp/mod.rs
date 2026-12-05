@@ -7,155 +7,184 @@ use std::sync::Mutex;
 
 pub type HasilAlat = Pin<Box<dyn Future<Output = laravel::Result<Value>> + Send>>;
 
+/// Tingkat akses tool: menentukan cakupan yang dituntut dari pemanggil.
+/// Token statis "baca" hanya Baca; "baca+ubah" (lama) semua tingkat.
+/// Token OAuth: Baca←mcp:baca, Tulis←mcp:tulis, Hapus←mcp:hapus
+/// (cakupan yang lebih tinggi mencakup yang lebih rendah).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tingkat {
+    Baca,
+    Tulis,
+    Hapus,
+}
+
+impl Tingkat {
+    pub fn cakupan_oauth(&self) -> &'static str {
+        match self {
+            Tingkat::Baca => crate::models::CAKUPAN_BACA,
+            Tingkat::Tulis => crate::models::CAKUPAN_TULIS,
+            Tingkat::Hapus => crate::models::CAKUPAN_HAPUS,
+        }
+    }
+}
+
 pub struct AlatDef {
     pub nama: &'static str,
     pub deskripsi: &'static str,
-    pub ubah: bool,
+    pub tingkat: Tingkat,
     pub panggil: fn(Value) -> HasilAlat,
 }
 
+impl AlatDef {
+    pub fn ubah(&self) -> bool {
+        self.tingkat != Tingkat::Baca
+    }
+}
+
 macro_rules! alat {
-    ($nama:literal, $deskripsi:literal, $ubah:expr, $modul:ident :: $fungsi:ident) => {
+    ($nama:literal, $deskripsi:literal, $tingkat:expr, $modul:ident :: $fungsi:ident) => {
         AlatDef {
             nama: $nama,
             deskripsi: $deskripsi,
-            ubah: $ubah,
+            tingkat: $tingkat,
             panggil: |arg| Box::pin(alat::$modul::$fungsi(arg)),
         }
     };
 }
 
-/// Daftar LENGKAP tool MCP PRD §9.5 (18 tool) + 5 tool pengetahuan &
-/// sinonim (fase Pengetahuan): 23 tool. Pengecualian §9.5
-/// (rahasia, tambah/hapus nomor, mode jalur/usaha, menyalakan auto-reply)
-/// TIDAK ada di sini dan ditegakkan test `tools/list` eksak.
+/// Daftar tool MCP: 23 tool awal (PRD §9.5 + pengetahuan/sinonim) ditambah
+/// cakupan CRUD penuh semua fitur di `alat::crud` (perintah pemilik
+/// 2026-12-05: MCP bisa Read, Edit, Delete semua fitur — pengecualian
+/// lama §9.5 untuk nomor/pengaturan/mode dinyatakan tidak berlaku lagi
+/// oleh pemilik; lihat docs/MCP.md).
 pub fn daftar_alat() -> Vec<AlatDef> {
     let mut semua = vec![
         alat!(
             "ringkasan",
             "Ringkasan ULTIWA hari ini (WIB), status nomor, report menunggu",
-            false,
+            Tingkat::Baca,
             ringkasan::panggil
         ),
         alat!(
             "daftar_nomor",
             "Daftar nomor WA (jalur, status; nomor tersamar)",
-            false,
+            Tingkat::Baca,
             lengkap::daftar_nomor
         ),
-        alat!("daftar_usaha", "Daftar usaha", false, lengkap::daftar_usaha),
+        alat!("daftar_usaha", "Daftar usaha", Tingkat::Baca, lengkap::daftar_usaha),
         alat!(
             "daftar_percakapan",
             "Daftar percakapan terakhir (kontak tersamar)",
-            false,
+            Tingkat::Baca,
             lengkap::daftar_percakapan
         ),
         alat!(
             "baca_percakapan",
             "Baca satu percakapan + pesan-pesannya (kontak tersamar)",
-            false,
+            Tingkat::Baca,
             lengkap::baca_percakapan
         ),
         alat!(
             "cari_bank",
             "Cari bank jawaban dari kata di pemicu/jawaban",
-            false,
+            Tingkat::Baca,
             lengkap::cari_bank
         ),
         alat!(
             "daftar_grup",
             "Daftar grup yang dikenal ULTIWA",
-            false,
+            Tingkat::Baca,
             lengkap::daftar_grup
         ),
         alat!(
             "daftar_report",
             "Daftar report grup (bisa disaring status)",
-            false,
+            Tingkat::Baca,
             lengkap::daftar_report
         ),
-        alat!("baca_report", "Baca satu report grup", false, lengkap::baca_report),
+        alat!("baca_report", "Baca satu report grup", Tingkat::Baca, lengkap::baca_report),
         alat!(
             "hasil_latihan",
             "Hasil sesi latihan & ujian terakhir",
-            false,
+            Tingkat::Baca,
             lengkap::hasil_latihan
         ),
         alat!(
             "kirim_balasan",
             "Kirim balasan ke percakapan lewat jalurnya (alasan wajib; jendela 24 jam official berlaku)",
-            true,
+            Tingkat::Tulis,
             lengkap::kirim_balasan
         ),
-        alat!("jeda_bot", "Jeda bot pada satu percakapan", true, lengkap::jeda_bot),
+        alat!("jeda_bot", "Jeda bot pada satu percakapan", Tingkat::Tulis, lengkap::jeda_bot),
         alat!(
             "lanjutkan_bot",
             "Lanjutkan bot pada satu percakapan",
-            true,
+            Tingkat::Tulis,
             lengkap::lanjutkan_bot
         ),
-        alat!("ubah_bank", "Ubah satu entri bank jawaban", true, lengkap::ubah_bank),
+        alat!("ubah_bank", "Ubah satu entri bank jawaban", Tingkat::Tulis, lengkap::ubah_bank),
         alat!(
             "tambah_bank",
             "Tambah entri bank jawaban baru",
-            true,
+            Tingkat::Tulis,
             lengkap::tambah_bank
         ),
         alat!(
             "setujui_report",
             "Setujui report dan posting ke grup (alasan wajib; satu-satunya jalur posting MCP)",
-            true,
+            Tingkat::Tulis,
             lengkap::setujui_report
         ),
         alat!(
             "tolak_report",
             "Tolak report (tidak pernah terposting)",
-            true,
+            Tingkat::Tulis,
             lengkap::tolak_report
         ),
         alat!(
             "mulai_latihan",
             "Mulai sesi latihan/ujian baru",
-            true,
+            Tingkat::Tulis,
             lengkap::mulai_latihan
         ),
         alat!(
             "pengetahuan_cari",
             "Cari potongan dokumen pengetahuan satu usaha (sinonim + typo toleran)",
-            false,
+            Tingkat::Baca,
             pengetahuan::pengetahuan_cari
         ),
         alat!(
             "sinonim_daftar",
             "Daftar grup sinonim (kamus dasar + per usaha bila usaha_id diberikan)",
-            false,
+            Tingkat::Baca,
             pengetahuan::sinonim_daftar
         ),
         alat!(
             "tambah_sinonim",
             "Tambah grup sinonim baru untuk satu usaha (alasan wajib)",
-            true,
+            Tingkat::Tulis,
             pengetahuan::tambah_sinonim
         ),
         alat!(
             "tambah_dokumen",
             "Tambah dokumen pengetahuan dari teks polos untuk satu usaha (alasan wajib)",
-            true,
+            Tingkat::Tulis,
             pengetahuan::tambah_dokumen
         ),
         alat!(
             "hapus_dokumen",
             "Hapus permanen satu dokumen pengetahuan + potongannya (alasan wajib)",
-            true,
+            Tingkat::Hapus,
             pengetahuan::hapus_dokumen
         ),
     ];
+    semua.extend(alat::crud::daftar());
     if let Ok(ekstra) = TAMBAHAN.lock() {
         for a in ekstra.iter() {
             semua.push(AlatDef {
                 nama: a.nama,
                 deskripsi: a.deskripsi,
-                ubah: a.ubah,
+                tingkat: a.tingkat,
                 panggil: a.panggil,
             });
         }
@@ -175,22 +204,33 @@ pub fn daftar_alat_uji(alat: AlatDef) {
 }
 
 fn skema_untuk(nama: &str) -> Value {
+    if let Some(s) = alat::crud::skema(nama) {
+        return s;
+    }
     fn angka(nama: &'static str, ket: &'static str) -> (&'static str, Value) {
         (nama, json!({ "type": "integer", "description": ket }))
     }
     fn teks(nama: &'static str, ket: &'static str) -> (&'static str, Value) {
         (nama, json!({ "type": "string", "description": ket }))
     }
+    fn alasan() -> (&'static str, Value) {
+        teks("alasan", "Alasan melakukan aksi ini (wajib, tercatat di jejak audit)")
+    }
     let (mut props, mut wajib): (Vec<(&str, Value)>, Vec<&str>) = (Vec::new(), Vec::new());
     match nama {
-        "baca_percakapan" | "jeda_bot" | "lanjutkan_bot" => {
+        "baca_percakapan" => {
             props.push(angka("percakapan_id", "ID percakapan"));
             wajib.push("percakapan_id");
+        }
+        "jeda_bot" | "lanjutkan_bot" => {
+            props.push(angka("percakapan_id", "ID percakapan"));
+            props.push(alasan());
+            wajib.extend(["percakapan_id", "alasan"]);
         }
         "kirim_balasan" => {
             props.push(angka("percakapan_id", "ID percakapan"));
             props.push(teks("isi", "Isi balasan"));
-            props.push(teks("alasan", "Alasan mengirim (wajib, tercatat di jejak audit)"));
+            props.push(alasan());
             wajib.extend(["percakapan_id", "isi", "alasan"]);
         }
         "cari_bank" => {
@@ -210,16 +250,13 @@ fn skema_untuk(nama: &str) -> Value {
                 "Saring status: draf/menunggu/ditolak/terkirim/gagal (opsional)",
             ));
         }
-        "baca_report" | "tolak_report" => {
+        "baca_report" => {
             props.push(angka("report_id", "ID report"));
             wajib.push("report_id");
         }
-        "setujui_report" => {
+        "setujui_report" | "tolak_report" => {
             props.push(angka("report_id", "ID report"));
-            props.push(teks(
-                "alasan",
-                "Alasan menyetujui & memposting (wajib, tercatat di jejak audit)",
-            ));
+            props.push(alasan());
             wajib.extend(["report_id", "alasan"]);
         }
         "tambah_bank" => {
@@ -227,20 +264,23 @@ fn skema_untuk(nama: &str) -> Value {
             props.push(teks("pemicu", "Pemicu bank"));
             props.push(teks("jawaban", "Jawaban bank"));
             props.push(teks("kata_unit", "Kata unit (opsional)"));
-            wajib.extend(["usaha_id", "pemicu", "jawaban"]);
+            props.push(alasan());
+            wajib.extend(["usaha_id", "pemicu", "jawaban", "alasan"]);
         }
         "ubah_bank" => {
             props.push(angka("bank_id", "ID bank jawaban"));
             props.push(teks("pemicu", "Pemicu baru (opsional)"));
             props.push(teks("jawaban", "Jawaban baru (opsional)"));
             props.push(teks("kata_unit", "Kata unit baru (opsional)"));
-            wajib.push("bank_id");
+            props.push(alasan());
+            wajib.extend(["bank_id", "alasan"]);
         }
         "mulai_latihan" => {
             props.push(angka("usaha_id", "ID usaha"));
             props.push(teks("mode", "latihan atau ujian"));
             props.push(teks("topik", "Topik (opsional)"));
-            wajib.extend(["usaha_id", "mode"]);
+            props.push(alasan());
+            wajib.extend(["usaha_id", "mode", "alasan"]);
         }
         "pengetahuan_cari" => {
             props.push(angka("usaha_id", "ID usaha"));
@@ -257,19 +297,19 @@ fn skema_untuk(nama: &str) -> Value {
                 "kata",
                 json!({ "type": "array", "items": { "type": "string" }, "description": "Kata/frasa setara (min 2)" }),
             ));
-            props.push(teks("alasan", "Alasan menambah (wajib, tercatat di jejak audit)"));
+            props.push(alasan());
             wajib.extend(["usaha_id", "label", "kata", "alasan"]);
         }
         "tambah_dokumen" => {
             props.push(angka("usaha_id", "ID usaha"));
             props.push(teks("nama", "Nama dokumen"));
             props.push(teks("isi", "Isi teks dokumen"));
-            props.push(teks("alasan", "Alasan menambah (wajib, tercatat di jejak audit)"));
+            props.push(alasan());
             wajib.extend(["usaha_id", "nama", "isi", "alasan"]);
         }
         "hapus_dokumen" => {
             props.push(angka("dokumen_id", "ID dokumen pengetahuan"));
-            props.push(teks("alasan", "Alasan menghapus (wajib, tercatat di jejak audit)"));
+            props.push(alasan());
             wajib.extend(["dokumen_id", "alasan"]);
         }
         _ => {}

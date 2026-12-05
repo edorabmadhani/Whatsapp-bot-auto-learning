@@ -10,6 +10,7 @@ mod kata_kamus;
 mod koneksi_kirim;
 mod log_autoreply;
 pub mod nomor;
+mod oauth_mcp;
 mod pengaturan;
 pub mod percakapan;
 mod pertanyaan_tak_terjawab;
@@ -43,6 +44,10 @@ pub use kata_kamus::KataKamus;
 pub use koneksi_kirim::{KoneksiKirim, samarkan};
 pub use log_autoreply::LogAutoreply;
 pub use nomor::Nomor;
+pub use oauth_mcp::{
+    CAKUPAN_BACA, CAKUPAN_HAPUS, CAKUPAN_TULIS, OauthKlien, OauthKode, OauthToken, punya_cakupan, saring_cakupan,
+    SEMUA_CAKUPAN,
+};
 pub use pengaturan::{ModeJalur, ModeUsaha, Pengaturan, SetelanUltiwa, nomor_valid};
 pub use percakapan::Percakapan;
 pub use pertanyaan_tak_terjawab::PertanyaanTakTerjawab;

@@ -154,34 +154,94 @@ async fn daftar_tool_tepat_sesuai_prd(app: Application) {
         .collect();
     nama.sort();
     let mut harap = vec![
+        "aksi_tak_terjawab",
+        "baca_dokumen",
+        "baca_nomor",
+        "baca_pengaturan",
         "baca_percakapan",
+        "baca_provider",
         "baca_report",
+        "baca_sumber",
+        "baca_template",
+        "baca_usaha",
+        "buat_report_grup",
+        "cabut_klien_oauth",
+        "cabut_token_mcp",
         "cari_bank",
+        "cari_sinonim",
+        "daftar_bank",
+        "daftar_dokumen",
+        "daftar_fakta",
+        "daftar_fungsi_ai",
         "daftar_grup",
+        "daftar_kata_kamus",
+        "daftar_klien_oauth",
         "daftar_nomor",
         "daftar_percakapan",
+        "daftar_provider",
         "daftar_report",
+        "daftar_sumber",
+        "daftar_tak_terjawab",
+        "daftar_template",
+        "daftar_token_mcp",
         "daftar_usaha",
+        "daftar_usulan_bank",
+        "daftar_usulan_sinonim",
+        "daftar_usulan_sumber",
+        "deteksi_model_provider",
+        "ekstrak_sumber_dokumen",
+        "hapus_bank",
         "hapus_dokumen",
+        "hapus_fakta",
+        "hapus_nomor",
+        "hapus_provider",
+        "hapus_sinonim",
+        "hapus_sumber",
+        "hapus_template",
+        "hapus_usaha",
         "hasil_latihan",
         "jeda_bot",
         "kirim_balasan",
+        "kirim_balasan_template",
         "lanjutkan_bot",
         "mulai_latihan",
         "pengetahuan_cari",
+        "proses_ulang_dokumen",
         "ringkasan",
         "setujui_report",
+        "setujui_usulan_bank",
+        "setujui_usulan_sinonim",
+        "setujui_usulan_sumber",
         "sinonim_daftar",
         "tambah_bank",
         "tambah_dokumen",
+        "tambah_nomor",
+        "tambah_provider",
         "tambah_sinonim",
+        "tambah_sumber",
+        "tambah_template",
+        "tambah_usaha",
         "tolak_report",
+        "tolak_usulan_bank",
+        "tolak_usulan_sinonim",
+        "tolak_usulan_sumber",
         "ubah_bank",
+        "ubah_dokumen",
+        "ubah_fakta",
+        "ubah_fungsi_ai",
+        "ubah_grup",
+        "ubah_nomor",
+        "ubah_pengaturan",
+        "ubah_provider",
+        "ubah_sinonim",
+        "ubah_sumber",
+        "ubah_template",
+        "ubah_usaha",
     ];
     harap.sort();
     assert_eq!(
         nama, harap,
-        "tools/list harus TEPAT set §9.5 + tool pengetahuan (tanpa tool rahasia/nomor/mode/auto-reply)"
+        "tools/list harus TEPAT 83 tool: set awal §9.5 + pengetahuan + CRUD penuh semua fitur (perintah pemilik 2026-12-05)"
     );
 }
 
@@ -340,14 +400,20 @@ async fn jeda_lanjutkan_dan_bank_roundtrip(app: Application) {
     let token = buat_token(&app, &user, "baca+ubah").await;
     let s = seed().await;
 
-    panggil(&app, &token, "jeda_bot", json!({ "percakapan_id": s.percakapan.id })).await;
+    panggil(
+        &app,
+        &token,
+        "jeda_bot",
+        json!({ "percakapan_id": s.percakapan.id, "alasan": "uji jeda" }),
+    )
+    .await;
     let p = Percakapan::find(s.percakapan.id).await.unwrap().unwrap();
     assert_eq!(p.status_bot, "jeda");
     panggil(
         &app,
         &token,
         "lanjutkan_bot",
-        json!({ "percakapan_id": s.percakapan.id }),
+        json!({ "percakapan_id": s.percakapan.id, "alasan": "uji lanjutkan" }),
     )
     .await;
     let p = Percakapan::find(s.percakapan.id).await.unwrap().unwrap();
@@ -359,7 +425,7 @@ async fn jeda_lanjutkan_dan_bank_roundtrip(app: Application) {
             &token,
             "tambah_bank",
             json!({
-                "usaha_id": s.usaha.id, "pemicu": "jam buka", "jawaban": "Buka 08.00-17.00"
+                "usaha_id": s.usaha.id, "pemicu": "jam buka", "jawaban": "Buka 08.00-17.00", "alasan": "uji tambah bank"
             }),
         )
         .await,
@@ -377,7 +443,7 @@ async fn jeda_lanjutkan_dan_bank_roundtrip(app: Application) {
             &token,
             "ubah_bank",
             json!({
-                "bank_id": baru.id, "jawaban": "Buka 08.00-20.00"
+                "bank_id": baru.id, "jawaban": "Buka 08.00-20.00", "alasan": "uji ubah bank"
             }),
         )
         .await,
@@ -435,7 +501,15 @@ async fn setujui_report_posting_sekali_tolak_tidak(app: Application) {
     })
     .await
     .unwrap();
-    let t = teks_hasil(&panggil(&app, &token, "tolak_report", json!({ "report_id": r2.id })).await);
+    let t = teks_hasil(
+        &panggil(
+            &app,
+            &token,
+            "tolak_report",
+            json!({ "report_id": r2.id, "alasan": "uji tolak" }),
+        )
+        .await,
+    );
     assert!(t.contains("ditolak"), "{t}");
     let r2s = ReportGrup::find(r2.id).await.unwrap().unwrap();
     assert_eq!(r2s.status, "ditolak");
@@ -453,7 +527,7 @@ async fn mulai_latihan_dan_hasil(app: Application) {
             &token,
             "mulai_latihan",
             json!({
-                "usaha_id": s.usaha.id, "mode": "latihan", "topik": "harga"
+                "usaha_id": s.usaha.id, "mode": "latihan", "topik": "harga", "alasan": "uji latihan"
             }),
         )
         .await,

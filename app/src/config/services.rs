@@ -10,6 +10,9 @@ pub struct Sentry {
 pub struct Ultiwa {
     #[env("ULTIWA_SUPERADMIN_EMAIL")]
     pub superadmin_email: Option<String>,
+    /// URL publik aplikasi — issuer OAuth MCP + dasar URL discovery.
+    #[env("APP_URL", default = "https://chat.ozolab.id")]
+    pub app_url: String,
     #[env("KIRIM_API_URL", default = "https://api.kirim.ozolab.id/v1")]
     pub kirim_api_url: String,
     #[env("GATEWAY_URL", default = "http://127.0.0.1:13716")]

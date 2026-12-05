@@ -9,6 +9,7 @@ pub mod latihan;
 pub mod masuk;
 pub mod mcp;
 pub mod nomor;
+pub mod oauth_mcp;
 pub mod pengaturan;
 pub mod percakapan;
 pub mod provider_ai;

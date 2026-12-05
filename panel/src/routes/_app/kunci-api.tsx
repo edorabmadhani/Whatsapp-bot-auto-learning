@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { Copy, KeyRound, Plus, Trash2 } from 'lucide-react'
+import { Copy, KeyRound, Link2, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { KepalaHalaman } from '@/components/layout/kepala-halaman'
@@ -10,7 +10,7 @@ import { Lencana } from '@/components/ui/lencana'
 import { IsiKonfirmasi, Konfirmasi, PemicuKonfirmasi } from '@/components/ui/keadaan'
 import { HalamanTanpaAkses } from '@/components/layout/halaman-galat'
 import { useAuth } from '@/lib/auth'
-import { formatWaktu, minta, type TokenMcp } from '@/lib/ultiwa-api'
+import { formatWaktu, minta, type KlienOauth, type TokenMcp } from '@/lib/ultiwa-api'
 
 export const Route = createFileRoute('/_app/kunci-api')({
   component: HalamanKunciApi,
@@ -26,6 +26,7 @@ function tampilWaktu(v: number | string | null): string {
 function HalamanKunciApi() {
   const { boleh } = useAuth()
   const [token, setToken] = useState<TokenMcp[]>([])
+  const [klien, setKlien] = useState<KlienOauth[]>([])
   const [nama, setNama] = useState('')
   const [cakupan, setCakupan] = useState<'baca' | 'baca+ubah'>('baca')
   const [baru, setBaru] = useState<string | null>(null)
@@ -37,6 +38,11 @@ function HalamanKunciApi() {
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Token MCP tidak bisa dimuat')
     }
+    try {
+      setKlien(await minta<KlienOauth[]>('/api/oauth/klien'))
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Klien OAuth tidak bisa dimuat')
+    }
   }, [])
 
   useEffect(() => {
@@ -44,6 +50,8 @@ function HalamanKunciApi() {
   }, [muat])
 
   if (!boleh('pengaturan.lihat')) return <HalamanTanpaAkses />
+
+  const urlMcp = `${window.location.origin}/mcp`
 
   async function buat() {
     if (!nama.trim()) {
@@ -77,11 +85,31 @@ function HalamanKunciApi() {
     }
   }
 
+  async function cabutKlien(id: number) {
+    try {
+      await minta<void>(`/api/oauth/klien/${id}`, { method: 'DELETE' })
+      toast.success('Klien OAuth dicabut — semua tokennya langsung berhenti bekerja')
+      await muat()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Klien gagal dicabut')
+    }
+  }
+
+  async function cabutTokenOauth(id: number) {
+    try {
+      await minta<void>(`/api/oauth/token/${id}`, { method: 'DELETE' })
+      toast.success('Token OAuth dicabut')
+      await muat()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Token gagal dicabut')
+    }
+  }
+
   return (
     <>
       <KepalaHalaman
-        judul="Kunci API — Token MCP"
-        deskripsi="Token untuk server MCP ULTIWA (POST /mcp). Di server hanya tersimpan hash-nya; token utuh hanya tampil sekali saat dibuat."
+        judul="Kunci API — MCP"
+        deskripsi="Server MCP ULTIWA mendukung login OAuth 2.1 (disarankan) dan token statis lama. Semua panggilan tool tercatat di jejak audit."
         remah={[{ label: 'Halaman' }, { label: 'Kunci API' }]}
       />
 
@@ -89,9 +117,125 @@ function HalamanKunciApi() {
         <Kartu>
           <KepalaKartu>
             <div>
-              <JudulKartu>Buat Token MCP</JudulKartu>
+              <JudulKartu className="flex items-center gap-2">
+                <Link2 className="size-5" /> Hubungkan lewat OAuth (disarankan)
+              </JudulKartu>
               <DeskripsiKartu>
-                Cakupan baca = hanya tool baca. Baca+ubah = termasuk kirim balasan, bank, latihan, dan persetujuan report.
+                Klien MCP modern (Claude, ChatGPT, MCP Inspector) cukup diberi URL server — sisanya otomatis:
+                klien mendaftar sendiri, Anda menyetujui cakupan akses di halaman persetujuan, dan token
+                berumur pendek diterbitkan dengan PKCE. Cakupan: <code>mcp:baca</code> (baca),{' '}
+                <code>mcp:tulis</code> (tambah/ubah), <code>mcp:hapus</code> (hapus).
+              </DeskripsiKartu>
+            </div>
+          </KepalaKartu>
+          <IsiKartu className="space-y-2 text-sm">
+            <p className="flex flex-wrap items-center gap-2">
+              <span className="text-muted-foreground">URL server MCP:</span>
+              <code className="rounded-control bg-muted px-2 py-1">{urlMcp}</code>
+              <Tombol
+                varian="garis"
+                ukuran="sm"
+                onClick={() => {
+                  void navigator.clipboard.writeText(urlMcp)
+                  toast.success('URL server MCP disalin')
+                }}
+              >
+                <Copy className="size-4" /> Salin
+              </Tombol>
+            </p>
+            <p className="text-muted-foreground">
+              Discovery: <code>/.well-known/oauth-protected-resource</code> &{' '}
+              <code>/.well-known/oauth-authorization-server</code> — tidak perlu konfigurasi manual.
+            </p>
+          </IsiKartu>
+          <IsiKartu className="space-y-2 border-t">
+            <p className="text-sm font-semibold">Klien OAuth Terhubung</p>
+            {klien.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                Belum ada klien OAuth. Hubungkan klien MCP Anda ke URL di atas — permintaan persetujuannya
+                akan muncul di sini setelah Anda menyetujuinya.
+              </p>
+            )}
+            {klien.map((k) => {
+              const aktif = k.token.filter((t) => t.berlaku)
+              const terakhir = k.token.reduce<number | null>(
+                (maks, t) =>
+                  t.terakhir_dipakai_pada !== null && (maks === null || t.terakhir_dipakai_pada > maks)
+                    ? t.terakhir_dipakai_pada
+                    : maks,
+                null,
+              )
+              return (
+                <div key={k.id} className="space-y-2 rounded-control border px-3 py-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{k.nama}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        <code>{k.client_id}</code> · terdaftar {tampilWaktu(k.dibuat_pada)} · terakhir
+                        dipakai: {tampilWaktu(terakhir)}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <Lencana warna="info">{k.cakupan}</Lencana>
+                      {k.dicabut_pada ? (
+                        <Lencana warna="danger">dicabut</Lencana>
+                      ) : (
+                        <Konfirmasi>
+                          <PemicuKonfirmasi asChild>
+                            <Tombol varian="garis" ukuran="sm">
+                              <Trash2 className="size-4" /> Cabut Klien
+                            </Tombol>
+                          </PemicuKonfirmasi>
+                          <IsiKonfirmasi
+                            judul={`Cabut klien "${k.nama}"?`}
+                            deskripsi="Semua token klien ini langsung berhenti bekerja; klien harus menghubungkan ulang dari awal."
+                            labelLanjut="Cabut Klien"
+                            onLanjut={() => void cabutKlien(k.id)}
+                          />
+                        </Konfirmasi>
+                      )}
+                    </span>
+                  </div>
+                  {k.token.length > 0 && (
+                    <div className="space-y-1 border-t pt-2">
+                      {k.token.map((t) => (
+                        <div key={t.id} className="flex items-center justify-between gap-3 text-xs">
+                          <span className="text-muted-foreground">
+                            Token #{t.id} · {t.cakupan} · dibuat {tampilWaktu(t.dibuat_pada)} ·{' '}
+                            {t.dicabut_pada
+                              ? 'dicabut'
+                              : t.berlaku
+                                ? `berlaku s.d. ${tampilWaktu(t.kedaluwarsa_pada)}`
+                                : 'kedaluwarsa'}
+                          </span>
+                          {!t.dicabut_pada && (
+                            <Tombol varian="garis" ukuran="sm" onClick={() => void cabutTokenOauth(t.id)}>
+                              Cabut
+                            </Tombol>
+                          )}
+                        </div>
+                      ))}
+                      {aktif.length === 0 && (
+                        <p className="text-xs text-muted-foreground">
+                          Tidak ada token aktif — klien akan memakai refresh token atau menghubungkan ulang.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </IsiKartu>
+        </Kartu>
+
+        <Kartu>
+          <KepalaKartu>
+            <div>
+              <JudulKartu>Token Statis (lama)</JudulKartu>
+              <DeskripsiKartu>
+                Token bearer statis untuk klien yang belum mendukung OAuth. Di server hanya tersimpan
+                hash-nya; token utuh hanya tampil sekali saat dibuat. Cakupan baca = hanya tool baca;
+                baca+ubah = semua tool termasuk hapus.
               </DeskripsiKartu>
             </div>
           </KepalaKartu>
@@ -134,17 +278,9 @@ function HalamanKunciApi() {
               </div>
             </IsiKartu>
           )}
-        </Kartu>
-
-        <Kartu>
-          <KepalaKartu>
-            <div>
-              <JudulKartu>Token yang Ada</JudulKartu>
-              <DeskripsiKartu>Setiap panggilan tool MCP tercatat di jejak audit atas nama token.</DeskripsiKartu>
-            </div>
-          </KepalaKartu>
-          <IsiKartu className="space-y-2">
-            {token.length === 0 && <p className="text-sm text-muted-foreground">Belum ada token MCP.</p>}
+          <IsiKartu className="space-y-2 border-t">
+            <p className="text-sm font-semibold">Token yang Ada</p>
+            {token.length === 0 && <p className="text-sm text-muted-foreground">Belum ada token MCP statis.</p>}
             {token.map((t) => (
               <div key={t.id} className="flex items-center justify-between gap-3 rounded-control border px-3 py-2">
                 <span className="min-w-0">

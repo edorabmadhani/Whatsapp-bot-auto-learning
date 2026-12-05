@@ -24,7 +24,7 @@ const Halaman = (
 
 const MODEL_KURASI = ['model-alpha', 'model-beta', 'model-gamma']
 
-function provider(aktif: boolean): ProviderAi {
+function provider(aktif: boolean, modelTersimpan: string[] = []): ProviderAi {
   return {
     id: 7,
     nama: 'Claude Uji',
@@ -38,6 +38,9 @@ function provider(aktif: boolean): ProviderAi {
     akun_email: 'uji@contoh.id',
     akun_nama: 'Uji',
     terakhir_cek_pada: null,
+    daftar_model: modelTersimpan,
+    sumber_model: modelTersimpan.length ? 'kurasi' : null,
+    model_dideteksi_pada: modelTersimpan.length ? 1764900000 : null,
     status_koneksi: 'terhubung',
     aktif,
     oauth_terkonfigurasi: true,
@@ -47,9 +50,9 @@ function provider(aktif: boolean): ProviderAi {
   }
 }
 
-function pasangMinta(aktif: boolean, denganFungsi = false) {
+function pasangMinta(aktif: boolean, denganFungsi = false, modelTersimpan: string[] = []) {
   mintaMock.mockImplementation(async (url: string, opsi?: { method?: string }) => {
-    if (url.startsWith('/api/provider-ai?')) return { items: [provider(aktif)] }
+    if (url.startsWith('/api/provider-ai?')) return { items: [provider(aktif, modelTersimpan)] }
     if (url === '/api/fungsi-ai') {
       if (opsi?.method === 'PUT') return {}
       return {
@@ -202,5 +205,23 @@ describe('Pengaturan AI — daftar model ringkas, tanpa dinding chip', () => {
     pasangMinta(true)
     await renderHalaman()
     expect(document.querySelector('datalist')).toBeNull()
+  })
+
+  it('model tersimpan di server tampil lagi saat halaman dimuat, tanpa klik Deteksi model', async () => {
+    pasangMinta(true, true, MODEL_KURASI)
+    await renderHalaman()
+
+    // Ringkasan deteksi langsung muncul dari data server — tidak ada
+    // panggilan deteksi-model sama sekali.
+    expect(await screen.findByText(/3 model · sumber: kurasi/, undefined, { timeout: 15000 })).toBeInTheDocument()
+    expect(
+      mintaMock.mock.calls.some((c) => String(c[0]).includes('deteksi-model')),
+    ).toBe(false)
+
+    // Combobox Fungsi AI langsung berisi model tersimpan.
+    const pemilih = screen.getByRole('button', { name: 'Model untuk fungsi balas' })
+    fireEvent.click(pemilih)
+    fireEvent.click(await screen.findByRole('option', { name: 'model-beta' }))
+    expect(pemilih).toHaveTextContent('model-beta')
   })
 })
