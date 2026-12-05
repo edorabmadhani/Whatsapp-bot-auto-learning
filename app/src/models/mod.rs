@@ -9,6 +9,7 @@ mod jejak_provider;
 mod kata_kamus;
 mod koneksi_kirim;
 mod log_autoreply;
+mod log_error;
 pub mod nomor;
 mod oauth_mcp;
 mod pengaturan;
@@ -43,6 +44,7 @@ pub use jejak_provider::JejakProvider;
 pub use kata_kamus::KataKamus;
 pub use koneksi_kirim::{KoneksiKirim, samarkan};
 pub use log_autoreply::LogAutoreply;
+pub use log_error::LogError;
 pub use nomor::Nomor;
 pub use oauth_mcp::{
     CAKUPAN_BACA, CAKUPAN_HAPUS, CAKUPAN_TULIS, OauthKlien, OauthKode, OauthToken, punya_cakupan, saring_cakupan,

@@ -177,6 +177,18 @@ pub fn daftar_alat() -> Vec<AlatDef> {
             Tingkat::Hapus,
             pengetahuan::hapus_dokumen
         ),
+        alat!(
+            "log_error_daftar",
+            "Daftar log error terpusat (saring level/sumber/belum dibaca)",
+            Tingkat::Baca,
+            log_error::log_error_daftar
+        ),
+        alat!(
+            "log_error_ambil",
+            "Baca satu log error lengkap dengan konteksnya",
+            Tingkat::Baca,
+            log_error::log_error_ambil
+        ),
     ];
     semua.extend(alat::crud::daftar());
     if let Ok(ekstra) = TAMBAHAN.lock() {
@@ -311,6 +323,22 @@ fn skema_untuk(nama: &str) -> Value {
             props.push(angka("dokumen_id", "ID dokumen pengetahuan"));
             props.push(alasan());
             wajib.extend(["dokumen_id", "alasan"]);
+        }
+        "log_error_daftar" => {
+            props.push(teks("level", "Saring level: error/peringatan/info (opsional)"));
+            props.push(teks(
+                "sumber",
+                "Saring sumber: api/worker/ai/mcp/gateway/pengetahuan/ekstrak/latihan/webhook/sistem (opsional)",
+            ));
+            props.push(angka("batas", "Jumlah maksimum (bawaan 20, maks 100)"));
+            props.push((
+                "hanya_belum_dibaca",
+                json!({ "type": "boolean", "description": "Hanya yang belum dibaca (opsional)" }),
+            ));
+        }
+        "log_error_ambil" => {
+            props.push(angka("id", "ID log error"));
+            wajib.push("id");
         }
         _ => {}
     }

@@ -2,7 +2,7 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    autoreply, bank, dokumen, fungsi_ai, gateway_internal, grup, kirim, latihan, masuk, mcp, nomor, oauth_mcp,
+    autoreply, bank, dokumen, fungsi_ai, gateway_internal, grup, kirim, latihan, log_error, masuk, mcp, nomor, oauth_mcp,
     pengaturan, percakapan, provider_ai, report, ringkasan, sinonim, sumber_data, tautan, template, token_mcp,
     usaha, usulan_sumber, webhook_kirim,
 };
@@ -81,6 +81,12 @@ pub fn routes(route: &mut Router) {
     route.post("/api/sinonim/usulan/{id}/setujui", sinonim::setujui_usulan);
     route.post("/api/sinonim/usulan/{id}/tolak", sinonim::tolak_usulan);
     route.get("/api/log-autoreply", autoreply::log_index);
+    route.get("/api/log-error/ringkasan", log_error::ringkasan);
+    route.get("/api/log-error", log_error::index);
+    route.get("/api/log-error/{id}", log_error::show);
+    route.post("/api/log-error/tandai-dibaca", log_error::tandai_dibaca);
+    route.post("/api/log-error/bersihkan", log_error::bersihkan);
+    route.delete("/api/log-error/{id}", log_error::destroy);
     route.get("/api/latihan", latihan::index);
     route.post("/api/latihan", latihan::store);
     route.get("/api/latihan/{id}", latihan::show);

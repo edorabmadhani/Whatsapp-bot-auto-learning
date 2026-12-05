@@ -236,6 +236,15 @@ pub async fn tangani(rpc: ValidRequest<PanggilanRpc>) -> Response {
             };
             if !aktor.boleh(alat.tingkat) {
                 catat_jejak(&aktor, nama, &arg, "gagal").await;
+                crate::log_error::catat(
+                    crate::log_error::PERINGATAN,
+                    crate::log_error::MCP,
+                    &format!("Tool {nama} ditolak: {}", aktor.pesan_tolak(alat.tingkat)),
+                    Some(json!({ "tool": nama, "pemanggil": aktor.nama() })),
+                    None,
+                    None,
+                )
+                .await;
                 return rpc_galat(&id, -32001, &aktor.pesan_tolak(alat.tingkat));
             }
             // Semua tool ubah/hapus wajib `alasan` — tercatat di jejak audit.
@@ -263,6 +272,15 @@ pub async fn tangani(rpc: ValidRequest<PanggilanRpc>) -> Response {
                 }
                 Err(e) => {
                     catat_jejak(&aktor, nama, &arg, "gagal").await;
+                    crate::log_error::catat(
+                        crate::log_error::ERROR,
+                        crate::log_error::MCP,
+                        &format!("Tool {nama} gagal: {e}"),
+                        Some(json!({ "tool": nama, "pemanggil": aktor.nama() })),
+                        None,
+                        None,
+                    )
+                    .await;
                     rpc_galat(&id, -32603, &format!("Tool gagal: {e}"))
                 }
             }

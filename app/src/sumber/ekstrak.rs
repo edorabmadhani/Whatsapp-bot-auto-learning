@@ -269,9 +269,11 @@ async fn panggil_batch(
     Ok(parse_entri(&teks2))
 }
 
-/// Jalankan ekstraksi atas satu dokumen `siap`. Mengembalikan jumlah
-/// usulan yang masuk antrean. Err = pesan siap tampil (422).
-pub async fn ekstrak_dokumen(dokumen_id: u64, fokus: Option<&str>) -> Result<usize, String> {
+/// Pemeriksaan awal ekstraksi (dokumen ada, status `siap`, fungsi
+/// `ekstrak` sudah dipasangkan) — dipakai handler HTTP agar pemilik
+/// langsung menerima 422 yang jujur, sebelum pekerjaan antrean
+/// dijadwalkan. Err = pesan siap tampil.
+pub async fn pastikan_bisa_ekstrak(dokumen_id: u64) -> Result<DokumenPengetahuan, String> {
     let dokumen = DokumenPengetahuan::find(dokumen_id)
         .await
         .ok()
@@ -283,13 +285,58 @@ pub async fn ekstrak_dokumen(dokumen_id: u64, fokus: Option<&str>) -> Result<usi
             dokumen.status
         ));
     }
-    let (provider, model) = crate::pengetahuan::fungsi_provider("ekstrak").await.map_err(|e| {
+    crate::pengetahuan::fungsi_provider("ekstrak").await.map_err(|e| {
         if e.contains("belum diatur") {
             "fungsi ekstrak belum dipasangkan provider — atur dulu di Pengaturan AI".to_owned()
         } else {
             e
         }
     })?;
+    Ok(dokumen)
+}
+
+/// Job antrean ekstraksi: pekerjaan AI yang sesungguhnya berjalan di
+/// worker, BUKAN di request HTTP — panggilan model besar gampang
+/// menembus batas 30 detik middleware (terbukti live 2026-12-05:
+/// request sinkron selalu 503 TimedOut untuk dokumen 16 potongan).
+#[derive(laravel::queue::Queueable)]
+pub struct EkstrakSumberData {
+    pub dokumen_id: u64,
+    pub fokus: Option<String>,
+}
+
+#[laravel::queue::job]
+impl EkstrakSumberData {
+    pub async fn handle(self) -> laravel::Result<()> {
+        match ekstrak_dokumen(self.dokumen_id, self.fokus.as_deref()).await {
+            Ok(n) => tracing::info!("ekstrak dokumen {} selesai: {n} usulan", self.dokumen_id),
+            Err(e) => {
+                tracing::warn!("ekstrak dokumen {} gagal: {e}", self.dokumen_id);
+                let usaha_id = crate::models::DokumenPengetahuan::find(self.dokumen_id)
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(|d| d.usaha_id);
+                crate::log_error::catat(
+                    crate::log_error::ERROR,
+                    crate::log_error::EKSTRAK,
+                    &format!("Ekstrak sumber data dokumen {} gagal: {e}", self.dokumen_id),
+                    Some(serde_json::json!({ "dokumen_id": self.dokumen_id, "alasan": e })),
+                    usaha_id,
+                    None,
+                )
+                .await;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Jalankan ekstraksi atas satu dokumen `siap`. Mengembalikan jumlah
+/// usulan yang masuk antrean. Err = pesan siap tampil (422).
+pub async fn ekstrak_dokumen(dokumen_id: u64, fokus: Option<&str>) -> Result<usize, String> {
+    let dokumen = pastikan_bisa_ekstrak(dokumen_id).await?;
+    let (provider, model) = crate::pengetahuan::fungsi_provider("ekstrak").await?;
     let potongan = PotonganDokumen::query()
         .filter(PotonganDokumen::dokumen_id.eq(dokumen_id))
         .order_by(PotonganDokumen::urutan.asc())
@@ -303,8 +350,8 @@ pub async fn ekstrak_dokumen(dokumen_id: u64, fokus: Option<&str>) -> Result<usi
     let teks_utuh = normalisasi_spasi(&potongan.iter().map(|p| p.isi.clone()).collect::<Vec<_>>().join("\n"));
     let peta_potongan: Vec<(u64, String)> = potongan.iter().map(|p| (p.id, normalisasi_spasi(&p.isi))).collect();
 
-    // Bagi potongan menjadi batch sesuai anggaran, panggil AI per batch.
-    let mut mentah: Vec<(String, String, String, String)> = Vec::new();
+    // Bagi potongan menjadi batch sesuai anggaran.
+    let mut daftar_batch: Vec<String> = Vec::new();
     let mut batch = String::new();
     for p in &potongan {
         let blok = match &p.judul_seksi {
@@ -312,13 +359,21 @@ pub async fn ekstrak_dokumen(dokumen_id: u64, fokus: Option<&str>) -> Result<usi
             None => format!("{}\n\n", p.isi),
         };
         if !batch.is_empty() && batch.chars().count() + blok.chars().count() > ANGGARAN_BATCH {
-            mentah.extend(panggil_batch(&provider, &model, fokus, &batch).await?);
-            batch.clear();
+            daftar_batch.push(std::mem::take(&mut batch));
         }
         batch.push_str(&blok);
     }
     if !batch.is_empty() {
-        mentah.extend(panggil_batch(&provider, &model, fokus, &batch).await?);
+        daftar_batch.push(batch);
+    }
+
+    // Panggil AI per batch SECARA BERURUTAN. Ekstraksi berjalan sebagai
+    // job antrean (bukan request HTTP) jadi durasi total bukan masalah;
+    // panggilan paralel justru ditolak provider dengan 429 (batas
+    // konkurensi upstream — terbukti live 2026-12-05).
+    let mut mentah: Vec<(String, String, String, String)> = Vec::new();
+    for teks_batch in &daftar_batch {
+        mentah.extend(panggil_batch(&provider, &model, fokus, teks_batch).await?);
     }
 
     // Usulan yang masih menunggu untuk dokumen ini tidak digandakan

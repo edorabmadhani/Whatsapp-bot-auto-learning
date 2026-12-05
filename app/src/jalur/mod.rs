@@ -82,9 +82,44 @@ async fn klien_untuk(nomor: &Nomor) -> Result<KlienKirim, GalatKirimPesan> {
     }
 }
 
+/// Catat kegagalan kirim ke log error terpusat (sumber gateway).
+/// JendelaTutup bukan error — itu aturan bisnis yang diharapkan.
+async fn catat_gagal_kirim(nomor: &Nomor, jenis: &str, e: &GalatKirimPesan) {
+    if matches!(e, GalatKirimPesan::JendelaTutup) {
+        return;
+    }
+    crate::log_error::catat(
+        crate::log_error::ERROR,
+        crate::log_error::GATEWAY,
+        &format!("Kirim {jenis} gagal: {}", e.pesan()),
+        Some(serde_json::json!({
+            "nomor_id": nomor.id,
+            "jalur": if nomor.official() { "official" } else { "unofficial" },
+            "jenis": jenis,
+        })),
+        None,
+        Some(nomor.id),
+    )
+    .await;
+}
+
 /// Kirim pesan teks keluar lewat jalur nomor. Untuk official, jendela 24 jam
 /// dicek dulu (`jendela_terbuka` dihitung pemanggil dari percakapan).
 pub async fn kirim_pesan(
+    nomor: &Nomor,
+    tujuan: &str,
+    isi: &str,
+    jendela_terbuka: bool,
+    idempotensi: &str,
+) -> Result<String, GalatKirimPesan> {
+    let hasil = kirim_pesan_inti(nomor, tujuan, isi, jendela_terbuka, idempotensi).await;
+    if let Err(e) = &hasil {
+        catat_gagal_kirim(nomor, "teks", e).await;
+    }
+    hasil
+}
+
+async fn kirim_pesan_inti(
     nomor: &Nomor,
     tujuan: &str,
     isi: &str,
@@ -105,6 +140,20 @@ pub async fn kirim_pesan(
 
 /// Kirim template keluar — satu-satunya jalan di luar jendela 24 jam.
 pub async fn kirim_template(
+    nomor: &Nomor,
+    tujuan: &str,
+    template: &TemplatePesan,
+    parameter: &[String],
+    idempotensi: &str,
+) -> Result<String, GalatKirimPesan> {
+    let hasil = kirim_template_inti(nomor, tujuan, template, parameter, idempotensi).await;
+    if let Err(e) = &hasil {
+        catat_gagal_kirim(nomor, "template", e).await;
+    }
+    hasil
+}
+
+async fn kirim_template_inti(
     nomor: &Nomor,
     tujuan: &str,
     template: &TemplatePesan,

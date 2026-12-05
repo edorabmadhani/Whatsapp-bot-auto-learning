@@ -119,6 +119,29 @@ async fn tandai(dokumen_id: u64, status: &str, alasan: Option<String>, jumlah: O
 /// `perlu_ditinjau` di fakta terkait.
 pub async fn proses_dokumen(dokumen_id: u64) {
     proses_dokumen_inti(dokumen_id).await;
+    // Kegagalan proses dokumen masuk log error terpusat (sumber
+    // pengetahuan) — status + alasan dibaca ulang dari baris dokumen.
+    if let Ok(Some(d)) = DokumenPengetahuan::find(dokumen_id).await {
+        if d.status == "gagal" {
+            let alasan = d
+                .alasan_gagal
+                .clone()
+                .unwrap_or_else(|| "Proses dokumen gagal".to_owned());
+            crate::log_error::catat(
+                crate::log_error::ERROR,
+                crate::log_error::PENGETAHUAN,
+                &format!("Dokumen \"{}\" gagal diproses: {alasan}", d.nama_file),
+                Some(serde_json::json!({
+                    "dokumen_id": d.id,
+                    "nama_file": d.nama_file,
+                    "alasan": alasan,
+                })),
+                Some(d.usaha_id),
+                None,
+            )
+            .await;
+        }
+    }
     crate::sumber::ekstrak::periksa_drift_dokumen(dokumen_id).await;
 }
 

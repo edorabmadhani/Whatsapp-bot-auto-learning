@@ -17,13 +17,18 @@ async fn chat_completion(url: &str, token: &str, model: &str, sistem: &str, user
             // bawaan sangat kecil (256 token di Workers AI) yang memotong
             // JSON terstruktur di tengah jalan (temuan audit ekstrak
             // 2026-12-05: finish_reason "length", 0 usulan lolos parse).
-            "max_tokens": 2048,
+            // 1024 cukup untuk semua fungsi saat ini dan menjaga latensi.
+            "max_tokens": 1024,
             "messages": [
                 { "role": "system", "content": sistem },
                 { "role": "user", "content": user },
             ],
         }))
-        .timeout(30.seconds())
+        // 120 detik: model besar via router bisa lambat menghasilkan
+        // keluaran panjang (ekstrak dokumen terbukti >30 dtk per batch,
+        // 2026-12-05). Pemanggil sinkron di request HTTP tetap terpotong
+        // batas middleware 30 dtk; batas longgar ini untuk job antrean.
+        .timeout(120.seconds())
         .await
         .map_err(|_| GalatAi::baru("Provider AI tidak bisa dihubungi"))?;
     let status = response.status().as_u16();
@@ -40,9 +45,41 @@ async fn chat_completion(url: &str, token: &str, model: &str, sistem: &str, user
         .ok_or_else(|| GalatAi::baru("Balasan provider AI tidak memuat teks"))
 }
 
+/// Catat kegagalan panggilan AI ke log error terpusat (sumber `ai`).
+/// Pesan GalatAi adalah ringkasan aman — tidak pernah memuat kunci/token.
+async fn catat_gagal_ai(provider: &ProviderAi, model: &str, aksi: &str, e: &GalatAi) {
+    crate::log_error::catat(
+        crate::log_error::ERROR,
+        crate::log_error::AI,
+        &format!("Panggilan AI gagal ({aksi}): {}", e.pesan),
+        Some(serde_json::json!({
+            "provider_id": provider.id,
+            "provider": provider.nama,
+            "model": model,
+            "aksi": aksi,
+        })),
+        None,
+        None,
+    )
+    .await;
+}
+
 /// Panggil model pada provider. Untuk oauth, token disegarkan dulu;
 /// kegagalan refresh membatalkan panggilan (status provider ditandai).
 pub async fn panggil(
+    provider: &ProviderAi,
+    model: &str,
+    pesan_sistem: &str,
+    pesan_user: &str,
+) -> Result<String, GalatAi> {
+    let hasil = panggil_inti(provider, model, pesan_sistem, pesan_user).await;
+    if let Err(e) = &hasil {
+        catat_gagal_ai(provider, model, "chat", e).await;
+    }
+    hasil
+}
+
+async fn panggil_inti(
     provider: &ProviderAi,
     model: &str,
     pesan_sistem: &str,
@@ -84,6 +121,14 @@ pub async fn panggil(
 /// Token disegarkan dulu; kegagalan refresh = galat (jujur, bukan daftar
 /// kosong seperti perilaku lama).
 pub async fn deteksi_model_oauth(provider: &mut ProviderAi) -> Result<(Vec<String>, &'static str), GalatAi> {
+    let hasil = deteksi_model_oauth_inti(provider).await;
+    if let Err(e) = &hasil {
+        catat_gagal_ai(provider, "", "deteksi_model_oauth", e).await;
+    }
+    hasil
+}
+
+async fn deteksi_model_oauth_inti(provider: &mut ProviderAi) -> Result<(Vec<String>, &'static str), GalatAi> {
     let token = oauth::access_token_segresh(provider).await?;
     let jenis = provider.jenis_preset.clone().unwrap_or_default();
     let cfg = preset(&jenis);
@@ -109,6 +154,14 @@ pub async fn deteksi_model_oauth(provider: &mut ProviderAi) -> Result<(Vec<Strin
 
 /// Daftar model dari provider api_key (`GET <base>/models`).
 pub async fn deteksi_model_api_key(provider: &ProviderAi) -> Result<Vec<String>, GalatAi> {
+    let hasil = deteksi_model_api_key_inti(provider).await;
+    if let Err(e) = &hasil {
+        catat_gagal_ai(provider, "", "deteksi_model", e).await;
+    }
+    hasil
+}
+
+async fn deteksi_model_api_key_inti(provider: &ProviderAi) -> Result<Vec<String>, GalatAi> {
     let base = provider
         .base_url
         .clone()

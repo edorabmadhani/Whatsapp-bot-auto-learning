@@ -10,6 +10,7 @@ pub mod http;
 pub mod jalur;
 pub mod kirim;
 pub mod latihan;
+pub mod log_error;
 pub mod listeners;
 pub mod mcp;
 pub mod models;

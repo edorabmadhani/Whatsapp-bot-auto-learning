@@ -6,6 +6,7 @@ pub mod gateway_internal;
 pub mod grup;
 pub mod kirim;
 pub mod latihan;
+pub mod log_error;
 pub mod masuk;
 pub mod mcp;
 pub mod nomor;
