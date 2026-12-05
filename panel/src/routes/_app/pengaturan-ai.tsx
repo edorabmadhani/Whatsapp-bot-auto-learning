@@ -44,13 +44,14 @@ const LABEL_PRESET: Record<string, string> = {
   grok: 'X (Grok)',
   antigravity: 'Antigravity',
 }
-const FUNGSI = ['balas', 'siswa', 'juri', 'report', 'sinonim'] as const
+const FUNGSI = ['balas', 'siswa', 'juri', 'report', 'sinonim', 'ekstrak'] as const
 const LABEL_FUNGSI: Record<string, string> = {
   balas: 'Balas',
   siswa: 'Siswa',
   juri: 'Juri',
   report: 'Report',
   sinonim: 'Sinonim',
+  ekstrak: 'Ekstrak',
 }
 
 type Deteksi = { model: string[]; sumber: string; pada: number }

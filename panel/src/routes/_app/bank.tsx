@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { TabDokumen } from '@/components/bank/tab-dokumen'
 import { TabSinonim } from '@/components/bank/tab-sinonim'
+import { TabSumberEkstrak } from '@/components/bank/tab-sumber-ekstrak'
 import { KolomForm } from '@/components/form/kolom'
 import { IsiKonfirmasi, KeadaanKosong, Konfirmasi, PemicuKonfirmasi } from '@/components/ui/keadaan'
 import { DeskripsiKartu, IsiKartu, JudulKartu, Kartu, KepalaKartu } from '@/components/ui/kartu'
@@ -254,7 +255,8 @@ function HalamanBank() {
               <div>
                 <div className="font-medium">{s.nama}</div>
                 <div className="text-sm text-muted-foreground">
-                  {s.jenis} · {s.url} · token: {s.token ?? '—'} · {s.aktif ? 'aktif' : 'nonaktif'}
+                  {s.jenis === 'dokumen' ? 'dokumen (internal — fakta hasil ekstrak)' : `${s.jenis} · ${s.url}`} ·
+                  token: {s.token ?? '—'} · {s.aktif ? 'aktif' : 'nonaktif'}
                 </div>
               </div>
               <div className="flex gap-1">
@@ -319,6 +321,7 @@ function HalamanBank() {
           </Tombol>
         </IsiKartu>
       </Kartu>
+          <TabSumberEkstrak usahaId={usahaId} />
         </IsiTab>
 
         <IsiTab value="dokumen">

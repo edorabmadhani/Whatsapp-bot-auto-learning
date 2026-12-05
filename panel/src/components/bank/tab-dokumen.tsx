@@ -1,4 +1,4 @@
-import { Ellipsis, FileText, Pencil, RefreshCw, Trash2, Upload } from 'lucide-react'
+import { Ellipsis, FileText, Pencil, RefreshCw, RotateCcw, Sparkles, Trash2, Upload } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { KolomForm } from '@/components/form/kolom'
@@ -44,6 +44,8 @@ export function TabDokumen({ usahaId }: { usahaId: number | null }) {
   const [konfirmasi, setKonfirmasi] = useState<{ dok: Dokumen; jenis: JenisKonfirmasi } | null>(null)
   const [gantiNama, setGantiNama] = useState<Dokumen | null>(null)
   const [namaBaru, setNamaBaru] = useState('')
+  const [ekstrakUntuk, setEkstrakUntuk] = useState<Dokumen | null>(null)
+  const [fokusEkstrak, setFokusEkstrak] = useState('')
   const unggahRef = useRef<HTMLInputElement>(null)
   const gantiRef = useRef<HTMLInputElement>(null)
   const gantiTarget = useRef<Dokumen | null>(null)
@@ -121,6 +123,20 @@ export function TabDokumen({ usahaId }: { usahaId: number | null }) {
     }
   }
 
+  /** Proses ulang berkas tersimpan (untuk dokumen gagal) tanpa unggah ulang. */
+  async function prosesUlang(dok: Dokumen) {
+    setSibuk(true)
+    try {
+      await minta<Dokumen>(`/api/dokumen/${dok.id}/proses-ulang`, { method: 'POST' })
+      toast.success('Dokumen diproses ulang.')
+      await muat()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Gagal memproses ulang dokumen')
+    } finally {
+      setSibuk(false)
+    }
+  }
+
   /** Nonaktifkan/Aktifkan: PATCH aktif — dokumen & potongannya tetap tersimpan. */
   async function alihAktif(dok: Dokumen, aktif: boolean) {
     setSibuk(true)
@@ -144,6 +160,26 @@ export function TabDokumen({ usahaId }: { usahaId: number | null }) {
       await muat()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Gagal menghapus dokumen')
+    } finally {
+      setSibuk(false)
+    }
+  }
+
+  async function jalankanEkstrak() {
+    if (!ekstrakUntuk) return
+    setSibuk(true)
+    try {
+      const hasil = await minta<{ dibuat: number }>(`/api/dokumen/${ekstrakUntuk.id}/ekstrak-sumber`, {
+        method: 'POST',
+        body: JSON.stringify({ fokus: fokusEkstrak.trim() || null }),
+      })
+      toast.success(
+        `${hasil.dibuat} usulan fakta dibuat — periksa antrean “Usulan Ekstrak” di tab Sumber Data.`,
+      )
+      setEkstrakUntuk(null)
+      setFokusEkstrak('')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Ekstraksi gagal')
     } finally {
       setSibuk(false)
     }
@@ -330,6 +366,11 @@ export function TabDokumen({ usahaId }: { usahaId: number | null }) {
                       >
                         <Pencil /> Ubah nama
                       </ItemDropdown>
+                      {d.status === 'gagal' ? (
+                        <ItemDropdown onSelect={() => void prosesUlang(d)}>
+                          <RotateCcw /> Proses ulang
+                        </ItemDropdown>
+                      ) : null}
                       <ItemDropdown
                         onSelect={() => {
                           gantiTarget.current = d
@@ -337,6 +378,15 @@ export function TabDokumen({ usahaId }: { usahaId: number | null }) {
                         }}
                       >
                         <RefreshCw /> Ganti berkas
+                      </ItemDropdown>
+                      <ItemDropdown
+                        disabled={d.status !== 'siap'}
+                        onSelect={() => {
+                          setFokusEkstrak('')
+                          setEkstrakUntuk(d)
+                        }}
+                      >
+                        <Sparkles /> Ekstrak Sumber Data
                       </ItemDropdown>
                       <PemisahDropdown />
                       <ItemDropdown bahaya onSelect={() => setKonfirmasi({ dok: d, jenis: 'hapus' })}>
@@ -387,6 +437,31 @@ export function TabDokumen({ usahaId }: { usahaId: number | null }) {
               ))}
             </div>
           )}
+        </IsiDialog>
+      </Dialog>
+
+      {/* Dialog ekstrak sumber data */}
+      <Dialog open={ekstrakUntuk !== null} onOpenChange={(buka) => { if (!buka) setEkstrakUntuk(null) }}>
+        <IsiDialog
+          judul={`Ekstrak Sumber Data — ${ekstrakUntuk?.nama ?? ''}`}
+          deskripsi="AI membaca dokumen ini dan mengusulkan fakta atomik (tanggal, lokasi, kuota, harga, …) ke antrean Usulan Ekstrak di tab Sumber Data. Tidak ada yang menjadi resmi sebelum kamu menyetujuinya di sana."
+        >
+          <KolomForm id="dokumen-fokus-ekstrak" label="Fokus ekstraksi (opsional)">
+            <Masukan
+              id="dokumen-fokus-ekstrak"
+              value={fokusEkstrak}
+              onChange={(e) => setFokusEkstrak(e.target.value)}
+              placeholder="mis. ambil tanggal, lokasi, jam, dan kuota acara"
+            />
+          </KolomForm>
+          <KakiDialog>
+            <TutupDialog asChild>
+              <Tombol varian="garis">Batal</Tombol>
+            </TutupDialog>
+            <Tombol onClick={() => void jalankanEkstrak()} disabled={sibuk}>
+              <Sparkles className="mr-1 h-4 w-4" /> Ekstrak sekarang
+            </Tombol>
+          </KakiDialog>
         </IsiDialog>
       </Dialog>
 

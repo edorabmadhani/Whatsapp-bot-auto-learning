@@ -116,10 +116,43 @@ export interface SumberData {
   id: number
   usaha_id: number
   nama: string
-  jenis: 'mcp' | 'http'
+  jenis: 'mcp' | 'http' | 'dokumen'
   url: string
   token: string | null
   aktif: boolean
+}
+
+export interface UsulanSumberData {
+  id: number
+  usaha_id: number
+  dokumen_id: number
+  nama_dokumen: string | null
+  potongan_id: number | null
+  kunci: string
+  label: string
+  nilai: string
+  kutipan_sumber: string
+  kutipan_valid: boolean
+  fokus: string | null
+  status: string
+  dibuat_pada: number
+  diputuskan_pada: number | null
+}
+
+export interface FaktaSumberData {
+  id: number
+  usaha_id: number
+  sumber_data_id: number
+  kunci: string
+  label: string
+  nilai: string
+  dokumen_id: number | null
+  nama_dokumen: string | null
+  potongan_id: number | null
+  kutipan_sumber: string | null
+  perlu_ditinjau: boolean
+  aktif: boolean
+  dibuat_pada: number
 }
 
 export interface LogAutoreply {

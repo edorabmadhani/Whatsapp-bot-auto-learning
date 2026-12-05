@@ -40,6 +40,7 @@ function pasangMinta() {
       return { items: daftarSaatIni, total: daftarSaatIni.length, halaman: 1, per_halaman: 100 }
     }
     if (url === '/api/dokumen' && opsi?.method === 'POST') return dokumen({ id: 9, nama: 'baru.pdf' })
+    if (url.includes('/ekstrak-sumber')) return { dibuat: 3 }
     if (url.startsWith('/api/dokumen/') && opsi?.method === 'PATCH') return {}
     if (url.startsWith('/api/dokumen/') && opsi?.method === 'DELETE') return undefined
     throw new Error(`minta tak terduga: ${url}`)
@@ -131,5 +132,20 @@ describe('Tab Dokumen', () => {
     await waitFor(() => expect(panggilan('DELETE')).toHaveLength(1))
     expect(panggilan('DELETE')[0]?.[0]).toBe('/api/dokumen/1')
     expect(panggilan('PATCH')).toHaveLength(1)
+  })
+
+  it('Ekstrak Sumber Data lewat menu ⋯: dialog fokus mengirim POST ekstrak-sumber', async () => {
+    pasangMinta()
+    await renderTab()
+    const pemicu = screen.getByRole('button', { name: 'Aksi lain untuk dokumen Daftar Harga' })
+    fireEvent.pointerDown(pemicu, { button: 0, ctrlKey: false })
+    const menu = await screen.findByRole('menu', undefined, { timeout: 15000 })
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Ekstrak Sumber Data/ }))
+    const masukan = await screen.findByPlaceholderText(/ambil tanggal, lokasi/, undefined, { timeout: 15000 })
+    fireEvent.change(masukan, { target: { value: 'ambil tanggal dan kuota' } })
+    fireEvent.click(screen.getByRole('button', { name: /Ekstrak sekarang/ }))
+    await waitFor(() => expect(panggilan('POST', '/api/dokumen/1/ekstrak-sumber')).toHaveLength(1))
+    const [, opsi] = panggilan('POST', '/api/dokumen/1/ekstrak-sumber')[0] as [string, { body: string }]
+    expect(JSON.parse(opsi.body)).toEqual({ fokus: 'ambil tanggal dan kuota' })
   })
 })
