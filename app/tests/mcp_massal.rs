@@ -327,7 +327,7 @@ async fn daftar_tool_memuat_tool_massal(app: Application) {
     }
     assert_eq!(
         nama.len(),
-        96,
-        "total tool harus 96 (92 lama + 4 jadwal latihan): {nama:?}"
+        98,
+        "total tool harus 98 (96 lama + 2 persona per usaha): {nama:?}"
     );
 }

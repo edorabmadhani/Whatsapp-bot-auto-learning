@@ -362,3 +362,19 @@ mengoperasikan ULTIWA. Polanya sama dengan MCP Komunitas AI dan Etour milik pemi
 
 - Domain publik ULTIWA di VPS. Kalau tidak ditentukan, diberi subdomain baru dan tidak mengambil
   asisten.ozolab.id selama OSC masih hidup.
+
+## 13. Addendum 2026-12-05 — Persona per Usaha
+
+Atas perintah pemilik (2026-12-05): tiap usaha boleh punya **persona CS** —
+satu baris per usaha di tabel `persona` (migrasi 0033) berisi nama bot,
+karakter, gaya bahasa & sapaan, instruksi wajib, dan larangan. Persona
+menjadi fondasi prompt sistem fungsi `balas`, di atas konteks bank
+jawaban/dokumen, dan otomatis dipakai Latihan/ujian karena CS latihan
+berbagi inti penjawab yang sama. Prinsip urutan: persona mengatur
+**suara**, bukan fakta — aturan grounding (Bahasa Indonesia, hanya
+berdasar konteks/rujukan, ringkas) ditulis terakhir di prompt dan selalu
+menang bila bertentangan dengan persona. Tanpa baris persona, prompt
+sistem kembali persis ke perilaku lama (gaya_bahasa usaha / kalimat
+bawaan). Diatur dari panel (halaman Usaha → seksi Persona CS, pola Edit)
+atau MCP (`ambil_persona` baca, `ubah_persona` tulis); hapus = DELETE
+permanen, tidak ada status nonaktif untuk persona.

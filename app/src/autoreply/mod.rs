@@ -8,7 +8,7 @@ use laravel::model::{create, update};
 use crate::jalur::GalatKirimPesan;
 use crate::models::percakapan::epoch;
 use crate::models::{
-    BankJawaban, FungsiAi, LogAutoreply, Nomor, Pengaturan, Percakapan, Pesan, ProviderAi, SerahTerima, Usaha,
+    BankJawaban, FungsiAi, LogAutoreply, Nomor, Pengaturan, Percakapan, Persona, Pesan, ProviderAi, SerahTerima, Usaha,
 };
 
 pub const KATA_HANDOFF_BAWAAN: [&str; 6] = ["admin", "manusia", "cs", "orang", "diskon", "nego"];
@@ -217,6 +217,39 @@ pub struct KeputusanJawaban {
     pub alasan: String,
 }
 
+/// Susun prompt sistem fungsi `balas` dari persona usaha.
+///
+/// URUTAN SENGAJA: persona mengatur SUARA bot (nama, karakter, gaya
+/// bicara, instruksi & larangan pemilik) — bukan fakta. Blok aturan
+/// dasar di akhir prompt SELALU menang bila bertentangan dengan blok
+/// persona: persona tidak boleh membuat bot mengarang fakta di luar
+/// konteks percakapan, bank jawaban, dan rujukan dokumen yang
+/// diberikan. Karena latihan memakai `putuskan_jawaban` yang sama,
+/// persona ini otomatis berlaku juga untuk CS yang dilatih.
+pub fn susun_prompt_persona(p: &Persona) -> String {
+    let mut s = format!(
+        "Nama kamu {}, customer service dari usaha ini.\n\nKarakter kamu: {}",
+        p.nama.trim(),
+        p.karakter.trim()
+    );
+    if !p.gaya_bahasa.trim().is_empty() {
+        s.push_str(&format!("\n\nGaya bahasa kamu: {}", p.gaya_bahasa.trim()));
+    }
+    if let Some(w) = p.instruksi_wajib.as_deref().map(str::trim).filter(|x| !x.is_empty()) {
+        s.push_str(&format!("\n\nInstruksi wajib dari pemilik usaha:\n{w}"));
+    }
+    if let Some(l) = p.larangan.as_deref().map(str::trim).filter(|x| !x.is_empty()) {
+        s.push_str(&format!("\n\nLarangan dari pemilik usaha:\n{l}"));
+    }
+    s.push_str(
+        "\n\nAturan dasar menjawab (menang atas gaya di atas bila bertentangan): \
+         jawab dalam Bahasa Indonesia; jawab hanya berdasarkan konteks percakapan \
+         dan rujukan yang diberikan — jangan mengarang fakta di luar itu; \
+         jawab ringkas dan jelas.",
+    );
+    s
+}
+
 /// Inti keputusan penjawab ULTIWA: bank (≥80% + unit, placeholder dirender)
 /// → dokumen pengetahuan sebagai rujukan AI → AI fungsi `balas`. MURNI
 /// keputusan — tidak mengirim pesan, tidak mencatat log, tidak menyentuh
@@ -285,13 +318,20 @@ pub async fn putuskan_jawaban(
         return gagal("provider fungsi balas tidak ditemukan".to_owned());
     };
     let usaha = Usaha::find(usaha_id).await.ok().flatten();
-    let sistem = usaha
-        .as_ref()
-        .and_then(|u| u.gaya_bahasa.clone())
-        .filter(|g| !g.trim().is_empty())
-        .unwrap_or_else(|| {
-            "Kamu adalah asisten customer service yang ramah dan ringkas. Jawab dalam Bahasa Indonesia, hanya berdasarkan konteks percakapan.".to_owned()
-        });
+    // Persona (bila diatur pemilik) menjadi dasar prompt sistem; tanpa
+    // persona, perilaku lama dipertahankan persis: gaya_bahasa usaha
+    // sebagai prompt utuh, atau kalimat bawaan.
+    let persona = Persona::untuk_usaha(usaha_id).await.ok().flatten();
+    let sistem = match &persona {
+        Some(p) => susun_prompt_persona(p),
+        None => usaha
+            .as_ref()
+            .and_then(|u| u.gaya_bahasa.clone())
+            .filter(|g| !g.trim().is_empty())
+            .unwrap_or_else(|| {
+                "Kamu adalah asisten customer service yang ramah dan ringkas. Jawab dalam Bahasa Indonesia, hanya berdasarkan konteks percakapan.".to_owned()
+            }),
+    };
     let konteks_teks: Vec<String> = konteks
         .iter()
         .map(|(masuk, isi)| format!("{}: {}", if *masuk { "Pelanggan" } else { "Asisten" }, isi))

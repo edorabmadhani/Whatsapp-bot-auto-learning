@@ -155,6 +155,7 @@ async fn daftar_tool_tepat_sesuai_prd(app: Application) {
     nama.sort();
     let mut harap = vec![
         "aksi_tak_terjawab",
+        "ambil_persona",
         "baca_dokumen",
         "baca_nomor",
         "baca_pengaturan",
@@ -244,6 +245,7 @@ async fn daftar_tool_tepat_sesuai_prd(app: Application) {
         "ubah_fungsi_ai",
         "ubah_grup",
         "ubah_nomor",
+        "ubah_persona",
         "ubah_pengaturan",
         "ubah_provider",
         "ubah_sinonim",
@@ -254,7 +256,7 @@ async fn daftar_tool_tepat_sesuai_prd(app: Application) {
     harap.sort();
     assert_eq!(
         nama, harap,
-        "tools/list harus TEPAT 96 tool: set awal §9.5 + pengetahuan + CRUD penuh semua fitur + log error + massal/impor migrasi + jadwal latihan 24 jam (perintah pemilik 2026-12-05)"
+        "tools/list harus TEPAT 98 tool: set awal §9.5 + pengetahuan + CRUD penuh semua fitur + log error + massal/impor migrasi + jadwal latihan 24 jam + persona per usaha (perintah pemilik 2026-12-05)"
     );
 }
 

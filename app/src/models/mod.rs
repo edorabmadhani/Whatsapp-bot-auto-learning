@@ -15,6 +15,7 @@ pub mod nomor;
 mod oauth_mcp;
 mod pengaturan;
 pub mod percakapan;
+mod persona;
 mod pertanyaan_tak_terjawab;
 pub mod pesan;
 mod pesan_grup;
@@ -54,6 +55,7 @@ pub use oauth_mcp::{
 };
 pub use pengaturan::{ModeJalur, ModeUsaha, Pengaturan, SetelanUltiwa, nomor_valid};
 pub use percakapan::Percakapan;
+pub use persona::Persona;
 pub use pertanyaan_tak_terjawab::PertanyaanTakTerjawab;
 pub use pesan::Pesan;
 pub use pesan_grup::PesanGrup;

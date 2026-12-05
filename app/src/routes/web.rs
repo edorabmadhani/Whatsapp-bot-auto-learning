@@ -3,7 +3,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     autoreply, bank, dokumen, fungsi_ai, gateway_internal, grup, jadwal_latihan, kirim, latihan, log_error, masuk, mcp,
-    nomor, oauth_mcp, pengaturan, percakapan, provider_ai, report, ringkasan, sinonim, sumber_data, tautan, template,
+    nomor, oauth_mcp, pengaturan, percakapan, persona, provider_ai, report, ringkasan, sinonim, sumber_data, tautan, template,
     token_mcp, usaha, usulan_sumber, webhook_kirim,
 };
 
@@ -109,6 +109,9 @@ pub fn routes(route: &mut Router) {
     route.post("/api/report/{id}/tolak", report::tolak);
     route.post("/api/report/{id}/buat-ulang", report::buat_ulang);
     route.patch("/api/pengaturan", pengaturan::update);
+    route.get("/api/persona/{usaha_id}", persona::show);
+    route.put("/api/persona/{usaha_id}", persona::update);
+    route.delete("/api/persona/{usaha_id}", persona::destroy);
     route.get("/api/usaha", usaha::index);
     route.post("/api/usaha", usaha::store);
     route.patch("/api/usaha/{id}", usaha::update);

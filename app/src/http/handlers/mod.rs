@@ -14,6 +14,7 @@ pub mod nomor;
 pub mod oauth_mcp;
 pub mod pengaturan;
 pub mod percakapan;
+pub mod persona;
 pub mod provider_ai;
 pub mod report;
 pub mod ringkasan;

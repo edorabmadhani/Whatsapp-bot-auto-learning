@@ -102,7 +102,7 @@ jadi keduanya dijaga berlapis (audit A2A 2026-12-05):
 
 ## Aturan tool
 
-- **96 tool** (daftar lengkap di bawah).
+- **98 tool** (daftar lengkap di bawah).
 - Setiap tool ubah/tambah/hapus **wajib** menyertakan parameter `alasan` (string
   bebas) — tanpa alasan, panggilan ditolak (`-32602`). Alasan tersimpan di jejak.
   Alasan juga divalidasi **anti-placeholder**: ditolak (`-32602`) bila kurang
@@ -127,7 +127,7 @@ jadi keduanya dijaga berlapis (audit A2A 2026-12-05):
 - Rahasia (API key provider, token sumber data, nomor WA) selalu tersamar
   `****` + 4 karakter terakhir di keluaran tool.
 
-## Katalog tool (96)
+## Katalog tool (98)
 
 ### Baca (mcp:baca)
 `ringkasan`, `daftar_usaha`, `baca_usaha`, `daftar_nomor`, `baca_nomor`,
@@ -140,7 +140,7 @@ jadi keduanya dijaga berlapis (audit A2A 2026-12-05):
 `daftar_usulan_sinonim`, `daftar_kata_kamus`, `daftar_tak_terjawab`,
 `daftar_template`, `baca_template`, `daftar_sesi_latihan`, `baca_sesi_latihan`,
 `daftar_usulan_bank`, `baca_pengaturan`, `daftar_token_mcp`, `daftar_klien_oauth`,
-`log_error_daftar`, `log_error_ambil`, `jadwal_latihan_daftar`.
+`log_error_daftar`, `log_error_ambil`, `jadwal_latihan_daftar`, `ambil_persona`.
 
 ### Tulis (mcp:tulis)
 `tambah_usaha`, `ubah_usaha`, `tambah_nomor`, `ubah_nomor`, `jeda_percakapan`,
@@ -155,7 +155,8 @@ jadi keduanya dijaga berlapis (audit A2A 2026-12-05):
 `tolak_usulan_bank`, `ubah_pengaturan`, `tambah_bank_massal`,
 `tambah_sinonim_massal`, `tambah_fakta_massal`, `impor_skenario_massal`,
 `impor_riwayat_latihan_massal`, `impor_nilai_ujian_massal`,
-`impor_koreksi_massal`, `jadwal_latihan_tambah`, `jadwal_latihan_ubah`.
+`impor_koreksi_massal`, `jadwal_latihan_tambah`, `jadwal_latihan_ubah`,
+`ubah_persona`.
 
 Catatan: `deteksi_model_provider` memanggil API provider dan **menyimpan** daftar
 model hasil deteksi ke provider (perilaku sama dengan tombol Cek/Deteksi di panel),

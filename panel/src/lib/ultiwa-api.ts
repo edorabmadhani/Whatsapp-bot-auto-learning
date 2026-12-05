@@ -304,6 +304,16 @@ export interface Usaha {
   aktif: boolean
 }
 
+export interface Persona {
+  id: number
+  usaha_id: number
+  nama: string
+  karakter: string
+  gaya_bahasa: string
+  instruksi_wajib: string | null
+  larangan: string | null
+}
+
 export interface Nomor {
   id: number
   nomor: string

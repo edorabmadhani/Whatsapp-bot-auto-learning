@@ -12,7 +12,7 @@ use super::ringkasan::samarkan_nomor;
 use crate::mcp::{AlatDef, Tingkat};
 use crate::models::{
     BankJawaban, DokumenPengetahuan, FUNGSI, FaktaSumberData, FungsiAi, Grup, GrupSinonim, KataKamus, ModeJalur,
-    ModeUsaha, Nomor, OauthKlien, OauthToken, Pengaturan, Percakapan, PertanyaanTakTerjawab, PotonganDokumen,
+    ModeUsaha, Nomor, OauthKlien, OauthToken, Pengaturan, Percakapan, Persona, PertanyaanTakTerjawab, PotonganDokumen,
     ProviderAi, ReportGrup, SesiLatihan, SumberData, TemplatePesan, TokenMcp, Usaha, UsulanBank, UsulanSinonim,
     UsulanSumberData, nomor_valid, samarkan,
 };
@@ -180,6 +180,69 @@ pub async fn hapus_usaha(arg: Value) -> laravel::Result<Value> {
     let id = u.id;
     u.delete().await?;
     Ok(json!({ "terhapus": true, "usaha_id": id }))
+}
+
+// ---------------- Persona ----------------
+
+fn persona_json(p: &Persona) -> Value {
+    json!({
+        "id": p.id, "usaha_id": p.usaha_id, "nama": p.nama,
+        "karakter": p.karakter, "gaya_bahasa": p.gaya_bahasa,
+        "instruksi_wajib": p.instruksi_wajib, "larangan": p.larangan,
+    })
+}
+
+pub async fn ambil_persona(arg: Value) -> laravel::Result<Value> {
+    let usaha_id = arg_u64(&arg, "usaha_id")?;
+    wajib_usaha(usaha_id).await?;
+    let p = Persona::untuk_usaha(usaha_id).await?;
+    Ok(json!({ "persona": p.as_ref().map(persona_json) }))
+}
+
+/// Buat persona baru (nama wajib) atau ubah kolom yang diberikan pada
+/// persona yang sudah ada. Satu persona per usaha — sama seperti panel.
+pub async fn ubah_persona(arg: Value) -> laravel::Result<Value> {
+    wajib_alasan(&arg)?;
+    let usaha_id = arg_u64(&arg, "usaha_id")?;
+    wajib_usaha(usaha_id).await?;
+    match Persona::untuk_usaha(usaha_id).await? {
+        Some(mut p) => {
+            if let Some(nama) = arg_str(&arg, "nama") {
+                update!(p { nama: nama }).await?;
+            }
+            if let Some(v) = arg.get("karakter") {
+                let nilai = v.as_str().map(str::trim).unwrap_or("");
+                update!(p { karakter: nilai }).await?;
+            }
+            if let Some(v) = arg.get("gaya_bahasa") {
+                let nilai = v.as_str().map(str::trim).unwrap_or("");
+                update!(p { gaya_bahasa: nilai }).await?;
+            }
+            if let Some(v) = arg.get("instruksi_wajib") {
+                let nilai = v.as_str().map(str::trim).filter(|s| !s.is_empty());
+                update!(p { instruksi_wajib: nilai }).await?;
+            }
+            if let Some(v) = arg.get("larangan") {
+                let nilai = v.as_str().map(str::trim).filter(|s| !s.is_empty());
+                update!(p { larangan: nilai }).await?;
+            }
+            Ok(persona_json(&p))
+        }
+        None => {
+            let nama = arg_str(&arg, "nama")
+                .ok_or_else(|| galat("argumen nama wajib diisi untuk membuat persona baru"))?;
+            let p = create!(Persona {
+                usaha_id: usaha_id,
+                nama: nama,
+                karakter: arg_str(&arg, "karakter").unwrap_or(""),
+                gaya_bahasa: arg_str(&arg, "gaya_bahasa").unwrap_or(""),
+                instruksi_wajib: arg_str(&arg, "instruksi_wajib"),
+                larangan: arg_str(&arg, "larangan")
+            })
+            .await?;
+            Ok(persona_json(&p))
+        }
+    }
 }
 
 // ---------------- Nomor ----------------
@@ -1572,6 +1635,19 @@ pub fn daftar() -> Vec<AlatDef> {
             Hapus,
             hapus_usaha
         ),
+        // Persona
+        alat!(
+            "ambil_persona",
+            "Baca persona CS satu usaha (null bila belum diatur)",
+            Baca,
+            ambil_persona
+        ),
+        alat!(
+            "ubah_persona",
+            "Buat/ubah persona CS satu usaha (nama, karakter, gaya bahasa, instruksi wajib, larangan)",
+            Tulis,
+            ubah_persona
+        ),
         // Nomor
         alat!("baca_nomor", "Baca satu nomor WA (tersamar)", Baca, baca_nomor),
         alat!(
@@ -1916,6 +1992,23 @@ pub fn skema(nama: &str) -> Option<Value> {
         }
         "hapus_usaha" => {
             props.push(angka("usaha_id", "ID usaha"));
+            props.push(alasan());
+            wajib.extend(["usaha_id", "alasan"]);
+        }
+        "ambil_persona" => {
+            props.push(angka("usaha_id", "ID usaha"));
+            wajib.push("usaha_id");
+        }
+        "ubah_persona" => {
+            props.push(angka("usaha_id", "ID usaha"));
+            props.push(teks("nama", "Nama bot (wajib saat membuat persona baru)"));
+            props.push(teks("karakter", "Deskripsi karakter/kepribadian bot (opsional)"));
+            props.push(teks(
+                "gaya_bahasa",
+                "Gaya bahasa, kata ganti diri, dan cara menyapa pelanggan (opsional)",
+            ));
+            props.push(teks("instruksi_wajib", "Instruksi wajib dari pemilik (opsional; kosong = hapus)"));
+            props.push(teks("larangan", "Larangan untuk bot (opsional; kosong = hapus)"));
             props.push(alasan());
             wajib.extend(["usaha_id", "alasan"]);
         }
