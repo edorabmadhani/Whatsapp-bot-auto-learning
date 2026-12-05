@@ -18,6 +18,7 @@ import { Route as AppGrupRouteImport } from './routes/_app/grup'
 import { Route as AppKunciApiRouteImport } from './routes/_app/kunci-api'
 import { Route as AppLatihanRouteImport } from './routes/_app/latihan'
 import { Route as AppLogAutoreplyRouteImport } from './routes/_app/log-autoreply'
+import { Route as AppLogErrorRouteImport } from './routes/_app/log-error'
 import { Route as AppNomorRouteImport } from './routes/_app/nomor'
 import { Route as AppPengaturanRouteImport } from './routes/_app/pengaturan'
 import { Route as AppPengaturanAiRouteImport } from './routes/_app/pengaturan-ai'
@@ -80,6 +81,11 @@ const AppLatihanRoute = AppLatihanRouteImport.update({
 const AppLogAutoreplyRoute = AppLogAutoreplyRouteImport.update({
   id: '/log-autoreply',
   path: '/log-autoreply',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLogErrorRoute = AppLogErrorRouteImport.update({
+  id: '/log-error',
+  path: '/log-error',
   getParentRoute: () => AppRoute,
 } as any)
 const AppNomorRoute = AppNomorRouteImport.update({
@@ -191,6 +197,7 @@ export interface FileRoutesByFullPath {
   '/kunci-api': typeof AppKunciApiRoute
   '/latihan': typeof AppLatihanRoute
   '/log-autoreply': typeof AppLogAutoreplyRoute
+  '/log-error': typeof AppLogErrorRoute
   '/nomor': typeof AppNomorRoute
   '/pengaturan': typeof AppPengaturanRouteWithChildren
   '/pengaturan-ai': typeof AppPengaturanAiRoute
@@ -220,6 +227,7 @@ export interface FileRoutesByTo {
   '/kunci-api': typeof AppKunciApiRoute
   '/latihan': typeof AppLatihanRoute
   '/log-autoreply': typeof AppLogAutoreplyRoute
+  '/log-error': typeof AppLogErrorRoute
   '/nomor': typeof AppNomorRoute
   '/pengaturan-ai': typeof AppPengaturanAiRoute
   '/percakapan': typeof AppPercakapanRoute
@@ -250,6 +258,7 @@ export interface FileRoutesById {
   '/_app/kunci-api': typeof AppKunciApiRoute
   '/_app/latihan': typeof AppLatihanRoute
   '/_app/log-autoreply': typeof AppLogAutoreplyRoute
+  '/_app/log-error': typeof AppLogErrorRoute
   '/_app/nomor': typeof AppNomorRoute
   '/_app/pengaturan': typeof AppPengaturanRouteWithChildren
   '/_app/pengaturan-ai': typeof AppPengaturanAiRoute
@@ -282,6 +291,7 @@ export interface FileRouteTypes {
     | '/kunci-api'
     | '/latihan'
     | '/log-autoreply'
+    | '/log-error'
     | '/nomor'
     | '/pengaturan'
     | '/pengaturan-ai'
@@ -311,6 +321,7 @@ export interface FileRouteTypes {
     | '/kunci-api'
     | '/latihan'
     | '/log-autoreply'
+    | '/log-error'
     | '/nomor'
     | '/pengaturan-ai'
     | '/percakapan'
@@ -340,6 +351,7 @@ export interface FileRouteTypes {
     | '/_app/kunci-api'
     | '/_app/latihan'
     | '/_app/log-autoreply'
+    | '/_app/log-error'
     | '/_app/nomor'
     | '/_app/pengaturan'
     | '/_app/pengaturan-ai'
@@ -432,6 +444,13 @@ declare module '@tanstack/react-router' {
       path: '/log-autoreply'
       fullPath: '/log-autoreply'
       preLoaderRoute: typeof AppLogAutoreplyRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/log-error': {
+      id: '/_app/log-error'
+      path: '/log-error'
+      fullPath: '/log-error'
+      preLoaderRoute: typeof AppLogErrorRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/nomor': {
@@ -597,6 +616,7 @@ interface AppRouteChildren {
   AppKunciApiRoute: typeof AppKunciApiRoute
   AppLatihanRoute: typeof AppLatihanRoute
   AppLogAutoreplyRoute: typeof AppLogAutoreplyRoute
+  AppLogErrorRoute: typeof AppLogErrorRoute
   AppNomorRoute: typeof AppNomorRoute
   AppPengaturanRoute: typeof AppPengaturanRouteWithChildren
   AppPengaturanAiRoute: typeof AppPengaturanAiRoute
@@ -615,6 +635,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppKunciApiRoute: AppKunciApiRoute,
   AppLatihanRoute: AppLatihanRoute,
   AppLogAutoreplyRoute: AppLogAutoreplyRoute,
+  AppLogErrorRoute: AppLogErrorRoute,
   AppNomorRoute: AppNomorRoute,
   AppPengaturanRoute: AppPengaturanRouteWithChildren,
   AppPengaturanAiRoute: AppPengaturanAiRoute,

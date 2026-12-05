@@ -1,12 +1,38 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { ChevronDown } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MENU, type ItemMenu } from '@/config/menu'
 import { useAuth } from '@/lib/auth'
+import { type RingkasanLogError, minta } from '@/lib/ultiwa-api'
 import { cn } from '@/lib/utils'
 import { Lencana } from '@/components/ui/lencana'
 import { Tooltip } from '@/components/ui/lapisan'
 import { Logo } from './logo'
+
+/** Lencana jumlah error belum dibaca untuk item Log Error — dimuat
+ * sekali saat sidebar tampil (bukan polling), disegarkan saat berpindah
+ * halaman karena komponen ini ikut dirender ulang oleh router. */
+function LencanaLogError({ aktif }: { aktif: boolean }) {
+  const [jumlah, setJumlah] = useState(0)
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  useEffect(() => {
+    let hidup = true
+    minta<RingkasanLogError>('/api/log-error/ringkasan')
+      .then((d) => {
+        if (hidup) setJumlah(d.error_belum_dibaca)
+      })
+      .catch(() => {})
+    return () => {
+      hidup = false
+    }
+  }, [pathname])
+  if (jumlah <= 0) return null
+  return (
+    <Lencana ukuran="sm" warna="danger" padat={aktif}>
+      {jumlah > 99 ? '99+' : jumlah}
+    </Lencana>
+  )
+}
 
 function aktifkan(pathname: string, href?: string) {
   if (!href) return false
@@ -43,6 +69,7 @@ function ItemTunggal({
       {!ringkas ? (
         <>
           <span className="flex-1 truncate">{item.judul}</span>
+          {item.href === '/log-error' ? <LencanaLogError aktif={aktif} /> : null}
           {item.lencana ? (
             <Lencana ukuran="sm" warna={item.warnaLencana ?? 'primary'} padat={aktif}>
               {item.lencana}

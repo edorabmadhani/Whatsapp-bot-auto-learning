@@ -168,6 +168,24 @@ export interface LogAutoreply {
   waktu: number
 }
 
+export interface LogError {
+  id: number
+  dibuat_pada: number
+  level: 'error' | 'peringatan' | 'info' | string
+  sumber: string
+  pesan: string
+  konteks: Record<string, unknown> | null
+  usaha_id: number | null
+  nomor_id: number | null
+  sudah_dibaca: boolean
+}
+
+export interface RingkasanLogError {
+  belum_dibaca: number
+  error_belum_dibaca: number
+  total: number
+}
+
 export interface SerahTerima {
   id: number
   percakapan_id: number

@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { BookOpenText, Bot, FileText, GraduationCap, Building2, Handshake, KeyRound, LayoutDashboard, MessagesSquare, MessageSquareText, Phone, ScrollText, Settings, UserCircle, Users } from 'lucide-react'
+import { AlertTriangle, BookOpenText, Bot, FileText, GraduationCap, Building2, Handshake, KeyRound, LayoutDashboard, MessagesSquare, MessageSquareText, Phone, ScrollText, Settings, UserCircle, Users } from 'lucide-react'
 import type { Izin } from './peran'
 
 export type ItemMenu = {
@@ -57,6 +57,7 @@ export const MENU: GrupMenu[] = [
       { judul: 'Profil Saya', href: '/profil', icon: UserCircle, izin: 'profil.lihat' },
       { judul: 'Pengaturan', href: '/pengaturan', icon: Settings, izin: 'pengaturan.lihat' },
       { judul: 'Kunci API', href: '/kunci-api', icon: KeyRound, izin: 'pengaturan.lihat' },
+      { judul: 'Log Error', href: '/log-error', icon: AlertTriangle, izin: 'pengaturan.lihat' },
     ],
   },
 ]

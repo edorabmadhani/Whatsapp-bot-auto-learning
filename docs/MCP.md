@@ -78,7 +78,7 @@ cakupan kurang yang memanggil tool di atas tingkatnya menerima error JSON-RPC
 - Rahasia (API key provider, token sumber data, nomor WA) selalu tersamar
   `****` + 4 karakter terakhir di keluaran tool.
 
-## Katalog tool (83)
+## Katalog tool (85)
 
 ### Baca (mcp:baca)
 `ringkasan`, `daftar_usaha`, `baca_usaha`, `daftar_nomor`, `baca_nomor`,
@@ -90,7 +90,8 @@ cakupan kurang yang memanggil tool di atas tingkatnya menerima error JSON-RPC
 `cari_sinonim` *(dengan `pakai_ai: true` ikut meminta kandidat AI — tingkat tulis)*,
 `daftar_usulan_sinonim`, `daftar_kata_kamus`, `daftar_tak_terjawab`,
 `daftar_template`, `baca_template`, `daftar_sesi_latihan`, `baca_sesi_latihan`,
-`daftar_usulan_bank`, `baca_pengaturan`, `daftar_token_mcp`, `daftar_klien_oauth`.
+`daftar_usulan_bank`, `baca_pengaturan`, `daftar_token_mcp`, `daftar_klien_oauth`,
+`log_error_daftar`, `log_error_ambil`.
 
 ### Tulis (mcp:tulis)
 `tambah_usaha`, `ubah_usaha`, `tambah_nomor`, `ubah_nomor`, `jeda_percakapan`,
