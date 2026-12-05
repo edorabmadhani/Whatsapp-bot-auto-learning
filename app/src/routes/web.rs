@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     autoreply, bank, dokumen, fungsi_ai, gateway_internal, grup, kirim, latihan, masuk, mcp, nomor, pengaturan,
     percakapan, provider_ai, report, ringkasan, sinonim, sumber_data, tautan, template, token_mcp, usaha,
-    webhook_kirim,
+    usulan_sumber, webhook_kirim,
 };
 
 async fn spa_index() -> Response {
@@ -56,7 +56,16 @@ pub fn routes(route: &mut Router) {
     route.get("/api/dokumen/{id}/potongan", dokumen::potongan);
     route.patch("/api/dokumen/{id}", dokumen::update);
     route.post("/api/dokumen/{id}/ganti-berkas", dokumen::ganti_berkas);
+    route.post("/api/dokumen/{id}/proses-ulang", dokumen::proses_ulang);
+    route.post("/api/dokumen/{id}/ekstrak-sumber", usulan_sumber::ekstrak_sumber);
     route.delete("/api/dokumen/{id}", dokumen::destroy);
+    route.get("/api/usulan-sumber-data", usulan_sumber::index);
+    route.patch("/api/usulan-sumber-data/{id}", usulan_sumber::update);
+    route.post("/api/usulan-sumber-data/{id}/setujui", usulan_sumber::setujui);
+    route.post("/api/usulan-sumber-data/{id}/tolak", usulan_sumber::tolak);
+    route.get("/api/fakta-sumber-data", usulan_sumber::fakta_index);
+    route.patch("/api/fakta-sumber-data/{id}", usulan_sumber::fakta_update);
+    route.delete("/api/fakta-sumber-data/{id}", usulan_sumber::fakta_destroy);
     route.get("/api/sinonim", sinonim::index);
     route.post("/api/sinonim", sinonim::store);
     route.patch("/api/sinonim/{id}", sinonim::update);

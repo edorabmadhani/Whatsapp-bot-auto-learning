@@ -1,8 +1,12 @@
 //! Sumber data live per usaha: resolusi nilai placeholder.
 //! - `http`: GET <url>?kunci=<kunci> → JSON {"nilai": "..."}.
+//! - `dokumen`: sumber internal — nilai dari fakta resmi hasil ekstrak
+//!   dokumen (lihat `ekstrak`), dicari lokal per kunci.
 //! - `mcp`: JSON-RPC tools/call, params.name = kunci,
 //!   params.arguments = {"kunci": x} untuk `produk:x`/`layanan:x`, {}
 //!   untuk kunci polos; nilai dari result.content[0].text / result.nilai.
+
+pub mod ekstrak;
 
 use laravel::http::client;
 use laravel::time::ToSpan;
@@ -26,6 +30,8 @@ fn token_dari(s: &SumberData) -> String {
 pub async fn ambil_nilai(s: &SumberData, kunci: &str) -> Result<Option<String>, String> {
     let token = token_dari(s);
     match s.jenis.as_str() {
+        // Sumber internal: fakta resmi hasil ekstrak dokumen (lokal).
+        "dokumen" => Ok(ekstrak::nilai_fakta(s, kunci).await),
         "mcp" => {
             let argumen = match kunci.split_once(':') {
                 Some((_, x)) => serde_json::json!({ "kunci": x }),
@@ -47,7 +53,9 @@ pub async fn ambil_nilai(s: &SumberData, kunci: &str) -> Result<Option<String>, 
             if !(200..300).contains(&response.status().as_u16()) {
                 return Err(format!("sumber MCP membalas status {}", response.status().as_u16()));
             }
-            let body: serde_json::Value = response.json().map_err(|_| "balasan MCP tidak bisa dibaca".to_string())?;
+            let body: serde_json::Value = response
+                .json()
+                .map_err(|_| "balasan MCP tidak bisa dibaca".to_string())?;
             if let Some(v) = body["result"]["nilai"].as_str() {
                 return Ok(Some(v.to_owned()));
             }
@@ -71,7 +79,9 @@ pub async fn ambil_nilai(s: &SumberData, kunci: &str) -> Result<Option<String>, 
             if !(200..300).contains(&response.status().as_u16()) {
                 return Err(format!("sumber HTTP membalas status {}", response.status().as_u16()));
             }
-            let body: serde_json::Value = response.json().map_err(|_| "balasan HTTP tidak bisa dibaca".to_string())?;
+            let body: serde_json::Value = response
+                .json()
+                .map_err(|_| "balasan HTTP tidak bisa dibaca".to_string())?;
             Ok(body["nilai"].as_str().map(str::to_owned))
         }
     }

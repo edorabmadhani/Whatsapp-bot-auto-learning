@@ -12,4 +12,4 @@ pub struct FungsiAi {
     pub updated_at: Timestamp,
 }
 
-pub const FUNGSI: [&str; 5] = ["balas", "siswa", "juri", "report", "sinonim"];
+pub const FUNGSI: [&str; 6] = ["balas", "siswa", "juri", "report", "sinonim", "ekstrak"];

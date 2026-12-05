@@ -20,5 +20,6 @@ pub mod tautan;
 pub mod template;
 pub mod token_mcp;
 pub mod usaha;
+pub mod usulan_sumber;
 pub mod webhook_kirim;
 pub mod welcome;

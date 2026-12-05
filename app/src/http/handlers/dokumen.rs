@@ -333,6 +333,31 @@ pub async fn ganti_berkas(auth: Auth<User>, Params(id): Params<u64>, Valid(input
     balasan::ok(ringkasan(&segar)).into_response()
 }
 
+/// Proses ulang berkas yang sudah ada di penyimpanan (untuk dokumen
+/// `gagal` — mis. setelah ekstraktor diperbaiki, tanpa unggah ulang).
+pub async fn proses_ulang(auth: Auth<User>, Params(id): Params<u64>) -> Response {
+    if let Err(r) = wajib_login(&auth).await {
+        return r;
+    }
+    let mut d = match DokumenPengetahuan::find(id).await {
+        Ok(Some(d)) => d,
+        Ok(None) => return balasan::galat(404, "Dokumen tidak ditemukan"),
+        Err(_) => return balasan::galat(500, "Dokumen tidak bisa dibaca"),
+    };
+    if update!(d {
+        status: "antre",
+        alasan_gagal: None::<&str>,
+    })
+    .await
+    .is_err()
+    {
+        return balasan::galat(500, "Dokumen tidak bisa disimpan");
+    }
+    let _ = ProsesDokumen { dokumen_id: id }.dispatch().await;
+    let segar = DokumenPengetahuan::find(id).await.ok().flatten().unwrap_or(d);
+    balasan::ok(ringkasan(&segar)).into_response()
+}
+
 pub async fn destroy(auth: Auth<User>, Params(id): Params<u64>) -> Response {
     if let Err(r) = wajib_login(&auth).await {
         return r;
@@ -342,6 +367,9 @@ pub async fn destroy(auth: Auth<User>, Params(id): Params<u64>) -> Response {
         Ok(None) => return balasan::galat(404, "Dokumen tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Dokumen tidak bisa dibaca"),
     };
+    // Fakta sumber data dari dokumen ini TIDAK ikut terhapus — semuanya
+    // ditandai perlu ditinjau karena asal-usulnya hilang.
+    crate::sumber::ekstrak::tandai_drift_dokumen(d.id).await;
     // HAPUS permanen: indeks FTS + berkas + baris (potongan ikut cascade).
     let _ = crate::pengetahuan::hapus_indeks_dokumen(d.id).await;
     proses::hapus_berkas(d.usaha_id, d.id, &d.tipe).await;

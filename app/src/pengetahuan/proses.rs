@@ -70,8 +70,16 @@ async fn tandai(dokumen_id: u64, status: &str, alasan: Option<String>, jumlah: O
     }
 }
 
-/// Proses satu dokumen. Tidak pernah melempar.
+/// Proses satu dokumen. Tidak pernah melempar. Sesudah pipeline selesai
+/// (sukses maupun gagal), fakta sumber data yang tertaut dokumen ini
+/// diperiksa drift-nya: kutipan yang hilang dari potongan baru ditandai
+/// `perlu_ditinjau` di fakta terkait.
 pub async fn proses_dokumen(dokumen_id: u64) {
+    proses_dokumen_inti(dokumen_id).await;
+    crate::sumber::ekstrak::periksa_drift_dokumen(dokumen_id).await;
+}
+
+async fn proses_dokumen_inti(dokumen_id: u64) {
     let dokumen = match DokumenPengetahuan::find(dokumen_id).await {
         Ok(Some(d)) => d,
         _ => return,

@@ -40,7 +40,10 @@ pub async fn update(auth: Auth<User>, Valid(input): Valid<SimpanFungsi>) -> Resp
         return r;
     }
     if !FUNGSI.contains(&input.fungsi.as_str()) {
-        return balasan::galat(422, "fungsi harus salah satu dari: balas, siswa, juri, report, sinonim");
+        return balasan::galat(
+            422,
+            "fungsi harus salah satu dari: balas, siswa, juri, report, sinonim, ekstrak",
+        );
     }
     if let Some(pid) = input.provider_ai_id {
         match ProviderAi::find(pid).await {

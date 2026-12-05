@@ -412,3 +412,79 @@ async fn mcp_tool_pengetahuan(app: Application) {
     let teks = r.json()["result"]["content"][0]["text"].as_str().unwrap().to_owned();
     assert!(teks.contains("ongkir"), "{teks}");
 }
+
+/// Regresi: PDF font Type0 + ToUnicode (blok bfrange kosong, bfchar,
+/// bfrange bentuk array, teks heksadesimal Tj/TJ) — pola PDF laporan
+/// Google Forms yang dulu ditandai gagal "tidak bisa dibaca teksnya"
+/// karena parser CMap lopdf menyerah pada blok kosong itu.
+#[laravel::test]
+async fn pdf_type0_tounicode_siap(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let a = Usaha::utama().await.unwrap();
+    let pdf = app::pengetahuan::ekstrak::fixture_pdf_type0();
+    let resp = unggah(&app, &user, a.id, "laporan-forms.pdf", &pdf).await;
+    resp.assert_created();
+    let id = resp.json()["data"]["id"].as_u64().unwrap();
+    let dok = ambil_dokumen(&app, &user, id).await;
+    assert_eq!(dok["status"], "siap", "{dok}");
+    assert!(dok["jumlah_potongan"].as_u64().unwrap_or(0) > 0, "{dok}");
+    let r = app.get(&format!("/api/dokumen/{id}/potongan")).acting_as(&user).await;
+    r.assert_ok();
+    let gabungan = r.json().to_string();
+    assert!(gabungan.contains("HALO DUNIA"), "{gabungan}");
+}
+
+/// Proses ulang: dokumen gagal bisa diproses ulang dari berkas
+/// tersimpan (endpoint khusus) tanpa unggah ulang.
+#[laravel::test]
+async fn proses_ulang_dokumen_gagal(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let a = Usaha::utama().await.unwrap();
+
+    // PDF tanpa lapisan teks → gagal.
+    let pdf_kosong = {
+        use lopdf::content::{Content, Operation};
+        use lopdf::{Dictionary, Document, Object, Stream};
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let isi = Content {
+            operations: vec![Operation::new("q", vec![])],
+        };
+        let content_id = doc.add_object(Stream::new(Dictionary::new(), isi.encode().unwrap()));
+        let mut halaman = Dictionary::new();
+        halaman.set("Type", "Page");
+        halaman.set("Parent", pages_id);
+        halaman.set("Contents", Object::Reference(content_id));
+        let page_id = doc.add_object(Object::Dictionary(halaman));
+        let mut pages = Dictionary::new();
+        pages.set("Type", "Pages");
+        pages.set("Kids", vec![Object::Reference(page_id)]);
+        pages.set("Count", 1);
+        doc.objects.insert(pages_id, Object::Dictionary(pages));
+        let mut katalog = Dictionary::new();
+        katalog.set("Type", "Catalog");
+        katalog.set("Pages", Object::Reference(pages_id));
+        let katalog_id = doc.add_object(Object::Dictionary(katalog));
+        doc.trailer.set("Root", Object::Reference(katalog_id));
+        let mut buf: Vec<u8> = Vec::new();
+        doc.save_to(&mut buf).unwrap();
+        buf
+    };
+    let resp = unggah(&app, &user, a.id, "scan2.pdf", &pdf_kosong).await;
+    resp.assert_created();
+    let id = resp.json()["data"]["id"].as_u64().unwrap();
+    let dok = ambil_dokumen(&app, &user, id).await;
+    assert_eq!(dok["status"], "gagal", "{dok}");
+
+    // Proses ulang: job berjalan lagi dari berkas tersimpan (tetap gagal
+    // jujur untuk PDF pindai, dengan alasan yang menyebut operator teks).
+    let r = app
+        .post(&format!("/api/dokumen/{id}/proses-ulang"))
+        .acting_as(&user)
+        .await;
+    r.assert_ok();
+    let dok = ambil_dokumen(&app, &user, id).await;
+    assert_eq!(dok["status"], "gagal", "{dok}");
+    let alasan = dok["alasan_gagal"].as_str().unwrap_or_default();
+    assert!(alasan.contains("operator teks"), "alasan: {alasan}");
+}

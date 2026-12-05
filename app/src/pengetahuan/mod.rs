@@ -5,6 +5,7 @@
 //! (pertanyaan tak terjawab), dan usulan sinonim AI.
 
 pub mod ekstrak;
+pub mod pdf;
 pub mod potong;
 pub mod proses;
 pub mod sinonim;

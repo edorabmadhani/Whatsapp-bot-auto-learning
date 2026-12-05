@@ -1,5 +1,6 @@
 mod bank_jawaban;
 mod dokumen_pengetahuan;
+mod fakta_sumber_data;
 mod fungsi_ai;
 mod grup;
 mod grup_sinonim;
@@ -28,9 +29,11 @@ pub mod usaha;
 mod user;
 mod usulan_bank;
 mod usulan_sinonim;
+mod usulan_sumber_data;
 
 pub use bank_jawaban::BankJawaban;
 pub use dokumen_pengetahuan::DokumenPengetahuan;
+pub use fakta_sumber_data::FaktaSumberData;
 pub use fungsi_ai::{FUNGSI, FungsiAi};
 pub use grup::Grup;
 pub use grup_sinonim::GrupSinonim;
@@ -59,3 +62,4 @@ pub use usaha::Usaha;
 pub use user::{User, UserFactory};
 pub use usulan_bank::UsulanBank;
 pub use usulan_sinonim::UsulanSinonim;
+pub use usulan_sumber_data::UsulanSumberData;
