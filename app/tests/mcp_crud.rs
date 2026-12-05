@@ -578,3 +578,38 @@ async fn mutasi_alasan_placeholder_ditolak(app: Application) {
     .await;
     assert!(body["result"].is_object(), "alasan 'uji' harus lolos: {body}");
 }
+
+#[laravel::test]
+async fn tambah_nomor_mcp_dua_jalur(app: Application) {
+    use laravel::http::client;
+    // Registrasi ganda lewat MCP: baris official untuk nomor yang sama
+    // tidak menghalangi tambah_nomor (penautan unofficial).
+    let user = User::factory().create().await.unwrap();
+    let token = buat_token(&app, &user).await;
+    create!(Nomor {
+        nomor: "6281234567890",
+        jalur: "official",
+        status: "terhubung",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    let _http = client::fake().with(
+        "127.0.0.1:13716/nomor",
+        client::response().json(
+            json!({"success":true,"data":{"status":"qr","qr":"QR-MCP","pairing_code":null},"message":null}),
+        ),
+    );
+    let h = hasil(
+        &panggil(
+            &app,
+            &token,
+            "tambah_nomor",
+            json!({ "nomor": "6281234567890", "alasan": alasan() }),
+        )
+        .await,
+    );
+    assert_eq!(h["status"], "qr");
+    assert_eq!(Nomor::query().count().await.unwrap(), 2);
+    assert!(Nomor::cari("6281234567890", "unofficial").await.unwrap().is_some());
+}

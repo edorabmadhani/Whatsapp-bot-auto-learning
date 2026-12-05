@@ -88,7 +88,10 @@ fn cek_token(request: &Request) -> Result<(), Response> {
 }
 
 async fn cari_nomor(nomor: &str) -> Result<Nomor, Response> {
-    match Nomor::first_where(Nomor::nomor.eq(nomor)).await {
+    // Gateway Baileys hanya mengenal baris unofficial — nomor yang sama
+    // boleh juga punya baris official (Kirim), dan pesan/status gateway
+    // tidak boleh pernah mendarat di baris itu.
+    match Nomor::cari(nomor, "unofficial").await {
         Ok(Some(n)) => Ok(n),
         Ok(None) => Err(balasan::galat(404, "Tidak ditemukan")),
         Err(_) => Err(balasan::galat(500, "Pesan gateway tidak bisa diproses")),
@@ -129,9 +132,7 @@ pub async fn tangani_pesan(request: Request) -> Response {
         // perilaku seam Rencana 3 tidak berubah.
         let jid = teks_dari(&body, &["grup_id"]).unwrap_or("");
         return match simpan_pesan_grup(&nomor, jid, &body).await {
-            Ok(disimpan) => {
-                balasan::ok(json!({ "diterima": true, "disimpan": disimpan })).into_response()
-            }
+            Ok(disimpan) => balasan::ok(json!({ "diterima": true, "disimpan": disimpan })).into_response(),
             Err(_) => balasan::galat(500, "Pesan grup tidak bisa disimpan"),
         };
     }
@@ -183,7 +184,12 @@ pub async fn tangani_status(request: Request) -> Response {
         Err(r) => return r,
     };
     let status_baru = status.to_owned();
-    match update!(n { status: status_baru.as_str(), status_pada: Some(laravel::now()) }).await {
+    match update!(n {
+        status: status_baru.as_str(),
+        status_pada: Some(laravel::now())
+    })
+    .await
+    {
         Ok(_) => balasan::ok(json!({ "diterima": true })).into_response(),
         Err(_) => balasan::galat(500, "Status nomor tidak bisa disimpan"),
     }

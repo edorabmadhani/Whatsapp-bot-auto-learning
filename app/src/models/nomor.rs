@@ -32,6 +32,17 @@ impl Nomor {
         self.jalur == "official"
     }
 
+    /// Cari baris nomor untuk SATU jalur. Satu nomor boleh punya satu baris
+    /// per jalur (registrasi ganda official + unofficial, keputusan pemilik
+    /// 2026-12-05) — lookup nomor-saja ambigu dan tidak boleh dipakai untuk
+    /// resolusi baris.
+    pub async fn cari(nomor: &str, jalur: &str) -> laravel::Result<Option<Nomor>> {
+        Nomor::query()
+            .filter(Nomor::nomor.eq(nomor.to_owned()) & Nomor::jalur.eq(jalur.to_owned()))
+            .first()
+            .await
+    }
+
     /// Pastikan baris nomor official untuk koneksi Kirim ini ada & terhubung.
     pub async fn dari_koneksi(k: &KoneksiKirim) -> laravel::Result<Nomor> {
         if let Some(mut n) = Nomor::first_where(Nomor::koneksi_kirim_id.eq(k.id)).await? {
@@ -44,10 +55,12 @@ impl Nomor {
             }
             return Ok(n);
         }
-        if let Some(mut n) = Nomor::first_where(Nomor::nomor.eq(k.nomor.as_str())).await? {
+        // Fallback nomor HARUS terbatas jalur official: nomor yang sama
+        // boleh punya baris unofficial, dan baris itu tidak boleh direbut
+        // atau diubah menjadi official oleh sinkronisasi Kirim.
+        if let Some(mut n) = Nomor::cari(&k.nomor, "official").await? {
             update!(n {
                 koneksi_kirim_id: Some(k.id),
-                jalur: "official",
                 status: "terhubung"
             })
             .await?;

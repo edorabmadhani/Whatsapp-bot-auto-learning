@@ -153,6 +153,9 @@ pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Val
 // Catatan (keputusan pemilik 2026-12-05): satu nomor BOLEH dipakai dua
 // gateway sekaligus sebagai linked device terpisah (maks 4 companion,
 // kredensial sendiri-sendiri) — tidak ada blokir nomor tertentu di sini.
+// Nomor yang sama juga boleh TERDAFTAR di dua jalur sekaligus (baris
+// official Kirim + baris unofficial di sini); semua lookup nomor di jalur
+// penautan bersifat per-jalur lewat `Nomor::cari`.
 // Pengamannya: nomor yang baru ditautkan mulai aktif=false (record-only,
 // tanpa auto-reply) sampai pemilik menyalakan sakelarnya sendiri.
 
@@ -186,7 +189,10 @@ pub async fn mulai_unofficial(auth: Auth<User>, Valid(input): Valid<MulaiUnoffic
         Err(_) => return balasan::galat(500, "Pengaturan tidak bisa dibaca"),
     }
 
-    let ada = match Nomor::first_where(Nomor::nomor.eq(nomor.as_str())).await {
+    // Lookup per-jalur: baris official untuk nomor yang sama TIDAK
+    // menghalangi penautan unofficial (registrasi ganda diizinkan pemilik
+    // 2026-12-05); hanya duplikat di jalur unofficial yang ditolak.
+    let ada = match Nomor::cari(&nomor, "unofficial").await {
         Ok(a) => a,
         Err(_) => return balasan::galat(500, "Nomor tidak bisa dibaca"),
     };
@@ -194,9 +200,6 @@ pub async fn mulai_unofficial(auth: Auth<User>, Valid(input): Valid<MulaiUnoffic
         Some(n) => {
             if n.status == "connected" || n.status == "terhubung" {
                 return balasan::galat(422, "Nomor sudah terhubung");
-            }
-            if n.jalur != "unofficial" {
-                return balasan::galat(422, "Nomor ini terdaftar di jalur official");
             }
             n
         }
@@ -237,9 +240,9 @@ pub async fn mulai_unofficial(auth: Auth<User>, Valid(input): Valid<MulaiUnoffic
 
 async fn cari_unofficial(auth: &Auth<User>, nomor: &str) -> Result<Nomor, Response> {
     wajib_login(auth).await?;
-    match Nomor::first_where(Nomor::nomor.eq(nomor)).await {
-        Ok(Some(n)) if n.jalur == "unofficial" => Ok(n),
-        Ok(_) => Err(balasan::galat(404, "Nomor unofficial tidak ditemukan")),
+    match Nomor::cari(nomor, "unofficial").await {
+        Ok(Some(n)) => Ok(n),
+        Ok(None) => Err(balasan::galat(404, "Nomor unofficial tidak ditemukan")),
         Err(_) => Err(balasan::galat(500, "Nomor tidak bisa dibaca")),
     }
 }

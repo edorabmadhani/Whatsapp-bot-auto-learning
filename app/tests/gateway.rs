@@ -237,6 +237,78 @@ async fn hapus_unofficial_memanggil_gateway_dan_menghapus_baris(app: Application
     assert_eq!(Nomor::query().count().await.unwrap(), 0);
 }
 
+async fn nomor_official(nomor: &str) -> Nomor {
+    create!(Nomor {
+        nomor: nomor,
+        jalur: "official",
+        status: "terhubung",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap()
+}
+
+// ---------- Registrasi ganda: satu nomor, dua jalur ----------
+
+#[laravel::test]
+async fn official_ada_unofficial_tetap_bisa_ditautkan(app: Application) {
+    // Keputusan pemilik 2026-12-05: baris official untuk nomor yang sama
+    // TIDAK menghalangi penautan unofficial — dua baris hidup berdampingan.
+    let user = User::factory().create().await.unwrap();
+    let off = nomor_official(NOMOR_UJI).await;
+    let _http = client::fake().with(
+        "127.0.0.1:13716/nomor",
+        client::response().json(
+            serde_json::json!({"success":true,"data":{"status":"qr","qr":"QR-GANDA","pairing_code":null},"message":null}),
+        ),
+    );
+    app.post("/api/nomor/unofficial")
+        .acting_as(&user)
+        .json(serde_json::json!({ "nomor": NOMOR_UJI }))
+        .await
+        .assert_ok()
+        .assert_json_path("data.status", "qr")
+        .assert_json_path("data.qr", "QR-GANDA");
+    assert_eq!(Nomor::query().count().await.unwrap(), 2);
+    let un = Nomor::cari(NOMOR_UJI, "unofficial").await.unwrap().unwrap();
+    assert_eq!(un.status, "qr");
+    assert!(!un.aktif, "baris unofficial baru mulai nonaktif");
+    // Baris official tidak berubah sama sekali.
+    let segar = Nomor::find(off.id).await.unwrap().unwrap();
+    assert_eq!(segar.jalur, "official");
+    assert_eq!(segar.status, "terhubung");
+}
+
+#[laravel::test]
+async fn internal_status_dua_jalur_hanya_unofficial(app: Application) {
+    let _ = &app;
+    let off = nomor_official(NOMOR_UJI).await;
+    let un = nomor_unofficial().await;
+    app.post("/internal/gateway/status")
+        .header("x-gateway-token", TOKEN)
+        .json(serde_json::json!({ "nomor": NOMOR_UJI, "status": "connected" }))
+        .await
+        .assert_ok();
+    assert_eq!(Nomor::find(un.id).await.unwrap().unwrap().status, "connected");
+    assert_eq!(Nomor::find(off.id).await.unwrap().unwrap().status, "terhubung");
+}
+
+#[laravel::test]
+async fn internal_pesan_dua_jalur_mendarat_di_unofficial(app: Application) {
+    let _ = &app;
+    let _off = nomor_official(NOMOR_UJI).await;
+    let un = nomor_unofficial().await;
+    app.post("/internal/gateway/pesan")
+        .header("x-gateway-token", TOKEN)
+        .json(payload_pesan())
+        .await
+        .assert_ok()
+        .assert_json_path("data.disimpan", true);
+    let percakapan = Percakapan::query().get().await.unwrap();
+    assert_eq!(percakapan.len(), 1);
+    assert_eq!(percakapan[0].nomor_id, un.id);
+}
+
 #[laravel::test]
 async fn api_unofficial_butuh_login(app: Application) {
     let _ = &app;

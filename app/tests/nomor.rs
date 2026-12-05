@@ -1,4 +1,5 @@
 use laravel::http::client;
+use laravel::model::create;
 use laravel::testing::prelude::*;
 
 use app::models::{Nomor, Pengaturan, Usaha, User};
@@ -136,6 +137,33 @@ async fn hapus_koneksi_nomor_tetap(app: Application) {
         .assert_json_path("data.total", 1)
         .assert_json_path("data.items.0.status", "terputus")
         .assert_json_path("data.items.0.koneksi_kirim_id", serde_json::Value::Null);
+}
+
+#[laravel::test]
+async fn sinkron_kirim_tidak_merebut_baris_unofficial(app: Application) {
+    // Registrasi ganda: nomor yang sama sudah tertaut unofficial lebih dulu.
+    // Sinkronisasi Kirim harus membuat baris official TERPISAH — baris
+    // unofficial tidak boleh direbut/diubah jalurnya.
+    let user = User::factory().create().await.unwrap();
+    let un = create!(Nomor {
+        nomor: "6281234567890",
+        jalur: "unofficial",
+        status: "connected",
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    buat_koneksi(&app, &user).await;
+    app.get("/api/nomor").acting_as(&user).await.assert_ok();
+    let segar = Nomor::find(un.id).await.unwrap().unwrap();
+    assert_eq!(segar.jalur, "unofficial");
+    assert_eq!(segar.status, "connected");
+    assert!(segar.koneksi_kirim_id.is_none());
+    let semua = Nomor::query().get().await.unwrap();
+    assert_eq!(semua.len(), 2);
+    let off = semua.iter().find(|n| n.jalur == "official").unwrap();
+    assert_eq!(off.status, "terhubung");
+    assert!(off.koneksi_kirim_id.is_some());
 }
 
 #[laravel::test]

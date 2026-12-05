@@ -200,14 +200,13 @@ pub async fn tambah_nomor(arg: Value) -> laravel::Result<Value> {
     if Pengaturan::ambil().await?.mode_jalur == ModeJalur::Cloud {
         return Err(galat("Mode jalur Cloud API saja — gateway Baileys tidak aktif"));
     }
-    let ada = Nomor::first_where(Nomor::nomor.eq(nomor.as_str())).await?;
+    // Lookup per-jalur, sama seperti handler panel: baris official untuk
+    // nomor yang sama tidak menghalangi penautan unofficial.
+    let ada = Nomor::cari(&nomor, "unofficial").await?;
     let mut n = match ada {
         Some(n) => {
             if n.status == "connected" || n.status == "terhubung" {
                 return Err(galat("Nomor sudah terhubung"));
-            }
-            if n.jalur != "unofficial" {
-                return Err(galat("Nomor ini terdaftar di jalur official"));
             }
             n
         }
