@@ -10,7 +10,7 @@ async fn usaha() -> Usaha {
 
 #[laravel::test]
 async fn crud_bank_dan_sumber(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let u = usaha().await;
     app.post("/api/bank")
         .acting_as(&user)

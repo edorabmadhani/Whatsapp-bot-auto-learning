@@ -41,7 +41,7 @@ fn alasan() -> &'static str {
 
 #[laravel::test]
 async fn sapuan_crud_semua_resource(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let token = buat_token(&app, &user).await;
 
     // Pengaturan: baca + ubah ke mode multi (syarat tambah usaha).
@@ -542,7 +542,7 @@ async fn sapuan_crud_semua_resource(app: Application) {
 
 #[laravel::test]
 async fn mutasi_tanpa_alasan_ditolak(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let token = buat_token(&app, &user).await;
     let body = panggil(&app, &token, "tambah_template", json!({ "nama": "x", "isi": "y" })).await;
     assert_eq!(body["error"]["code"], json!(-32602), "{body}");
@@ -552,7 +552,7 @@ async fn mutasi_tanpa_alasan_ditolak(app: Application) {
 
 #[laravel::test]
 async fn mutasi_alasan_placeholder_ditolak(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let token = buat_token(&app, &user).await;
     for alasan in ["test", "coba", "asdf", "aaa", "---", "x"] {
         let body = panggil(
@@ -584,7 +584,7 @@ async fn tambah_nomor_mcp_dua_jalur(app: Application) {
     use laravel::http::client;
     // Registrasi ganda lewat MCP: baris official untuk nomor yang sama
     // tidak menghalangi tambah_nomor (penautan unofficial).
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let token = buat_token(&app, &user).await;
     create!(Nomor {
         nomor: "6281234567890",
@@ -617,7 +617,7 @@ async fn tambah_nomor_mcp_dua_jalur(app: Application) {
 #[laravel::test]
 async fn putus_nomor_mcp_menandai_terputus_dan_tercatat(app: Application) {
     use laravel::http::client;
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let token = buat_token(&app, &user).await;
     let n = create!(Nomor {
         nomor: "6289876543210",
@@ -654,7 +654,7 @@ async fn putus_nomor_mcp_menandai_terputus_dan_tercatat(app: Application) {
 
 #[laravel::test]
 async fn putus_nomor_mcp_menolak_official(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let token = buat_token(&app, &user).await;
     let n = create!(Nomor {
         nomor: "6289876543211",

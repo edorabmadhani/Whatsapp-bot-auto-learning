@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use crate::models::{Grup, LogAutoreply, Nomor, Pesan, ReportGrup};
+use crate::models::{Grup, LogAutoreply, Nomor, Percakapan, Pesan, ReportGrup};
 
 /// Epoch detik UTC dari 00:00 WIB (UTC+7 tetap) untuk hari WIB yang
 /// memuat `epoch`. Murni, di-unit-test.
@@ -14,25 +14,55 @@ pub fn awal_hari_wib(epoch: i64) -> i64 {
     lokal.div_euclid(86_400) * 86_400 - 7 * 3600
 }
 
-pub async fn hitung() -> laravel::Result<Value> {
+/// `lingkup`: id tenant yang boleh dilihat pemanggil; `None` = semua
+/// (superadmin platform). Setiap angka dan daftar disaring ke lingkup itu.
+pub async fn hitung(lingkup: Option<&[u64]>) -> laravel::Result<Value> {
     let sekarang = laravel::now().timestamp().as_second();
     let mulai = awal_hari_wib(sekarang);
     let selesai = mulai + 86_400;
+    let boleh = |uid: Option<u64>| match (lingkup, uid) {
+        (None, _) => true,
+        (Some(ids), Some(u)) => ids.contains(&u),
+        (Some(_), None) => false,
+    };
 
+    let percakapan_boleh: std::collections::HashSet<u64> = Percakapan::query()
+        .get()
+        .await?
+        .into_iter()
+        .filter(|p| boleh(p.usaha_id))
+        .map(|p| p.id)
+        .collect();
     let pesan = Pesan::query().get().await?;
     let pesan_masuk = pesan
         .iter()
-        .filter(|p| p.arah == "masuk" && p.waktu.as_second() >= mulai && p.waktu.as_second() < selesai)
+        .filter(|p| {
+            p.arah == "masuk"
+                && p.waktu.as_second() >= mulai
+                && p.waktu.as_second() < selesai
+                && percakapan_boleh.contains(&p.percakapan_id)
+        })
         .count();
 
-    let log = LogAutoreply::query().get().await?;
+    let log: Vec<_> = LogAutoreply::query()
+        .get()
+        .await?
+        .into_iter()
+        .filter(|l| boleh(l.usaha_id))
+        .collect();
     let hitung_keputusan = |nama: &str| {
         log.iter()
             .filter(|l| l.keputusan == nama && l.waktu.as_second() >= mulai && l.waktu.as_second() < selesai)
             .count()
     };
 
-    let nomor = Nomor::query().order_by(Nomor::id.asc()).get().await?;
+    let mut nomor = Vec::new();
+    for n in Nomor::query().order_by(Nomor::id.asc()).get().await? {
+        let himpunan = n.himpunan_usaha_id().await;
+        if lingkup.is_none() || himpunan.iter().any(|u| boleh(Some(*u))) {
+            nomor.push(n);
+        }
+    }
     let nomor_json: Vec<Value> = nomor
         .iter()
         .map(|n| {
@@ -44,11 +74,18 @@ pub async fn hitung() -> laravel::Result<Value> {
         })
         .collect();
 
-    let menunggu = ReportGrup::query()
+    let mut menunggu = Vec::new();
+    for r in ReportGrup::query()
         .filter(ReportGrup::status.eq("menunggu"))
         .order_by(ReportGrup::id.desc())
         .get()
-        .await?;
+        .await?
+    {
+        let grup = Grup::find(r.grup_id).await.ok().flatten();
+        if boleh(grup.as_ref().and_then(|g| g.usaha_id)) {
+            menunggu.push(r);
+        }
+    }
     let mut daftar_menunggu = Vec::new();
     for r in &menunggu {
         let grup = Grup::find(r.grup_id).await.ok().flatten();

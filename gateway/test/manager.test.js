@@ -114,7 +114,21 @@ test('405 berulang -> needs-manual dan berhenti mencoba', async () => {
   assert.equal(pabrik.daftar.length, jumlah); // tidak ada socket baru
 });
 
-test('428 connectionReplaced -> berhenti total, tanpa reconnect', async () => {
+test('440 connectionReplaced -> berhenti total, tanpa reconnect', async () => {
+  const { m, pabrik } = manajerUji();
+  await m.mulai('628111000111');
+  pabrik.daftar[0].handlers.onUpdate({ connection: 'open' });
+  pabrik.daftar[0].handlers.onUpdate({
+    connection: 'close',
+    lastDisconnect: { error: { output: { statusCode: 440 } } },
+  });
+  assert.equal(m.status('628111000111').status, 'needs-manual');
+  assert.equal(m.status('628111000111').alasan, 'connection-replaced');
+  await tunggu(40);
+  assert.equal(pabrik.daftar.length, 1);
+});
+
+test('428 connectionClosed -> reconnect, bukan berhenti', async () => {
   const { m, pabrik } = manajerUji();
   await m.mulai('628111000111');
   pabrik.daftar[0].handlers.onUpdate({ connection: 'open' });
@@ -122,10 +136,10 @@ test('428 connectionReplaced -> berhenti total, tanpa reconnect', async () => {
     connection: 'close',
     lastDisconnect: { error: { output: { statusCode: 428 } } },
   });
-  assert.equal(m.status('628111000111').status, 'needs-manual');
-  assert.equal(m.status('628111000111').alasan, 'connection-replaced');
+  assert.equal(m.status('628111000111').status, 'reconnecting');
   await tunggu(40);
-  assert.equal(pabrik.daftar.length, 1);
+  assert.equal(pabrik.daftar.length, 2);
+  await m.berhenti('628111000111');
 });
 
 test('pesan masuk 1-on-1 diteruskan ke panel; grup diteruskan dengan grup=true', async () => {

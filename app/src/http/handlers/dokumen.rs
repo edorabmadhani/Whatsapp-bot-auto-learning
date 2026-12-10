@@ -7,8 +7,9 @@ use serde_json::json;
 
 use crate::http::balasan;
 use crate::http::daftar::bungkus;
-use crate::http::handlers::usaha::wajib_login;
+use crate::http::tenant::{Akses, PeranTenant};
 use crate::models::{DokumenPengetahuan, PotonganDokumen, Usaha, User};
+use crate::{akses_login, saring_tenant};
 use crate::pengetahuan::ekstrak;
 use crate::pengetahuan::proses::{self, ProsesDokumen};
 
@@ -31,10 +32,17 @@ pub struct ParamDokumen {
     pub termasuk_nonaktif: Option<bool>,
 }
 
-pub async fn index(auth: Auth<User>, Query(param): Query<ParamDokumen>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
+/// Muat dokumen + periksa hak; dokumen tenant lain = 404.
+async fn muat(akses: &Akses, id: u64, minimum: PeranTenant) -> Result<DokumenPengetahuan, Response> {
+    match DokumenPengetahuan::find(id).await {
+        Ok(Some(d)) if akses.boleh(d.usaha_id, minimum) => Ok(d),
+        Ok(_) => Err(balasan::galat(404, "Dokumen tidak ditemukan")),
+        Err(_) => Err(balasan::galat(500, "Dokumen tidak bisa dibaca")),
     }
+}
+
+pub async fn index(auth: Auth<User>, Query(param): Query<ParamDokumen>) -> Response {
+    let akses = akses_login!(auth);
     let daftar = crate::http::daftar::ParamDaftar {
         halaman: param.halaman,
         per_halaman: param.per_halaman,
@@ -42,7 +50,7 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamDokumen>) -> Respo
         urut: param.urut.clone(),
         termasuk_nonaktif: param.termasuk_nonaktif,
     };
-    let mut q = DokumenPengetahuan::query();
+    let mut q = saring_tenant!(DokumenPengetahuan::query(), DokumenPengetahuan::usaha_id, &akses);
     if let Some(uid) = param.usaha_id {
         q = q.filter(DokumenPengetahuan::usaha_id.eq(uid));
     }
@@ -72,20 +80,15 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamDokumen>) -> Respo
 }
 
 pub async fn show(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    match DokumenPengetahuan::find(id).await {
-        Ok(Some(d)) => balasan::ok(ringkasan(&d)).into_response(),
-        Ok(None) => balasan::galat(404, "Dokumen tidak ditemukan"),
-        Err(_) => balasan::galat(500, "Dokumen tidak bisa dibaca"),
+    let akses = akses_login!(auth);
+    match muat(&akses, id, PeranTenant::Staf).await {
+        Ok(d) => balasan::ok(ringkasan(&d)).into_response(),
+        Err(r) => r,
     }
 }
 
 pub async fn potongan(auth: Auth<User>, Params(id): Params<u64>, Query(param): Query<ParamDokumen>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let daftar = crate::http::daftar::ParamDaftar {
         halaman: param.halaman,
         per_halaman: param.per_halaman,
@@ -93,10 +96,8 @@ pub async fn potongan(auth: Auth<User>, Params(id): Params<u64>, Query(param): Q
         urut: None,
         termasuk_nonaktif: None,
     };
-    match DokumenPengetahuan::find(id).await {
-        Ok(Some(_)) => {}
-        Ok(None) => return balasan::galat(404, "Dokumen tidak ditemukan"),
-        Err(_) => return balasan::galat(500, "Dokumen tidak bisa dibaca"),
+    if let Err(r) = muat(&akses, id, PeranTenant::Staf).await {
+        return r;
     }
     let mut q = PotonganDokumen::query().filter(PotonganDokumen::dokumen_id.eq(id));
     let total = match q.count().await {
@@ -188,13 +189,21 @@ pub struct UnggahDokumen {
 }
 
 pub async fn store(auth: Auth<User>, Valid(input): Valid<UnggahDokumen>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    let akses = akses_login!(auth);
+    if let Err(r) = akses.wajib(input.usaha_id, PeranTenant::Admin) {
         return r;
     }
     match Usaha::find(input.usaha_id).await {
         Ok(Some(_)) => {}
         Ok(None) => return balasan::galat(422, "usaha_id tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Dokumen tidak bisa disimpan"),
+    }
+    if let Err(k) = crate::kuota::cek_dokumen(input.usaha_id).await {
+        return balasan::galat(402, &k.0);
+    }
+    let (maks, jendela) = crate::batas::bawaan::UPLOAD;
+    if !crate::batas::izinkan(&format!("upload:{}", input.usaha_id), maks, jendela) {
+        return balasan::galat(429, "Terlalu banyak unggahan — coba lagi beberapa menit lagi");
     }
     let nama_file = input.berkas.client_name().to_owned();
     let bytes = match input.berkas.bytes().await {
@@ -243,6 +252,7 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<UnggahDokumen>) -> Resp
         .await;
         return balasan::galat(500, "Berkas tidak bisa disimpan ke penyimpanan");
     }
+    crate::audit::catat(&akses, "dokumen.unggah", Some(dokumen.usaha_id), Some(("dokumen", dokumen.id)), None).await;
     let _ = ProsesDokumen { dokumen_id: dokumen.id }.dispatch().await;
     let segar = DokumenPengetahuan::find(dokumen.id)
         .await
@@ -260,13 +270,10 @@ pub struct UbahDokumen {
 }
 
 pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<UbahDokumen>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    let mut d = match DokumenPengetahuan::find(id).await {
-        Ok(Some(d)) => d,
-        Ok(None) => return balasan::galat(404, "Dokumen tidak ditemukan"),
-        Err(_) => return balasan::galat(500, "Dokumen tidak bisa dibaca"),
+    let akses = akses_login!(auth);
+    let mut d = match muat(&akses, id, PeranTenant::Admin).await {
+        Ok(d) => d,
+        Err(r) => return r,
     };
     if let Some(v) = input.nama.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         if update!(d { nama: v }).await.is_err() {
@@ -289,13 +296,10 @@ pub struct GantiBerkas {
 }
 
 pub async fn ganti_berkas(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<GantiBerkas>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    let mut d = match DokumenPengetahuan::find(id).await {
-        Ok(Some(d)) => d,
-        Ok(None) => return balasan::galat(404, "Dokumen tidak ditemukan"),
-        Err(_) => return balasan::galat(500, "Dokumen tidak bisa dibaca"),
+    let akses = akses_login!(auth);
+    let mut d = match muat(&akses, id, PeranTenant::Admin).await {
+        Ok(d) => d,
+        Err(r) => return r,
     };
     let nama_file = input.berkas.client_name().to_owned();
     let bytes = match input.berkas.bytes().await {
@@ -336,13 +340,10 @@ pub async fn ganti_berkas(auth: Auth<User>, Params(id): Params<u64>, Valid(input
 /// Proses ulang berkas yang sudah ada di penyimpanan (untuk dokumen
 /// `gagal` — mis. setelah ekstraktor diperbaiki, tanpa unggah ulang).
 pub async fn proses_ulang(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    let mut d = match DokumenPengetahuan::find(id).await {
-        Ok(Some(d)) => d,
-        Ok(None) => return balasan::galat(404, "Dokumen tidak ditemukan"),
-        Err(_) => return balasan::galat(500, "Dokumen tidak bisa dibaca"),
+    let akses = akses_login!(auth);
+    let mut d = match muat(&akses, id, PeranTenant::Admin).await {
+        Ok(d) => d,
+        Err(r) => return r,
     };
     if update!(d {
         status: "antre",
@@ -359,14 +360,12 @@ pub async fn proses_ulang(auth: Auth<User>, Params(id): Params<u64>) -> Response
 }
 
 pub async fn destroy(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    let d = match DokumenPengetahuan::find(id).await {
-        Ok(Some(d)) => d,
-        Ok(None) => return balasan::galat(404, "Dokumen tidak ditemukan"),
-        Err(_) => return balasan::galat(500, "Dokumen tidak bisa dibaca"),
+    let akses = akses_login!(auth);
+    let d = match muat(&akses, id, PeranTenant::Admin).await {
+        Ok(d) => d,
+        Err(r) => return r,
     };
+    crate::audit::catat(&akses, "dokumen.hapus", Some(d.usaha_id), Some(("dokumen", d.id)), None).await;
     // Fakta sumber data dari dokumen ini TIDAK ikut terhapus — semuanya
     // ditandai perlu ditinjau karena asal-usulnya hilang.
     crate::sumber::ekstrak::tandai_drift_dokumen(d.id).await;

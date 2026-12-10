@@ -606,7 +606,14 @@ pub async fn deteksi_model_provider(arg: Value) -> laravel::Result<Value> {
 // ---------------- Fungsi AI ----------------
 
 pub async fn daftar_fungsi_ai(_arg: Value) -> laravel::Result<Value> {
-    let semua = FungsiAi::query().get().await?;
+    // MCP = superadmin platform: memetakan usaha Utama (pemilik).
+    let utama = crate::models::Usaha::utama().await?.id;
+    let semua: Vec<_> = FungsiAi::query()
+        .get()
+        .await?
+        .into_iter()
+        .filter(|b| b.usaha_id == Some(utama))
+        .collect();
     let items: Vec<Value> = FUNGSI
         .iter()
         .map(|f| {
@@ -636,7 +643,14 @@ pub async fn ubah_fungsi_ai(arg: Value) -> laravel::Result<Value> {
         }
     }
     let model = arg_str(&arg, "model");
-    match FungsiAi::first_where(FungsiAi::fungsi.eq(fungsi)).await? {
+    let utama = crate::models::Usaha::utama().await?.id;
+    let ada = FungsiAi::query()
+        .filter(FungsiAi::fungsi.eq(fungsi))
+        .get()
+        .await?
+        .into_iter()
+        .find(|b| b.usaha_id == Some(utama));
+    match ada {
         Some(mut b) => {
             update!(b {
                 provider_ai_id: provider_id,
@@ -647,6 +661,7 @@ pub async fn ubah_fungsi_ai(arg: Value) -> laravel::Result<Value> {
         None => {
             create!(FungsiAi {
                 fungsi: fungsi,
+                usaha_id: Some(utama),
                 provider_ai_id: provider_id,
                 model: model,
                 dibuat_pada: laravel::now(),

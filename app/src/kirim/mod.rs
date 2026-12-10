@@ -1,5 +1,38 @@
-use laravel::http::client;
+use laravel::http::client::{self, Backoff, Error};
 use laravel::time::ToSpan;
+
+const BATAS_PESAN_UPSTREAM: usize = 160;
+
+fn boleh_diulang(galat: &Error) -> bool {
+    matches!(galat, Error::Connection(_)) && !galat.is_timeout()
+}
+
+/// Ringkasan `message` dari body galat Kirim yang aman ditampilkan ke pemilik:
+/// satu baris, dipotong, dan tanpa API key.
+fn pesan_upstream(body: &str, api_key: &str) -> Option<String> {
+    let json: serde_json::Value = serde_json::from_str(body).ok()?;
+    let mentah = json["message"]
+        .as_str()
+        .or_else(|| json["error"]["message"].as_str())
+        .or_else(|| json["error"].as_str())?;
+    let mut pesan: String = mentah
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if !api_key.is_empty() {
+        pesan = pesan.replace(api_key, "****");
+    }
+    if pesan.is_empty() {
+        return None;
+    }
+    if pesan.chars().count() > BATAS_PESAN_UPSTREAM {
+        pesan = pesan.chars().take(BATAS_PESAN_UPSTREAM).collect::<String>() + "…";
+    }
+    Some(pesan)
+}
 
 #[derive(Debug)]
 pub enum GalatKirim {
@@ -8,9 +41,57 @@ pub enum GalatKirim {
     Lain(String),
 }
 
-pub struct ProfilKirim {
+pub struct NomorKirim {
     pub nomor: String,
+    pub phone_number_id: Option<String>,
+}
+
+pub struct ProfilKirim {
+    /// Nomor utama: `data.phone`, atau `data.phones[0]` bila tidak ada.
+    pub nomor: String,
+    /// Semua nomor key ini (utama lebih dulu), digit saja, tanpa duplikat.
+    pub daftar: Vec<NomorKirim>,
     pub cakupan: Vec<String>,
+}
+
+impl ProfilKirim {
+    pub fn daftar_json(&self) -> String {
+        let arr: Vec<serde_json::Value> = self
+            .daftar
+            .iter()
+            .map(|n| serde_json::json!({ "nomor": n.nomor, "phone_number_id": n.phone_number_id }))
+            .collect();
+        serde_json::Value::Array(arr).to_string()
+    }
+}
+
+fn nomor_dari(v: &serde_json::Value) -> Option<NomorKirim> {
+    let nomor: String = v["display_phone_number"]
+        .as_str()?
+        .chars()
+        .filter(|c| c.is_ascii_digit())
+        .collect();
+    if nomor.is_empty() {
+        return None;
+    }
+    let phone_number_id = v["phone_number_id"]
+        .as_str()
+        .map(str::to_owned)
+        .or_else(|| v["phone_number_id"].as_u64().map(|i| i.to_string()));
+    Some(NomorKirim { nomor, phone_number_id })
+}
+
+/// Urutan dipertahankan, utama di depan; nomor ganda dibuang.
+fn daftar_nomor(data: &serde_json::Value) -> Vec<NomorKirim> {
+    let mut daftar: Vec<NomorKirim> = Vec::new();
+    let utama = nomor_dari(&data["phone"]);
+    let lain = data["phones"].as_array().into_iter().flatten().filter_map(nomor_dari);
+    for n in utama.into_iter().chain(lain) {
+        if !daftar.iter().any(|d| d.nomor == n.nomor) {
+            daftar.push(n);
+        }
+    }
+    daftar
 }
 
 pub struct KlienKirim {
@@ -28,40 +109,49 @@ impl KlienKirim {
         Self { api_key: api_key.to_owned(), base }
     }
 
+    /// GET /me idempoten, jadi gangguan transport sesaat dicoba ulang. Status HTTP
+    /// tidak pernah diulang, begitu pula timeout (agar latensi tetap ~20 detik).
     pub async fn saya(&self) -> Result<ProfilKirim, GalatKirim> {
-        let response = client::get(format!("{}/me", self.base))
+        let hasil = client::get(format!("{}/me", self.base))
             .token(&self.api_key)
             .accept_json()
             .timeout(20.seconds())
-            .await
-            .map_err(|_| GalatKirim::TakTerjangkau)?;
+            .retry(3, Backoff::exponential(300.milliseconds()))
+            .retry_when(|galat, _| boleh_diulang(galat))
+            .await;
+        let response = match hasil {
+            Ok(r) => r,
+            Err(Error::Status(r)) => *r,
+            Err(_) => return Err(GalatKirim::TakTerjangkau),
+        };
 
         let status = response.status().as_u16();
         if status == 401 || status == 403 {
             return Err(GalatKirim::KeyDitolak);
         }
         if !(200..300).contains(&status) {
-            return Err(GalatKirim::Lain(format!("Kirim membalas status {status}")));
+            let pesan = match pesan_upstream(&response.text(), &self.api_key) {
+                Some(m) => format!("Kirim membalas status {status}: {m}"),
+                None => format!("Kirim membalas status {status}"),
+            };
+            return Err(GalatKirim::Lain(pesan));
         }
 
         let body: serde_json::Value = response
             .json()
             .map_err(|_| GalatKirim::Lain("Balasan Kirim tidak bisa dibaca".into()))?;
 
-        let mentah = body["data"]["phone"]["display_phone_number"]
-            .as_str()
-            .ok_or_else(|| GalatKirim::Lain("Balasan Kirim tidak memuat nomor telepon".into()))?;
-        let nomor: String = mentah.chars().filter(|c| c.is_ascii_digit()).collect();
-        if nomor.is_empty() {
-            return Err(GalatKirim::Lain("Nomor dari Kirim kosong".into()));
-        }
+        let daftar = daftar_nomor(&body["data"]);
+        let Some(nomor) = daftar.first().map(|n| n.nomor.clone()) else {
+            return Err(GalatKirim::Lain("Balasan Kirim tidak memuat nomor telepon".into()));
+        };
 
         let cakupan = body["data"]["scopes"]
             .as_array()
             .map(|arr| arr.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
             .unwrap_or_default();
 
-        Ok(ProfilKirim { nomor, cakupan })
+        Ok(ProfilKirim { nomor, daftar, cakupan })
     }
 }
 

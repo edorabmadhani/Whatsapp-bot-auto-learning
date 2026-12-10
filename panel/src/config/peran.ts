@@ -3,12 +3,29 @@
  * Ubah MATRIKS_IZIN saja saat menyesuaikan template ini untuk project baru.
  */
 
-export const PERAN = ['superadmin', 'admin', 'finance', 'produksi', 'sales'] as const
+/**
+ * `superadmin` = operator platform. `owner`/`admin`/`staf` = peran di dalam
+ * usaha (tenant) yang dikirim backend; `pengguna` = sudah login tapi belum
+ * punya usaha (diarahkan ke onboarding). Sisanya warisan template.
+ */
+export const PERAN = [
+  'superadmin',
+  'owner',
+  'admin',
+  'staf',
+  'pengguna',
+  'finance',
+  'produksi',
+  'sales',
+] as const
 export type Peran = (typeof PERAN)[number]
 
 export const LABEL_PERAN: Record<Peran, string> = {
   superadmin: 'Superadmin',
+  owner: 'Pemilik usaha',
   admin: 'Admin',
+  staf: 'Staf',
+  pengguna: 'Pengguna',
   finance: 'Finance',
   produksi: 'Produksi',
   sales: 'Sales',
@@ -16,7 +33,10 @@ export const LABEL_PERAN: Record<Peran, string> = {
 
 export const WARNA_PERAN: Record<Peran, 'primary' | 'success' | 'warning' | 'info' | 'secondary'> = {
   superadmin: 'primary',
+  owner: 'success',
   admin: 'info',
+  staf: 'secondary',
+  pengguna: 'secondary',
   finance: 'success',
   produksi: 'warning',
   sales: 'secondary',
@@ -41,7 +61,12 @@ export type Izin = string
 
 export const MATRIKS_IZIN: Record<Peran, Izin[]> = {
   superadmin: ['*'],
-  admin: ['*', '!pengguna.hapus'],
+  // Peran tenant: semua halaman usaha, tanpa area operator platform
+  // (Pengaturan global, Kunci API/MCP, panel Platform). Otorisasi sebenarnya di backend.
+  owner: ['*', '!platform.*', '!pengaturan.*'],
+  admin: ['*', '!pengguna.hapus', '!platform.*', '!pengaturan.*'],
+  staf: ['dasbor.lihat', 'paket.lihat', 'log.lihat', 'profil.*'],
+  pengguna: ['profil.*'],
   finance: [
     'dasbor.lihat',
     'pesanan.*',

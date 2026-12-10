@@ -90,6 +90,18 @@ async fn otentikasi(mentah: &str) -> Result<Aktor, &'static str> {
         if t.kedaluwarsa() {
             return Err("Token MCP sudah kedaluwarsa — buat token baru di panel Kunci API");
         }
+        // Tool MCP belum dipetakan per tenant: hanya token milik superadmin
+        // platform (atau warisan tanpa pembuat) yang boleh dipakai, supaya
+        // token tenant tidak pernah menjadi jalur baca lintas-tenant.
+        if let Some(uid) = t.user_id {
+            let platform = match crate::models::User::find(uid).await {
+                Ok(Some(u)) => crate::http::tenant::adalah_superadmin_platform(&u),
+                _ => false,
+            };
+            if !platform {
+                return Err("Token MCP hanya untuk superadmin platform");
+            }
+        }
         return Ok(Aktor::Statis(t));
     }
     if let Ok(Some(t)) = OauthToken::dari_akses(mentah).await {

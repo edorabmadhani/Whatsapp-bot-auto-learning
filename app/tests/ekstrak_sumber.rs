@@ -88,7 +88,7 @@ async fn daftar_usulan(app: &Application, user: &User, usaha_id: u64) -> Vec<Val
 
 #[laravel::test]
 async fn ekstrak_mengantrekan_usulan_dan_memvalidasi_kutipan(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
     let _http = pasang_ai(BALASAN_AI).await;
     let dok_id = unggah(&app, &user, a.id, "rundown.txt", ISI_RUNDOWN.as_bytes()).await;
@@ -118,7 +118,7 @@ async fn ekstrak_mengantrekan_usulan_dan_memvalidasi_kutipan(app: Application) {
 
 #[laravel::test]
 async fn ekstrak_tanpa_fungsi_dan_dokumen_belum_siap_422(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
     let dok_id = unggah(&app, &user, a.id, "rundown.txt", ISI_RUNDOWN.as_bytes()).await;
 
@@ -145,7 +145,7 @@ async fn ekstrak_tanpa_fungsi_dan_dokumen_belum_siap_422(app: Application) {
 
 #[laravel::test]
 async fn setujui_membuat_fakta_dan_placeholder_render(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
     let _http = pasang_ai(BALASAN_AI).await;
     let dok_id = unggah(&app, &user, a.id, "rundown.txt", ISI_RUNDOWN.as_bytes()).await;
@@ -186,7 +186,7 @@ async fn setujui_membuat_fakta_dan_placeholder_render(app: Application) {
 
 #[laravel::test]
 async fn konflik_kunci_harus_diputuskan_pemilik(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
     let _http = pasang_ai(BALASAN_AI).await;
     let dok1 = unggah(&app, &user, a.id, "rundown.txt", ISI_RUNDOWN.as_bytes()).await;
@@ -270,7 +270,7 @@ async fn konflik_kunci_harus_diputuskan_pemilik(app: Application) {
 
 #[laravel::test]
 async fn edit_dan_tolak_usulan(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
     let _http = pasang_ai(BALASAN_AI).await;
     let dok_id = unggah(&app, &user, a.id, "rundown.txt", ISI_RUNDOWN.as_bytes()).await;
@@ -305,7 +305,7 @@ async fn edit_dan_tolak_usulan(app: Application) {
 
 #[laravel::test]
 async fn drift_saat_ganti_berkas_dan_hapus_dokumen(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
     let _http = pasang_ai(BALASAN_AI).await;
     let dok_id = unggah(&app, &user, a.id, "rundown.txt", ISI_RUNDOWN.as_bytes()).await;
@@ -358,7 +358,7 @@ async fn drift_saat_ganti_berkas_dan_hapus_dokumen(app: Application) {
 
 #[laravel::test]
 async fn isolasi_ekstrak_antar_usaha(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
     let b = usaha_lain().await;
     let _http = pasang_ai(BALASAN_AI).await;
@@ -401,7 +401,7 @@ const ISI_DENGAN_HARGA: &str = "Pengumuman Kopdar Komunitas\n\nBiaya pendaftaran
 
 #[laravel::test]
 async fn ekstrak_selamatkan_terpotong_dan_perbaiki_kutipan(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
     let _http = pasang_ai(BALASAN_AI_TERPUTONG).await;
     let dok_id = unggah(&app, &user, a.id, "harga.txt", ISI_DENGAN_HARGA.as_bytes()).await;

@@ -113,3 +113,26 @@ async fn pesan_kedua_memperbarui(app: Application) {
     let p = Percakapan::query().get().await.unwrap().into_iter().next().unwrap();
     assert_eq!(epoch(&p.terakhir_masuk_pada.unwrap()), WAKTU + 600);
 }
+
+#[laravel::test]
+async fn webhook_nomor_kedua_koneksi(app: Application) {
+    let k = create!(KoneksiKirim {
+        nomor: "6281234567890",
+        api_key: "kir_test_a1b2",
+        webhook_secret: "rahasia-uji",
+        cakupan: "[]",
+        daftar_nomor: Some(r#"[{"nomor":"6281234567890"},{"nomor":"6282200001111"}]"#.to_owned()),
+        dibuat_pada: laravel::now(),
+    })
+    .await
+    .unwrap();
+    Nomor::sinkron_koneksi(&k).await.unwrap();
+
+    let mut body = payload("rahasia-uji");
+    body["nomor"] = serde_json::json!("6282200001111");
+    app.post("/webhook/kirim").json(body).await.assert_ok().assert_json_path("data.baru", true);
+
+    let kedua = Nomor::cari("6282200001111", "official").await.unwrap().unwrap();
+    let p = Percakapan::query().get().await.unwrap().into_iter().next().unwrap();
+    assert_eq!(p.nomor_id, kedua.id);
+}

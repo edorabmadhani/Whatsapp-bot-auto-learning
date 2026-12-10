@@ -77,13 +77,24 @@ fn token_sama(a: &str, b: &str) -> bool {
 }
 
 fn cek_token(request: &Request) -> Result<(), Response> {
+    // Endpoint internal tidak boleh dijangkau dari internet: permintaan
+    // yang melewati Cloudflare Tunnel/proxy membawa header ini, sedangkan
+    // gateway memanggil langsung lewat loopback/jaringan compose.
+    if request.header("cf-connecting-ip").is_some() || request.header("x-forwarded-for").is_some() {
+        return Err(balasan::galat(404, "Tidak ditemukan"));
+    }
     let seharusnya = KlienGateway::token_dari_env();
     if seharusnya.is_empty() {
         return Err(balasan::galat(503, "Token gateway belum diatur di server"));
     }
     match request.header("x-gateway-token") {
         Some(t) if token_sama(t, &seharusnya) => Ok(()),
-        _ => Err(balasan::galat(401, "Token gateway tidak valid")),
+        _ => {
+            if !crate::batas::izinkan("gateway_gagal", 30, std::time::Duration::from_secs(60)) {
+                return Err(balasan::galat(429, "Terlalu banyak percobaan"));
+            }
+            Err(balasan::galat(401, "Token gateway tidak valid"))
+        }
     }
 }
 

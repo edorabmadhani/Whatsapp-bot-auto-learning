@@ -6,6 +6,8 @@ use sha2::{Digest, Sha256};
 pub struct TokenMcp {
     pub id: u64,
     pub nama: String,
+    pub usaha_id: Option<u64>,
+    pub user_id: Option<u64>,
     #[serde(skip)]
     pub hash: String,
     pub cakupan: String,

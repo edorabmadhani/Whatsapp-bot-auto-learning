@@ -270,6 +270,7 @@ function HalamanUsaha() {
   const [setelan, setSetelan] = useState<SetelanUltiwa | null>(null)
   const [daftar, setDaftar] = useState<Usaha[]>([])
   const [namaBaru, setNamaBaru] = useState('')
+  const [setujuTos, setSetujuTos] = useState(false)
   const [sibuk, setSibuk] = useState(false)
   // Pola Edit: hanya baris yang diklik Edit yang masuk mode edit.
   const [editId, setEditId] = useState<number | null>(null)
@@ -293,11 +294,15 @@ function HalamanUsaha() {
   }, [muat])
 
   async function tambah() {
-    if (!namaBaru.trim()) return
+    if (!namaBaru.trim() || !setujuTos) return
     setSibuk(true)
     try {
-      await minta('/api/usaha', { method: 'POST', body: JSON.stringify({ nama: namaBaru.trim() }) })
+      await minta('/api/usaha', {
+        method: 'POST',
+        body: JSON.stringify({ nama: namaBaru.trim(), setuju_tos: true }),
+      })
       setNamaBaru('')
+      setSetujuTos(false)
       toast.success('Usaha ditambahkan.')
       await muat()
     } catch (e) {
@@ -505,7 +510,15 @@ function HalamanUsaha() {
                 onChange={(e) => setNamaBaru(e.target.value)}
               />
             </KolomForm>
-            <Tombol type="submit" disabled={sibuk || !namaBaru.trim()}>
+            <label className="flex items-center gap-2 pb-2 text-sm text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={setujuTos}
+                onChange={(e) => setSetujuTos(e.target.checked)}
+              />
+              Saya menyetujui Syarat &amp; Ketentuan layanan
+            </label>
+            <Tombol type="submit" disabled={sibuk || !namaBaru.trim() || !setujuTos}>
               <Plus /> Tambah usaha
             </Tombol>
           </form>

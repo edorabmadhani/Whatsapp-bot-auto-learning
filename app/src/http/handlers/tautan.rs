@@ -2,7 +2,7 @@ use laravel::auth::Auth;
 use laravel::model::update;
 use laravel::prelude::*;
 
-use crate::config::services::Ultiwa;
+use crate::http::handlers::masuk;
 use crate::models::{TautanMasuk, User};
 
 pub async fn buka(
@@ -21,13 +21,11 @@ pub async fn buka(
         return Err(laravel::abort(403));
     }
 
-    let email = laravel::config()
-        .section::<Ultiwa>()
-        .superadmin_email
-        .clone()
-        .unwrap_or_default();
+    let Some(email) = masuk::email_superadmin_pertama() else {
+        return Err(laravel::abort(403));
+    };
 
-    let Some(user) = User::first_where(User::email.eq(email.trim())).await? else {
+    let Some(user) = User::first_where(User::email.eq(email.as_str())).await? else {
         return Err(laravel::abort(403));
     };
 

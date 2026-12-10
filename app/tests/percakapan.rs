@@ -40,7 +40,7 @@ async fn seed_dua(app: &Application) -> (Nomor, Nomor) {
 
 #[laravel::test]
 async fn daftar_dan_filter(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let (n1, _n2) = seed_dua(&app).await;
     let usaha = Usaha::utama().await.unwrap();
     let mut n1m = Nomor::find(n1.id).await.unwrap().unwrap();
@@ -72,7 +72,7 @@ async fn daftar_dan_filter(app: Application) {
 
 #[laravel::test]
 async fn utas_menaik(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     seed_dua(&app).await;
     masuk(&app, "6281234567890", "rahasia-satu", "628111222333", "Pesan susulan", "wamid.p1b").await;
     let p = Percakapan::query()
@@ -91,7 +91,7 @@ async fn utas_menaik(app: Application) {
 
 #[laravel::test]
 async fn balas_dalam_jendela(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     seed_dua(&app).await;
     let p = Percakapan::query()
         .filter(Percakapan::kontak.eq("628111222333"))
@@ -122,7 +122,7 @@ async fn balas_dalam_jendela(app: Application) {
 
 #[laravel::test]
 async fn balas_luar_jendela_422(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     seed_dua(&app).await;
     let mut p = Percakapan::query()
         .filter(Percakapan::kontak.eq("628111222333"))
@@ -146,7 +146,7 @@ async fn balas_luar_jendela_422(app: Application) {
 
 #[laravel::test]
 async fn balas_template_luar_jendela(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     seed_dua(&app).await;
     let mut p = Percakapan::query()
         .filter(Percakapan::kontak.eq("628111222333"))
@@ -181,7 +181,7 @@ async fn balas_template_luar_jendela(app: Application) {
 
 #[laravel::test]
 async fn kirim_gagal_tidak_tersimpan(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     seed_dua(&app).await;
     let p = Percakapan::query()
         .filter(Percakapan::kontak.eq("628111222333"))

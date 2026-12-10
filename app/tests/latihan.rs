@@ -75,7 +75,7 @@ async fn mulai(app: &Application, user: &User, usaha_id: u64, mode: &str, gilira
 
 #[laravel::test]
 async fn latihan_selesai_bank_lalu_ai_tanpa_kirim(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let u = Usaha::utama().await.unwrap();
     create!(BankJawaban {
         usaha_id: u.id,
@@ -129,7 +129,7 @@ async fn latihan_selesai_bank_lalu_ai_tanpa_kirim(app: Application) {
 
 #[laravel::test]
 async fn ujian_skor_dan_lulus_ambang(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let u = Usaha::utama().await.unwrap();
     let juri = r#"{"skor": 85, "ringkasan": "Lulus baik", "skor_giliran": [85], "usulan": []}"#;
     let _http = seed_ai(juri).await;
@@ -149,7 +149,7 @@ async fn ujian_skor_dan_lulus_ambang(app: Application) {
 
 #[laravel::test]
 async fn ujian_skor_rendah_tidak_lulus(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let u = Usaha::utama().await.unwrap();
     let juri = r#"{"skor": 40, "ringkasan": "Belum lulus", "usulan": []}"#;
     let _http = seed_ai(juri).await;
@@ -161,7 +161,7 @@ async fn ujian_skor_rendah_tidak_lulus(app: Application) {
 
 #[laravel::test]
 async fn usulan_setujui_masuk_bank_dan_tolak_tidak(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let u = Usaha::utama().await.unwrap();
     let juri = r#"{"skor": null, "ringkasan": "Ada koreksi", "usulan": [
         {"pemicu": "harga cuci motor berapa", "jawaban": "Cuci motor Rp25.000 kak", "kata_unit": "motor"},
@@ -207,7 +207,7 @@ async fn usulan_setujui_masuk_bank_dan_tolak_tidak(app: Application) {
 
 #[laravel::test]
 async fn juri_tidak_terparse_sesi_tetap_selesai(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let u = Usaha::utama().await.unwrap();
     let _http = seed_ai("Penilaian saya: CS cukup sopan, tapi kurang lengkap.").await;
     let id = mulai(&app, &user, u.id, "ujian", 1).await;
@@ -224,7 +224,7 @@ async fn juri_tidak_terparse_sesi_tetap_selesai(app: Application) {
 
 #[laravel::test]
 async fn fungsi_siswa_belum_diatur_sesi_galat_bersih(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let u = Usaha::utama().await.unwrap();
     // Tanpa fungsi AI apa pun.
     let id = mulai(&app, &user, u.id, "latihan", 2).await;
@@ -252,7 +252,7 @@ async fn api_latihan_butuh_login(app: Application) {
 
 #[laravel::test]
 async fn latihan_siswa_model_mati_pulih_via_fallback(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let u = Usaha::utama().await.unwrap();
     create!(BankJawaban {
         usaha_id: u.id,

@@ -3,8 +3,9 @@
 // bisa memakai socket palsu (PRD §11) dan produksi memakai Baileys asli.
 //
 // Aturan koneksi (pelajaran DANWA, PRD §6/§7):
-// - 428 (connectionReplaced): berhenti total — nomor lain memegang sesi ini.
-// - 401/403/405/411/440/515 berulang (>= maksKodeManual): needs-manual.
+// - 440 (connectionReplaced): berhenti total — nomor lain memegang sesi ini.
+// - 428 (connectionClosed): putus jaringan biasa, reconnect seperti kode lain.
+// - 401/403/405/411/515 berulang (>= maksKodeManual): needs-manual.
 // - Kode lain / tanpa kode: reconnecting dengan jeda pendek; setelah
 //   maksPercobaanCepat kali gagal beruntun -> slow-retry (jeda panjang).
 // - Satu nomor hanya boleh punya satu entri aktif; start kedua ditolak.
@@ -165,7 +166,7 @@ export class NomorManager {
 
   #gagalSambung(e, kode) {
     if (e.berhenti) return;
-    if (kode === 428) {
+    if (kode === 440) {
       e.berhenti = true;
       this.#setStatus(e, 'needs-manual', { alasan: 'connection-replaced', qr: null });
       return;

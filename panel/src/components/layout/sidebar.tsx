@@ -149,7 +149,7 @@ export function Sidebar({
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div className={cn('flex h-16 shrink-0 items-center border-b border-sidebar-border px-4', ringkas && 'justify-center px-0')}>
-        <Link to="/" onClick={onNavigasi} aria-label="Ke dasbor">
+        <Link to="/" onClick={onNavigasi} aria-label="Ke dasbor" className="min-w-0">
           <Logo ringkas={ringkas} />
         </Link>
       </div>

@@ -4,8 +4,8 @@ use serde_json::json;
 
 use crate::http::balasan;
 use crate::http::daftar::bungkus;
-use crate::http::handlers::usaha::wajib_login;
 use crate::models::{LogAutoreply, Percakapan, SerahTerima, User};
+use crate::{akses_login, saring_tenant};
 
 #[laravel::query]
 pub struct ParamLog {
@@ -29,11 +29,9 @@ fn daftar_dari(param: &ParamLog) -> crate::http::daftar::ParamDaftar {
 
 /// GET /api/log-autoreply — read-only, filter keputusan/percakapan.
 pub async fn log_index(auth: Auth<User>, Query(param): Query<ParamLog>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let daftar = daftar_dari(&param);
-    let mut q = LogAutoreply::query();
+    let mut q = saring_tenant!(LogAutoreply::query(), LogAutoreply::usaha_id, &akses);
     if let Some(k) = param.keputusan.as_deref().filter(|s| !s.is_empty()) {
         q = q.filter(LogAutoreply::keputusan.eq(k.to_owned()));
     }
@@ -70,11 +68,9 @@ pub async fn log_index(auth: Auth<User>, Query(param): Query<ParamLog>) -> Respo
 
 /// GET /api/serah-terima — daftar handoff (yang belum diberitahu dulu).
 pub async fn serah_index(auth: Auth<User>, Query(param): Query<ParamLog>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let daftar = daftar_dari(&param);
-    let mut q = SerahTerima::query();
+    let mut q = saring_tenant!(SerahTerima::query(), SerahTerima::usaha_id, &akses);
     if let Some(pid) = param.percakapan_id {
         q = q.filter(SerahTerima::percakapan_id.eq(pid));
     }

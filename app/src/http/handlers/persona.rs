@@ -5,7 +5,8 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::http::balasan;
-use crate::http::handlers::usaha::wajib_login;
+use crate::akses_login;
+use crate::http::tenant::PeranTenant;
 use crate::models::{Persona, Usaha, User};
 
 /// Persona CS satu usaha (maksimal satu per usaha). Persona mengatur
@@ -30,7 +31,8 @@ async fn wajib_usaha(id: u64) -> Result<Usaha, Response> {
 }
 
 pub async fn show(auth: Auth<User>, Params(usaha_id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    let akses = akses_login!(auth);
+    if let Err(r) = akses.wajib(usaha_id, PeranTenant::Staf) {
         return r;
     }
     if let Err(r) = wajib_usaha(usaha_id).await {
@@ -58,7 +60,8 @@ fn bersih(mentah: Option<&str>) -> Option<String> {
 
 /// Simpan persona usaha (buat baru atau timpa yang ada — satu per usaha).
 pub async fn update(auth: Auth<User>, Params(usaha_id): Params<u64>, Valid(input): Valid<SimpanPersona>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    let akses = akses_login!(auth);
+    if let Err(r) = akses.wajib(usaha_id, PeranTenant::Admin) {
         return r;
     }
     if let Err(r) = wajib_usaha(usaha_id).await {
@@ -110,7 +113,8 @@ pub async fn update(auth: Auth<User>, Params(usaha_id): Params<u64>, Valid(input
 /// Hapus persona usaha — DELETE permanen; CS usaha itu kembali ke
 /// prompt bawaan. (Tidak ada konsep nonaktif untuk persona.)
 pub async fn destroy(auth: Auth<User>, Params(usaha_id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    let akses = akses_login!(auth);
+    if let Err(r) = akses.wajib(usaha_id, PeranTenant::Admin) {
         return r;
     }
     let p = match Persona::untuk_usaha(usaha_id).await {

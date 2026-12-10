@@ -1,6 +1,8 @@
 use laravel::auth::social::{self, Provider};
 use laravel::testing::prelude::*;
 
+use laravel::model::update;
+
 use app::models::User;
 
 #[laravel::test]
@@ -30,17 +32,40 @@ async fn superadmin_bisa_masuk(app: Application) {
 }
 
 #[laravel::test]
-async fn email_lain_ditolak(app: Application) {
+async fn email_lain_bisa_masuk_sebagai_pengguna(app: Application) {
     let _social = social::fake().with(
         Provider::GOOGLE,
         social::User::fake("google-2").verified_email("orang@lain.id"),
     );
 
+    let response = app.get("/auth/google/callback").await;
+    response.assert_redirect_to("/");
+
+    assert_eq!(User::query().count().await.unwrap(), 1);
+    app.get("/api/auth/saya")
+        .with_cookies_from(&response)
+        .await
+        .assert_ok()
+        .assert_json_path("data.email", "orang@lain.id")
+        .assert_json_path("data.peran_platform", "pengguna")
+        .assert_json_path("data.superadmin_platform", false);
+}
+
+#[laravel::test]
+async fn akun_ditangguhkan_ditolak(app: Application) {
+    let mut user = User::factory().create().await.unwrap();
+    update!(user { email: "tangguh@contoh.id", status: "ditangguhkan" })
+        .await
+        .unwrap();
+    let _social = social::fake().with(
+        Provider::GOOGLE,
+        social::User::fake("google-tangguh").verified_email("tangguh@contoh.id"),
+    );
+
     app.get("/auth/google/callback")
         .await
         .assert_redirect_to("/masuk?galat=akses");
-
-    assert_eq!(User::query().count().await.unwrap(), 0);
+    app.get("/api/auth/saya").acting_as(&user).await.assert_status(403);
 }
 
 #[laravel::test]
@@ -125,4 +150,31 @@ async fn keluar_menghapus_sesi(app: Application) {
         .assert_no_content();
 
     app.get("/api/auth/saya").await.assert_status(401);
+}
+
+#[laravel::test]
+async fn superadmin_kedua_dari_daftar_env_dapat_akses_penuh(app: Application) {
+    let _social = social::fake().with(
+        Provider::GOOGLE,
+        social::User::fake("google-admin2").verified_email("admin2@contoh.id"),
+    );
+
+    let response = app.get("/auth/google/callback").await;
+    response.assert_redirect_to("/");
+
+    app.get("/api/auth/saya")
+        .with_cookies_from(&response)
+        .await
+        .assert_ok()
+        .assert_json_path("data.peran", "superadmin")
+        .assert_json_path("data.peran_platform", "superadmin")
+        .assert_json_path("data.superadmin_platform", true);
+    app.get("/api/platform/pengguna")
+        .with_cookies_from(&response)
+        .await
+        .assert_ok();
+    app.get("/api/pengaturan")
+        .with_cookies_from(&response)
+        .await
+        .assert_ok();
 }

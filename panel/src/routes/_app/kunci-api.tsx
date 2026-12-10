@@ -59,7 +59,7 @@ function HalamanKunciApi() {
     void muat()
   }, [muat])
 
-  if (!boleh('pengaturan.lihat')) return <HalamanTanpaAkses />
+  if (!boleh('platform.kelola')) return <HalamanTanpaAkses />
 
   const urlMcp = `${window.location.origin}/mcp`
 

@@ -136,7 +136,7 @@ fn ok_gateway() -> Value {
 
 #[laravel::test]
 async fn daftar_tool_tepat_sesuai_prd(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let token = buat_token(&app, &user, "baca").await;
     let resp = rpc(
         &app,
@@ -263,7 +263,7 @@ async fn daftar_tool_tepat_sesuai_prd(app: Application) {
 
 #[laravel::test]
 async fn tool_baca_dan_masking(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let token = buat_token(&app, &user, "baca").await;
     let s = seed().await;
 
@@ -312,7 +312,7 @@ async fn tool_baca_dan_masking(app: Application) {
 
 #[laravel::test]
 async fn token_baca_ditolak_ubah_dan_tercatat(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let token = buat_token(&app, &user, "baca").await;
     let s = seed().await;
     let body = panggil(&app, &token, "jeda_bot", json!({ "percakapan_id": s.percakapan.id })).await;
@@ -326,7 +326,7 @@ async fn token_baca_ditolak_ubah_dan_tercatat(app: Application) {
 
 #[laravel::test]
 async fn alasan_wajib_untuk_kirim_dan_setujui(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let token = buat_token(&app, &user, "baca+ubah").await;
     let s = seed().await;
     let body = panggil(
@@ -352,7 +352,7 @@ async fn alasan_wajib_untuk_kirim_dan_setujui(app: Application) {
 
 #[laravel::test]
 async fn kirim_balasan_lewat_jalur_dan_jendela_official(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let token = buat_token(&app, &user, "baca+ubah").await;
     let s = seed().await;
     let http = client::fake().with(URL_KIRIM, client::response().json(ok_gateway()));
@@ -412,7 +412,7 @@ async fn kirim_balasan_lewat_jalur_dan_jendela_official(app: Application) {
 
 #[laravel::test]
 async fn jeda_lanjutkan_dan_bank_roundtrip(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let token = buat_token(&app, &user, "baca+ubah").await;
     let s = seed().await;
 
@@ -482,7 +482,7 @@ async fn jeda_lanjutkan_dan_bank_roundtrip(app: Application) {
 
 #[laravel::test]
 async fn setujui_report_posting_sekali_tolak_tidak(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let token = buat_token(&app, &user, "baca+ubah").await;
     let s = seed().await;
     let http = client::fake().with(URL_KIRIM_GRUP, client::response().json(ok_gateway()));
@@ -534,7 +534,7 @@ async fn setujui_report_posting_sekali_tolak_tidak(app: Application) {
 
 #[laravel::test]
 async fn mulai_latihan_dan_hasil(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let token = buat_token(&app, &user, "baca+ubah").await;
     let s = seed().await;
     let t = teks_hasil(

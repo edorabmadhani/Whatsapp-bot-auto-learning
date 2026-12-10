@@ -94,7 +94,7 @@ async fn buat_report(app: &Application, user: &User, grup_id: u64) -> u64 {
 
 #[laravel::test]
 async fn report_dari_ai_template_terisi_dan_draf_ke_pemilik(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let g = grup_dengan_pesan(Some(
         "Report {{nama_grup}} ({{tanggal}}): {{ringkasan}} [{{jumlah_pesan}} pesan/{{jumlah_pengirim}} pengirim]",
     ))
@@ -127,7 +127,7 @@ async fn report_dari_ai_template_terisi_dan_draf_ke_pemilik(app: Application) {
 
 #[laravel::test]
 async fn report_tanpa_ai_fallback_statistik(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let g = grup_dengan_pesan(None).await;
     // Fungsi report TIDAK diatur → fallback deterministik.
     let http = client::fake()
@@ -144,7 +144,7 @@ async fn report_tanpa_ai_fallback_statistik(app: Application) {
 
 #[laravel::test]
 async fn draf_gagal_ke_pemilik_report_tetap_menunggu(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let g = grup_dengan_pesan(None).await;
     let _http = client::fake()
         .with(URL_KIRIM, 500)
@@ -157,7 +157,7 @@ async fn draf_gagal_ke_pemilik_report_tetap_menunggu(app: Application) {
 
 #[laravel::test]
 async fn setujui_memposting_tepat_satu_kali(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let g = grup_dengan_pesan(None).await;
     let http = client::fake()
         .with(URL_KIRIM, client::response().json(ok_gateway()))
@@ -193,7 +193,7 @@ async fn setujui_memposting_tepat_satu_kali(app: Application) {
 
 #[laravel::test]
 async fn tolak_terminal_tidak_pernah_terkirim(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let g = grup_dengan_pesan(None).await;
     let http = client::fake()
         .with(URL_KIRIM, client::response().json(ok_gateway()))
@@ -214,7 +214,7 @@ async fn tolak_terminal_tidak_pernah_terkirim(app: Application) {
 
 #[laravel::test]
 async fn setujui_gagal_bisa_dicoba_lagi(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let g = grup_dengan_pesan(None).await;
     let http = client::fake()
         .with(URL_KIRIM, client::response().json(ok_gateway()))
@@ -242,7 +242,7 @@ async fn setujui_gagal_bisa_dicoba_lagi(app: Application) {
 
 #[laravel::test]
 async fn buat_ulang_regenerasi_report_menunggu(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let g = grup_dengan_pesan(None).await;
     let _http = client::fake()
         .with(URL_KIRIM, client::response().json(ok_gateway()))

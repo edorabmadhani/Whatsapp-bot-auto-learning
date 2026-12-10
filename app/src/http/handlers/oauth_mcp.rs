@@ -31,6 +31,13 @@ fn dasar() -> String {
         .to_owned()
 }
 
+/// MCP belum tenant-scoped: seluruh pengelolaan klien/token OAuth hanya
+/// untuk superadmin platform (tenant tidak boleh melihat/mencabutnya).
+async fn wajib_platform(auth: &Auth<User>) -> Result<(), Response> {
+    let akses = crate::http::tenant::akses(auth).await?;
+    akses.wajib_platform()
+}
+
 fn sekarang() -> i64 {
     laravel::now().timestamp().as_second()
 }
@@ -423,7 +430,7 @@ pub async fn otorisasi(auth: Auth<User>, session: Session, request: Request) -> 
             return Redirect::to(&format!("/api/auth/google?redirect={}", urlencode(&asal))).into_response();
         }
     };
-    if !superadmin(&user.email) {
+    if !superadmin(&user.email) && !crate::http::tenant::adalah_superadmin_platform(&user) {
         return halaman_galat(
             403,
             "Bukan superadmin",
@@ -455,7 +462,7 @@ pub async fn permintaan(auth: Auth<User>, session: Session) -> Response {
         Ok(u) => u,
         Err(r) => return r,
     };
-    if !superadmin(&user.email) {
+    if !superadmin(&user.email) && !crate::http::tenant::adalah_superadmin_platform(&user) {
         return balasan::galat(403, "Hanya superadmin yang boleh menyetujui koneksi MCP");
     }
     match ambil_pending(&session) {
@@ -482,7 +489,7 @@ pub async fn keputusan(auth: Auth<User>, session: Session, Valid(input): Valid<K
         Ok(u) => u,
         Err(r) => return r,
     };
-    if !superadmin(&user.email) {
+    if !superadmin(&user.email) && !crate::http::tenant::adalah_superadmin_platform(&user) {
         return balasan::galat(403, "Hanya superadmin yang boleh menyetujui koneksi MCP");
     }
     let Some(p) = ambil_pending(&session) else {
@@ -736,7 +743,7 @@ pub async fn token(Valid(input): Valid<MintaToken>) -> Response {
 // ---------- Panel: kelola klien & token OAuth ----------
 
 pub async fn klien_index(auth: Auth<User>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    if let Err(r) = wajib_platform(&auth).await {
         return r;
     }
     let semua = match OauthKlien::query().order_by(OauthKlien::id.asc()).get().await {
@@ -780,7 +787,7 @@ pub async fn klien_index(auth: Auth<User>) -> Response {
 }
 
 pub async fn klien_cabut(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    if let Err(r) = wajib_platform(&auth).await {
         return r;
     }
     let mut k = match OauthKlien::find(id).await {
@@ -828,7 +835,7 @@ pub async fn klien_terlindungi(
     Params(id): Params<u64>,
     Valid(input): Valid<UbahTerlindungi>,
 ) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    if let Err(r) = wajib_platform(&auth).await {
         return r;
     }
     let mut k = match OauthKlien::find(id).await {
@@ -847,7 +854,7 @@ pub async fn klien_terlindungi(
 }
 
 pub async fn token_cabut(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    if let Err(r) = wajib_platform(&auth).await {
         return r;
     }
     let mut t = match OauthToken::find(id).await {

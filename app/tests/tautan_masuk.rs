@@ -81,6 +81,7 @@ async fn tautan_kedaluwarsa(app: Application) {
 async fn tanpa_env_superadmin_gagal() {
     let app = app::testing::configure()
         .with_env("ULTIWA_SUPERADMIN_EMAIL", "")
+        .with_env("ULTIWA_SUPERADMIN_EMAILS", "")
         .create();
 
     app.command("masuk:tautan")

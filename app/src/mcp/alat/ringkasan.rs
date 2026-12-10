@@ -18,7 +18,7 @@ pub async fn panggil(_arg: Value) -> laravel::Result<Value> {
 
     // Payload lengkap Plan 7: layanan yang sama dengan GET /api/ringkasan,
     // dengan nomor-nomor disamarkan untuk konsumsi MCP.
-    let mut hasil = crate::ringkasan::hitung().await?;
+    let mut hasil = crate::ringkasan::hitung(None).await?;
     if let Some(daftar) = hasil["nomor"].as_array_mut() {
         for n in daftar.iter_mut() {
             if let Some(v) = n["nomor"].as_str().map(samarkan_nomor) {

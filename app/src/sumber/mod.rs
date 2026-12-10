@@ -29,6 +29,25 @@ fn token_dari(s: &SumberData) -> String {
 /// nilai itu (pemanggil mencoba sumber berikutnya); Err = sumber gagal.
 pub async fn ambil_nilai(s: &SumberData, kunci: &str) -> Result<Option<String>, String> {
     let token = token_dari(s);
+    // Sumber tenant non-utama tidak boleh menembak alamat internal (SSRF),
+    // juga untuk baris lama yang tersimpan sebelum penjaga ada.
+    // Anti SSRF + DNS rebinding: resolusi dan validasi semua jawaban,
+    // lalu pin alamat tervalidasi ke transport (tanpa resolusi kedua,
+    // tanpa redirect, tanpa proxy) untuk sumber tenant non-utama.
+    let pin: Option<(String, std::net::SocketAddr)> = if s.jenis != "dokumen" {
+        let milik_utama = matches!(crate::models::Usaha::utama().await, Ok(u) if u.id == s.usaha_id);
+        if milik_utama {
+            None
+        } else {
+            match crate::batas::resolusi_publik(&s.url).await {
+                Ok(alamat) => crate::batas::host_port(&s.url)
+                    .and_then(|(host, _)| alamat.into_iter().next().map(|a| (host, a))),
+                Err(_) => return Err("alamat sumber tidak diizinkan".to_string()),
+            }
+        }
+    } else {
+        None
+    };
     match s.jenis.as_str() {
         // Sumber internal: fakta resmi hasil ekstrak dokumen (lokal).
         "dokumen" => Ok(ekstrak::nilai_fakta(s, kunci).await),
@@ -39,6 +58,16 @@ pub async fn ambil_nilai(s: &SumberData, kunci: &str) -> Result<Option<String>, 
             };
             let mut req = client::post(s.url.clone())
                 .accept_json()
+                .configure_transport({
+                    let pin = pin.clone();
+                    move |t| {
+                        let t = t.redirect(client::reqwest::redirect::Policy::none()).no_proxy();
+                        match &pin {
+                            Some((host, addr)) => t.resolve(host, *addr),
+                            None => t,
+                        }
+                    }
+                })
                 .json(serde_json::json!({
                     "jsonrpc": "2.0",
                     "id": 1,
@@ -71,7 +100,19 @@ pub async fn ambil_nilai(s: &SumberData, kunci: &str) -> Result<Option<String>, 
                 if s.url.contains('?') { "&" } else { "?" },
                 crate::ai::oauth::url_encode(kunci),
             );
-            let mut req = client::get(url).accept_json().timeout(15.seconds());
+            let mut req = client::get(url)
+                .accept_json()
+                .timeout(15.seconds())
+                .configure_transport({
+                    let pin = pin.clone();
+                    move |t| {
+                        let t = t.redirect(client::reqwest::redirect::Policy::none()).no_proxy();
+                        match &pin {
+                            Some((host, addr)) => t.resolve(host, *addr),
+                            None => t,
+                        }
+                    }
+                });
             if !token.is_empty() {
                 req = req.token(&token);
             }

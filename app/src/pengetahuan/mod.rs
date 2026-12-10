@@ -628,8 +628,8 @@ pub async fn kandidat_lokal(usaha_id: u64, kata: &str) -> Vec<KandidatSinonim> {
 }
 
 /// Resolusi (provider, model) fungsi AI; Err = pesan siap tampil.
-pub async fn fungsi_provider(nama: &str) -> Result<(ProviderAi, String), String> {
-    let fungsi = FungsiAi::first_where(FungsiAi::fungsi.eq(nama)).await.ok().flatten();
+pub async fn fungsi_provider(nama: &str, usaha_id: u64) -> Result<(ProviderAi, String), String> {
+    let fungsi = FungsiAi::untuk(nama, Some(usaha_id)).await.ok().flatten();
     let (Some(provider_id), Some(model)) = (
         fungsi.as_ref().and_then(|f| f.provider_ai_id),
         fungsi
@@ -638,7 +638,7 @@ pub async fn fungsi_provider(nama: &str) -> Result<(ProviderAi, String), String>
     ) else {
         return Err(format!("fungsi {nama} belum diatur"));
     };
-    match ProviderAi::find(provider_id).await {
+    match ProviderAi::untuk_usaha(provider_id, Some(usaha_id)).await {
         Ok(Some(p)) => Ok((p, model)),
         _ => Err(format!("provider fungsi {nama} tidak ditemukan")),
     }
@@ -751,7 +751,8 @@ pub fn parse_kandidat_ai(teks: &str, kata_asal: &str) -> Vec<String> {
 /// yang sudah ada) disertakan agar kandidat cocok bidang usaha dan
 /// tidak mengulang yang sudah ada di kamus.
 pub async fn kandidat_ai(usaha_id: u64, kata: &str) -> Result<Vec<String>, String> {
-    let (provider, model) = fungsi_provider("sinonim").await?;
+    let (provider, model) = fungsi_provider("sinonim", usaha_id).await?;
+    crate::kuota::pakai_ai(usaha_id, &provider).await?;
     let usaha = Usaha::find(usaha_id).await.ok().flatten();
     let nama_usaha = usaha.as_ref().map(|u| u.nama.clone()).unwrap_or_default();
     let gaya = usaha
@@ -812,7 +813,8 @@ pub async fn kandidat_ai(usaha_id: u64, kata: &str) -> Result<Vec<String>, Strin
 /// yang belum punya grup. Semua hasil masuk antrean usulan (sumber
 /// `ai_sapu`) — tidak pernah langsung jadi kamus.
 pub async fn usulan_ai_sapu(usaha_id: u64) -> Result<usize, String> {
-    let (provider, model) = fungsi_provider("sinonim").await?;
+    let (provider, model) = fungsi_provider("sinonim", usaha_id).await?;
+    crate::kuota::pakai_ai(usaha_id, &provider).await?;
     let usaha = Usaha::find(usaha_id)
         .await
         .ok()

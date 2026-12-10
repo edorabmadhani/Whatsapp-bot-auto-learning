@@ -6,9 +6,10 @@ use serde_json::json;
 
 use crate::http::balasan;
 use crate::http::daftar::bungkus;
-use crate::http::handlers::usaha::wajib_login;
+use crate::http::tenant::PeranTenant;
 use crate::latihan::jadwal::{hitung_berikutnya, validasi};
 use crate::models::{JadwalLatihan, Usaha, User};
+use crate::{akses_login, saring_tenant};
 
 pub fn ringkasan(j: &JadwalLatihan) -> serde_json::Value {
     json!({
@@ -44,9 +45,7 @@ pub struct ParamJadwal {
 }
 
 pub async fn index(auth: Auth<User>, Query(param): Query<ParamJadwal>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let daftar = crate::http::daftar::ParamDaftar {
         halaman: param.halaman,
         per_halaman: param.per_halaman,
@@ -54,7 +53,7 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamJadwal>) -> Respon
         urut: None,
         termasuk_nonaktif: None,
     };
-    let mut q = JadwalLatihan::query();
+    let mut q = saring_tenant!(JadwalLatihan::query(), JadwalLatihan::usaha_id, &akses);
     if let Some(uid) = param.usaha_id {
         q = q.filter(JadwalLatihan::usaha_id.eq(uid));
     }
@@ -94,7 +93,8 @@ pub struct BuatJadwal {
 }
 
 pub async fn store(auth: Auth<User>, Valid(input): Valid<BuatJadwal>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    let akses = akses_login!(auth);
+    if let Err(r) = akses.wajib(input.usaha_id, PeranTenant::Admin) {
         return r;
     }
     let jumlah = input.jumlah_giliran.unwrap_or(5);
@@ -148,12 +148,10 @@ pub struct UbahJadwal {
 }
 
 pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<UbahJadwal>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let mut j = match JadwalLatihan::find(id).await {
-        Ok(Some(j)) => j,
-        Ok(None) => return balasan::galat(404, "Jadwal latihan tidak ditemukan"),
+        Ok(Some(j)) if akses.boleh(j.usaha_id, PeranTenant::Admin) => j,
+        Ok(_) => return balasan::galat(404, "Jadwal latihan tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Jadwal latihan tidak bisa dibaca"),
     };
     // Gabung nilai lama + masukan, validasi gabungannya, baru simpan.
@@ -214,12 +212,10 @@ pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Val
 }
 
 pub async fn destroy(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let j = match JadwalLatihan::find(id).await {
-        Ok(Some(j)) => j,
-        Ok(None) => return balasan::galat(404, "Jadwal latihan tidak ditemukan"),
+        Ok(Some(j)) if akses.boleh(j.usaha_id, PeranTenant::Admin) => j,
+        Ok(_) => return balasan::galat(404, "Jadwal latihan tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Jadwal latihan tidak bisa dibaca"),
     };
     // HAPUS permanen. Menonaktifkan lewat PATCH { aktif: false }.

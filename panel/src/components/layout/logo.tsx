@@ -14,14 +14,14 @@ export function Logo({ ringkas = false, className }: { ringkas?: boolean; classN
   const berkas = efektif === 'gelap' ? merek.logoGelap || merek.logoTerang : merek.logoTerang
 
   return (
-    <span className={cn('flex items-center gap-2.5', className)}>
+    <span className={cn('flex min-w-0 items-center gap-2.5', className)}>
       {berkas ? (
         <img src={berkas} alt={merek.nama} height={32} className="h-8 w-auto shrink-0 object-contain" />
       ) : (
         <Lambang warnaUtama={merek.warnaUtama} warnaAksen={merek.warnaAksen} className="size-8" />
       )}
       {!ringkas ? (
-        <span className="truncate text-[17px] font-extrabold tracking-tight">{merek.nama}</span>
+        <span className="min-w-0 truncate text-[17px] font-extrabold tracking-tight" title={merek.nama}>{merek.nama}</span>
       ) : null}
     </span>
   )

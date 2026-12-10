@@ -24,6 +24,7 @@ pub fn configure() -> ApplicationBuilder {
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
             ("ULTIWA_SUPERADMIN_EMAIL", "pemilik@contoh.id"),
+            ("ULTIWA_SUPERADMIN_EMAILS", "lain@contoh.id, Admin2@Contoh.id"),
             ("GATEWAY_TOKEN", "token-uji-gateway"),
             ("ULTIWA_OAUTH_CLAUDE_CLIENT_ID", "client-uji-claude"),
             (

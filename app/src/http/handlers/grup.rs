@@ -6,8 +6,9 @@ use serde_json::json;
 use crate::gateway::KlienGateway;
 use crate::http::balasan;
 use crate::http::daftar::{ParamDaftar, bungkus};
-use crate::http::handlers::usaha::wajib_login;
+use crate::http::tenant::PeranTenant;
 use crate::models::{Grup, Nomor, PesanGrup, Usaha, User};
+use crate::{akses_login, saring_tenant};
 
 async fn ringkasan(g: &Grup) -> serde_json::Value {
     let nomor = Nomor::find(g.nomor_id).await.ok().flatten();
@@ -43,9 +44,7 @@ pub struct ParamGrup {
 }
 
 pub async fn index(auth: Auth<User>, Query(param): Query<ParamGrup>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let daftar = ParamDaftar {
         halaman: param.halaman,
         per_halaman: param.per_halaman,
@@ -53,7 +52,7 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamGrup>) -> Response
         urut: param.urut.clone(),
         termasuk_nonaktif: None,
     };
-    let mut q = Grup::query();
+    let mut q = saring_tenant!(Grup::query(), Grup::usaha_id, &akses);
     if let Some(nid) = param.nomor_id {
         q = q.filter(Grup::nomor_id.eq(nid));
     }
@@ -93,12 +92,10 @@ pub struct SinkronGrup {
 /// unofficial, lalu upsert. Upsert TIDAK menimpa pengaturan pemilik
 /// (direkam/jam_terbit/template/gaya/usaha): hanya nama yang disegarkan.
 pub async fn sinkron(auth: Auth<User>, Valid(input): Valid<SinkronGrup>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let nomor = match Nomor::find(input.nomor_id).await {
-        Ok(Some(n)) => n,
-        Ok(None) => return balasan::galat(404, "Nomor tidak ditemukan"),
+        Ok(Some(n)) if akses.boleh_opt(n.usaha_id, PeranTenant::Admin) => n,
+        Ok(_) => return balasan::galat(404, "Nomor tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Grup tidak bisa disinkronkan"),
     };
     if nomor.official() {
@@ -133,8 +130,14 @@ pub async fn sinkron(auth: Auth<User>, Valid(input): Valid<SinkronGrup>) -> Resp
                 }
             }
             Ok(None) => {
+                if let Some(uid) = nomor.usaha_id {
+                    if let Err(d) = crate::kuota::cek_grup(uid).await {
+                        return balasan::galat(402, &d.0);
+                    }
+                }
                 if create!(Grup {
                     nomor_id: nomor.id,
+                    usaha_id: nomor.usaha_id,
                     jid: g.jid.as_str(),
                     nama: nama.as_str(),
                     dibuat_pada: laravel::now(),
@@ -175,23 +178,27 @@ fn jam_valid(s: &str) -> bool {
 }
 
 pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<UbahGrup>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let mut g = match Grup::find(id).await {
-        Ok(Some(g)) => g,
-        Ok(None) => return balasan::galat(404, "Grup tidak ditemukan"),
+        Ok(Some(g)) if akses.boleh_opt(g.usaha_id, PeranTenant::Admin) => g,
+        Ok(_) => return balasan::galat(404, "Grup tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Grup tidak bisa dibaca"),
     };
     if let Some(lepas) = input.lepas_usaha {
+        if lepas && !akses.platform {
+            return balasan::galat(422, "Grup tidak bisa dilepas dari usaha");
+        }
         if lepas && update!(g { usaha_id: None::<u64> }).await.is_err() {
             return balasan::galat(500, "Grup tidak bisa disimpan");
         }
     }
     if let Some(uid) = input.usaha_id {
+        if let Err(r) = akses.wajib(uid, PeranTenant::Admin) {
+            return r;
+        }
         match Usaha::find(uid).await {
             Ok(Some(_)) => {}
-            Ok(None) => return balasan::galat(422, "usaha_id tidak ditemukan"),
+            Ok(None) => return balasan::galat(404, "Tidak ditemukan"),
             Err(_) => return balasan::galat(500, "Grup tidak bisa disimpan"),
         }
         if update!(g { usaha_id: Some(uid) }).await.is_err() {
@@ -241,12 +248,10 @@ pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Val
 }
 
 pub async fn pesan(auth: Auth<User>, Params(id): Params<u64>, Query(param): Query<ParamDaftar>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     match Grup::find(id).await {
-        Ok(Some(_)) => {}
-        Ok(None) => return balasan::galat(404, "Grup tidak ditemukan"),
+        Ok(Some(g)) if akses.boleh_opt(g.usaha_id, PeranTenant::Staf) => {}
+        Ok(_) => return balasan::galat(404, "Grup tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Grup tidak bisa dibaca"),
     }
     let mut q = PesanGrup::query().filter(PesanGrup::grup_id.eq(id));

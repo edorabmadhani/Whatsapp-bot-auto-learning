@@ -23,7 +23,7 @@ async fn buat_jadwal(usaha_id: u64, jenis: &str, berikutnya: i64) -> JadwalLatih
 
 #[laravel::test]
 async fn api_jadwal_crud_dan_validasi(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let u = Usaha::utama().await.unwrap();
 
     // Interval tanpa interval_jam → 422.
@@ -297,7 +297,7 @@ fn hasil_mcp(body: &Value) -> Value {
 
 #[laravel::test]
 async fn mcp_jadwal_crud(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let token = buat_token(&app, &user, "baca+ubah").await;
     let u = Usaha::utama().await.unwrap();
 

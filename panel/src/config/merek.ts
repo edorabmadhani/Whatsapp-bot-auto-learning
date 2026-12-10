@@ -36,7 +36,11 @@ const KUNCI = `${APP.prefiksSimpanan}merek`
 export function bacaMerek(): Merek {
   try {
     const mentah = localStorage.getItem(KUNCI)
-    return mentah ? { ...MEREK_BAWAAN, ...(JSON.parse(mentah) as Partial<Merek>) } : MEREK_BAWAAN
+    if (!mentah) return MEREK_BAWAAN
+    const tersimpan = { ...MEREK_BAWAAN, ...(JSON.parse(mentah) as Partial<Merek>) }
+    // Nama situs lama yang tersimpan sebelum rebrand mengikuti nama baru.
+    if (tersimpan.nama === 'ULTIWA' || tersimpan.nama === 'Ozora Panel') tersimpan.nama = APP.nama
+    return tersimpan
   } catch {
     return MEREK_BAWAAN
   }

@@ -61,6 +61,8 @@ pub async fn impor(
     })
     .await?;
 
+    crate::kuota::catat_masuk(percakapan.usaha_id).await;
+
     let waktu = dari_epoch(masuk.waktu);
     let jendela = dari_epoch(masuk.waktu + 24 * 3600);
     let nama = nama_kontak.map(str::to_owned).or_else(|| percakapan.nama_kontak.clone());
@@ -121,6 +123,7 @@ pub async fn simpan_keluar(
         dibuat_pada: laravel::now(),
     })
     .await?;
+    crate::kuota::catat_keluar(percakapan.usaha_id).await;
     let mut p = Percakapan::find(percakapan.id).await?.unwrap_or_else(|| percakapan.clone());
     let tstamp = crate::models::percakapan::dari_epoch(laravel::now().timestamp().as_second());
     update!(p { terakhir_pesan_pada: Some(tstamp) }).await?;

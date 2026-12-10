@@ -6,6 +6,8 @@ use laravel::time::Timestamp;
 pub struct ProviderAi {
     pub id: u64,
     pub nama: String,
+    /// NULL = provider platform berkuota; terisi = BYOK tenant itu.
+    pub usaha_id: Option<u64>,
     #[default]
     pub metode_auth: String,
     pub jenis_preset: Option<String>,
@@ -38,6 +40,20 @@ pub struct ProviderAi {
 }
 
 impl ProviderAi {
+    /// Provider boleh dipakai tenant ini bila milik platform (usaha_id
+    /// NULL) atau BYOK tenant itu sendiri. Kunci tenant lain tidak pernah
+    /// bisa dipakai lewat ID tebakan.
+    pub fn boleh_dipakai(&self, usaha_id: Option<u64>) -> bool {
+        match self.usaha_id {
+            None => true,
+            Some(pemilik) => usaha_id == Some(pemilik),
+        }
+    }
+
+    pub async fn untuk_usaha(id: u64, usaha_id: Option<u64>) -> laravel::Result<Option<ProviderAi>> {
+        Ok(ProviderAi::find(id).await?.filter(|p| p.boleh_dipakai(usaha_id)))
+    }
+
     pub fn oauth(&self) -> bool {
         self.metode_auth == "oauth"
     }

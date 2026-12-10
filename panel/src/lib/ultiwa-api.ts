@@ -1,4 +1,5 @@
 /** Helper API ULTIWA bersama: fetch origin sama + XSRF + envelope {success,data,message}. */
+import { GalatApi, galatDariStatus } from '@/lib/tipe'
 
 export interface Daftar<T> {
   items: T[]
@@ -398,22 +399,36 @@ function tokenXsrf(): string | null {
 export async function minta<T>(jalur: string, opsi: RequestInit = {}): Promise<T> {
   const metode = (opsi.method ?? 'GET').toUpperCase()
   const xsrf = metode === 'GET' ? null : tokenXsrf()
-  const resp = await fetch(`${window.location.origin}${jalur}`, {
-    ...opsi,
-    credentials: 'include',
-    headers: {
-      Accept: 'application/json',
-      ...(opsi.body && !(opsi.body instanceof FormData)
-        ? { 'Content-Type': 'application/json' }
-        : {}),
-      ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}),
-      ...opsi.headers,
-    },
-  })
+  let resp: Response
+  try {
+    resp = await fetch(`${window.location.origin}${jalur}`, {
+      ...opsi,
+      credentials: 'include',
+      headers: {
+        Accept: 'application/json',
+        ...(opsi.body && !(opsi.body instanceof FormData)
+          ? { 'Content-Type': 'application/json' }
+          : {}),
+        ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}),
+        ...opsi.headers,
+      },
+    })
+  } catch (e) {
+    throw new GalatApi('Tidak dapat terhubung ke server. Periksa koneksi internet Anda.', 0, e)
+  }
   if (resp.status === 204) return undefined as T
-  const isi = (await resp.json()) as { success: boolean; data: T; message: string | null }
-  if (!resp.ok || !isi.success) {
-    throw new Error(isi.message ?? `Gagal (${resp.status})`)
+  // Balasan non-JSON (mis. 429/502 dari proxy atau tunnel) tetap jadi pesan yang jelas.
+  let isi: { success: boolean; data: T; message: string | null } | null = null
+  try {
+    isi = (await resp.json()) as { success: boolean; data: T; message: string | null }
+  } catch {
+    isi = null
+  }
+  if (!resp.ok || !isi || !isi.success) {
+    // Pesan server (4xx) sudah berbahasa Indonesia dan spesifik: 402 limit paket,
+    // 403 pendaftaran tertutup, 429 terlalu sering. Tanpa pesan → pesan baku per status.
+    const galat = galatDariStatus(resp.status, isi)
+    throw resp.status < 500 && isi?.message ? new GalatApi(isi.message, resp.status, isi) : galat
   }
   return isi.data
 }
@@ -488,6 +503,143 @@ export interface KlienOauth {
   dibuat_pada: number
   dicabut_pada: number | null
   token: TokenOauth[]
+}
+
+/** Paket langganan (seed: Starter, Pro, …). */
+export interface PaketInfo {
+  id: number
+  nama: string
+  harga_bulanan?: number | null
+  limit_nomor: number
+  limit_anggota: number
+  limit_ai_per_bulan: number
+  limit_dokumen: number
+  limit_grup: number
+}
+
+/** Ringkasan paket + pemakaian satu usaha (`GET /api/usaha/{id}/pemakaian`). */
+export interface RingkasanPemakaian {
+  usaha_id: number
+  status_tenant: string
+  mode_terbatas: boolean
+  alasan_terbatas: string | null
+  paket: (PaketInfo & { aktif?: boolean }) | null
+  periode: string
+  pemakaian: {
+    pesan_masuk: number
+    pesan_keluar: number
+    panggilan_ai: number
+    token_ai: number
+    nomor: number
+    anggota: number
+    dokumen: number
+    grup: number
+  }
+  sisa_ai: number | null
+  trial_berakhir_pada: number | null
+  langganan_berakhir_pada: number | null
+}
+
+/** Baris tenant di panel platform (`GET /api/platform/tenant`). */
+export interface TenantPlatform extends RingkasanPemakaian {
+  nama: string
+  slug: string
+  aktif: boolean
+  owner: string[]
+  /** Hanya pada `/api/platform/jatuh-tempo`. */
+  berakhir_pada?: number
+  sisa_hari?: number
+  nomor_terhubung?: number
+  nomor_aktif?: number
+  wa_terverifikasi?: boolean
+}
+
+/** KPI satu layar superadmin (`GET /api/platform/ringkasan`). */
+export interface RingkasanPlatform {
+  waktu_server: number
+  periode: string
+  pengguna: {
+    total: number
+    superadmin: number
+    belum_punya_usaha: number
+    menunggu_persetujuan: number
+    ditangguhkan: number
+    baru_7_hari: number
+  }
+  tenant: {
+    total: number
+    trial_aktif: number
+    aktif: number
+    tunggakan: number
+    ditangguhkan: number
+    mode_terbatas: number
+    jatuh_tempo_30_hari: number
+    wa_terverifikasi: number
+  }
+  keuangan: {
+    mrr_diketahui: number
+    tenant_aktif_tanpa_harga: number
+    paket_tanpa_harga: number
+    invoice_terbit: number
+    invoice_terbit_jumlah: number
+    invoice_terbit_tanpa_jumlah: number
+    invoice_lunas_total: number
+    invoice_lunas_jumlah: number
+  }
+  operasional: {
+    nomor_total: number
+    nomor_terhubung: number
+    nomor_aktif: number
+    tiket_terbuka: number
+    pesan_masuk_bulan_ini: number
+    pesan_keluar_bulan_ini: number
+    panggilan_ai_bulan_ini: number
+  }
+  sistem: { mode_pendaftaran: string; allowlist: number }
+}
+
+/** Baris pengguna terdaftar di panel platform (`GET /api/platform/pengguna`). */
+export interface PenggunaPlatform {
+  id: number
+  nama: string
+  email: string
+  status: string
+  superadmin_platform: boolean
+  usaha: { usaha_id: number; nama: string | null; peran: string; status: string }[]
+  terdaftar_pada: number
+}
+
+export interface SetelanPendaftaran {
+  mode: 'undangan' | 'terbuka'
+  email_diizinkan: string[]
+}
+
+export interface AnggotaTim {
+  user_id: number
+  nama: string | null
+  email: string | null
+  peran: 'owner' | 'admin' | 'staf'
+  status: string
+}
+
+export interface UndanganTim {
+  id: number
+  email: string
+  peran: string
+  kedaluwarsa_pada: number
+  jumlah_kirim?: number
+  status?: string
+}
+
+export interface BarisAudit {
+  id: number
+  waktu: number
+  aktor_email: string | null
+  usaha_id: number | null
+  aksi: string
+  objek_jenis: string | null
+  objek_id: number | null
+  metadata: Record<string, unknown> | null
 }
 
 export interface PermintaanOauth {

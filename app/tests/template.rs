@@ -4,7 +4,7 @@ use app::models::{Pengaturan, TemplatePesan, Usaha, User};
 
 #[laravel::test]
 async fn crud_penuh_mode_satu(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     // usaha_id kosong di mode satu → usaha Utama.
     let r = app
         .post("/api/template")
@@ -42,7 +42,7 @@ async fn crud_penuh_mode_satu(app: Application) {
 
 #[laravel::test]
 async fn nama_ganda_satu_usaha_422(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let body = serde_json::json!({ "nama": "promo", "isi": "Isi promo" });
     app.post("/api/template")
         .acting_as(&user)
@@ -61,7 +61,7 @@ async fn nama_ganda_satu_usaha_422(app: Application) {
 /// DELETE kini menghapus permanen (bukan soft-delete).
 #[laravel::test]
 async fn nama_template_nonaktif_boleh_dipakai_ulang(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let body = serde_json::json!({ "nama": "promo", "isi": "Isi promo" });
     app.post("/api/template")
         .acting_as(&user)
@@ -82,7 +82,7 @@ async fn nama_template_nonaktif_boleh_dipakai_ulang(app: Application) {
 
 #[laravel::test]
 async fn usaha_tidak_ada_422(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     Pengaturan::simpan("mode_usaha", "multi").await.unwrap();
     app.post("/api/template")
         .acting_as(&user)
@@ -93,7 +93,7 @@ async fn usaha_tidak_ada_422(app: Application) {
 
 #[laravel::test]
 async fn render_parameter(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     app.post("/api/template")
         .acting_as(&user)
         .json(serde_json::json!({ "nama": "t", "isi": "Halo {{1}}, pesanan {{2}} siap." }))

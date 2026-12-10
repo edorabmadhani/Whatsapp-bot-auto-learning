@@ -78,7 +78,7 @@ async fn seed() {
 
 #[laravel::test]
 async fn ringkasan_api_hitungan_batas_wib(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     seed().await;
     let resp = app.get("/api/ringkasan").acting_as(&user).await;
     resp.assert_ok()

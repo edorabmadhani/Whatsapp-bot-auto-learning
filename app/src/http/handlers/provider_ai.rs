@@ -7,7 +7,30 @@ use serde_json::json;
 use crate::http::balasan;
 use crate::http::daftar::{ParamDaftar, bungkus};
 use crate::http::handlers::usaha::wajib_login;
+use crate::http::tenant::{Akses, PeranTenant};
 use crate::models::{ProviderAi, User, samarkan};
+use crate::akses_login;
+
+/// Provider platform (usaha_id NULL) dilihat tenant sebagai pilihan
+/// berkuota: tanpa kunci, token, URL, atau akun apa pun.
+fn ringkasan_untuk(akses: &Akses, p: &ProviderAi) -> serde_json::Value {
+    if p.usaha_id.is_none() && !akses.platform {
+        return json!({
+            "id": p.id,
+            "nama": p.nama,
+            "usaha_id": null,
+            "platform": true,
+            "jenis_preset": p.jenis_preset,
+            "preset_label": p.jenis_preset.as_deref().map(crate::ai::label_preset),
+            "daftar_model": p.daftar_model_vec(),
+            "aktif": p.aktif,
+            "bisa_chat": crate::ai::bisa_chat_provider(p),
+        });
+    }
+    let mut v = ringkasan(p);
+    v["usaha_id"] = json!(p.usaha_id);
+    v
+}
 
 pub fn ringkasan(p: &ProviderAi) -> serde_json::Value {
     let preset = p.jenis_preset.as_deref().unwrap_or("");
@@ -44,10 +67,16 @@ pub fn ringkasan(p: &ProviderAi) -> serde_json::Value {
 }
 
 pub async fn index(auth: Auth<User>, Query(param): Query<ParamDaftar>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
+    // Milik tenant (BYOK) + provider platform berkuota (usaha_id NULL).
     let mut q = ProviderAi::query();
+    if let Some(ids) = akses.ids(PeranTenant::Staf) {
+        let mut f = ProviderAi::usaha_id.is_null();
+        for id in ids {
+            f = f | ProviderAi::usaha_id.eq(id);
+        }
+        q = q.filter(f);
+    }
     if let Some(c) = param.cari.as_deref().filter(|s| !s.trim().is_empty()) {
         q = q.filter(ProviderAi::nama.contains(c.to_owned()));
     }
@@ -63,7 +92,7 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamDaftar>) -> Respon
         .await
     {
         Ok(semua) => {
-            let items: Vec<_> = semua.iter().map(ringkasan).collect();
+            let items: Vec<_> = semua.iter().map(|p| ringkasan_untuk(&akses, p)).collect();
             bungkus(items, total, &param).into_response()
         }
         Err(_) => balasan::galat(500, "Provider AI tidak bisa dibaca"),
@@ -71,12 +100,12 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamDaftar>) -> Respon
 }
 
 pub async fn show(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     match ProviderAi::find(id).await {
-        Ok(Some(p)) => balasan::ok(ringkasan(&p)).into_response(),
-        Ok(None) => balasan::galat(404, "Provider AI tidak ditemukan"),
+        Ok(Some(p)) if p.usaha_id.is_none() || akses.boleh_opt(p.usaha_id, PeranTenant::Staf) => {
+            balasan::ok(ringkasan_untuk(&akses, &p)).into_response()
+        }
+        Ok(_) => balasan::galat(404, "Provider AI tidak ditemukan"),
         Err(_) => balasan::galat(500, "Provider AI tidak bisa dibaca"),
     }
 }
@@ -91,6 +120,9 @@ pub struct SimpanProvider {
     pub base_url: Option<String>,
     pub api_key: Option<String>,
     pub aktif: Option<bool>,
+    /// Tenant pemilik provider (BYOK). Superadmin platform boleh kosong =
+    /// provider platform berkuota.
+    pub usaha_id: Option<u64>,
 }
 
 fn validasi(input: &SimpanProvider) -> Result<(String, Option<String>), Response> {
@@ -120,15 +152,30 @@ fn validasi(input: &SimpanProvider) -> Result<(String, Option<String>), Response
 }
 
 pub async fn store(auth: Auth<User>, Valid(input): Valid<SimpanProvider>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
+    let usaha_id = match input.usaha_id {
+        Some(id) => {
+            if let Err(r) = akses.wajib(id, PeranTenant::Admin) {
+                return r;
+            }
+            Some(id)
+        }
+        None if akses.platform => None,
+        None => match akses.ids(PeranTenant::Admin).as_deref() {
+            Some([satu]) => Some(*satu),
+            _ => return balasan::galat(422, "usaha_id wajib diisi"),
+        },
+    };
     let (metode, preset) = match validasi(&input) {
         Ok(v) => v,
         Err(r) => return r,
     };
+    if let Err(d) = crate::kuota::pastikan_aktif_opt(usaha_id).await {
+        return balasan::galat(402, &d.0);
+    }
     let api_key = input.api_key.as_deref().filter(|s| !s.is_empty());
     match create!(ProviderAi {
+        usaha_id: usaha_id,
         nama: input.nama.trim(),
         metode_auth: metode.as_str(),
         jenis_preset: preset.as_deref(),
@@ -140,7 +187,10 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<SimpanProvider>) -> Res
     })
     .await
     {
-        Ok(p) => (StatusCode::CREATED, balasan::ok(ringkasan(&p))).into_response(),
+        Ok(p) => {
+            crate::audit::catat(&akses, "provider_ai.buat", p.usaha_id, Some(("provider_ai", p.id)), None).await;
+            (StatusCode::CREATED, balasan::ok(ringkasan(&p))).into_response()
+        }
         Err(_) => balasan::galat(500, "Provider AI tidak bisa disimpan"),
     }
 }
@@ -157,14 +207,15 @@ pub struct UbahProvider {
 }
 
 pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<UbahProvider>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let mut p = match ProviderAi::find(id).await {
-        Ok(Some(p)) => p,
-        Ok(None) => return balasan::galat(404, "Provider AI tidak ditemukan"),
+        Ok(Some(p)) if akses.boleh_opt(p.usaha_id, PeranTenant::Admin) => p,
+        Ok(_) => return balasan::galat(404, "Provider AI tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Provider AI tidak bisa dibaca"),
     };
+    if input.api_key.as_deref().is_some_and(|s| !s.is_empty()) {
+        crate::audit::catat(&akses, "provider_ai.ganti_kunci", p.usaha_id, Some(("provider_ai", p.id)), None).await;
+    }
     if let Some(nama) = input.nama.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         if update!(p { nama: nama }).await.is_err() {
             return balasan::galat(500, "Provider AI tidak bisa disimpan");
@@ -208,14 +259,13 @@ pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Val
 }
 
 pub async fn destroy(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let p = match ProviderAi::find(id).await {
-        Ok(Some(p)) => p,
-        Ok(None) => return balasan::galat(404, "Provider AI tidak ditemukan"),
+        Ok(Some(p)) if akses.boleh_opt(p.usaha_id, PeranTenant::Admin) => p,
+        Ok(_) => return balasan::galat(404, "Provider AI tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Provider AI tidak bisa dibaca"),
     };
+    crate::audit::catat(&akses, "provider_ai.hapus", p.usaha_id, Some(("provider_ai", p.id)), None).await;
     // HAPUS permanen (baris + token OAuth hilang; fungsi_ai.provider_ai_id
     // null_on_delete, jejak_provider cascade). Menonaktifkan adalah aksi
     // terpisah lewat PATCH { aktif: false } — jangan dicampur (temuan
@@ -226,13 +276,24 @@ pub async fn destroy(auth: Auth<User>, Params(id): Params<u64>) -> Response {
     }
 }
 
+/// Provider untuk aksi yang memakai kunci/token (deteksi, tes, OAuth):
+/// hanya pemilik tenant (Admin) atau superadmin platform. Panggilan keluar
+/// ke vendor AI juga dibatasi lajunya per pengguna.
 async fn cari(auth: &Auth<User>, id: u64) -> Result<ProviderAi, Response> {
-    wajib_login(auth).await?;
-    match ProviderAi::find(id).await {
-        Ok(Some(p)) => Ok(p),
-        Ok(None) => Err(balasan::galat(404, "Provider AI tidak ditemukan")),
-        Err(_) => Err(balasan::galat(500, "Provider AI tidak bisa dibaca")),
+    let akses = crate::http::tenant::akses(auth).await?;
+    let p = match ProviderAi::find(id).await {
+        Ok(Some(p)) if akses.boleh_opt(p.usaha_id, PeranTenant::Admin) => p,
+        Ok(_) => return Err(balasan::galat(404, "Provider AI tidak ditemukan")),
+        Err(_) => return Err(balasan::galat(500, "Provider AI tidak bisa dibaca")),
+    };
+    if !crate::batas::izinkan(
+        &format!("ai_panel:{}", akses.user.email),
+        crate::batas::bawaan::AI.0,
+        crate::batas::bawaan::AI.1,
+    ) {
+        return Err(balasan::galat(429, "Terlalu banyak permintaan ke provider AI; tunggu sebentar"));
     }
+    Ok(p)
 }
 
 /// Simpan hasil deteksi model ke baris provider agar daftar model

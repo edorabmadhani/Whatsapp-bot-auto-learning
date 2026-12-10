@@ -577,7 +577,7 @@ async fn semua_provider_tidak_mampu_galat_eksplisit(app: Application) {
 
 #[laravel::test]
 async fn fungsi_ai_tolak_provider_tanpa_transport_dan_tampilkan_peringatan(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let anti = create!(ProviderAi {
         nama: "Antigravity Langganan",
         metode_auth: "oauth",
@@ -595,8 +595,10 @@ async fn fungsi_ai_tolak_provider_tanpa_transport_dan_tampilkan_peringatan(app: 
         .await;
     tolak.assert_status(422);
     // Penugasan lama (dibuat langsung di DB) tampil dengan peringatan.
+    let utama = app::models::Usaha::utama().await.unwrap();
     create!(FungsiAi {
         fungsi: "juri",
+        usaha_id: Some(utama.id),
         provider_ai_id: Some(anti.id),
         model: Some("gemini-x"),
         dibuat_pada: laravel::now(),

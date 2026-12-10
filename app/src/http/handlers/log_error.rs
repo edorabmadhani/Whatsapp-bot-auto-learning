@@ -6,8 +6,9 @@ use serde_json::{Value, json};
 
 use crate::http::balasan;
 use crate::http::daftar::{ParamDaftar, bungkus};
-use crate::http::handlers::usaha::wajib_login;
+use crate::http::tenant::PeranTenant;
 use crate::models::{LogError, User};
+use crate::{akses_login, saring_tenant};
 
 #[laravel::query]
 pub struct ParamLogError {
@@ -40,9 +41,7 @@ fn ke_json(l: &LogError) -> Value {
 /// GET /api/log-error — daftar tersaring (level/sumber/rentang waktu/
 /// pencarian teks/belum dibaca) + paginasi standar panel.
 pub async fn index(auth: Auth<User>, Query(param): Query<ParamLogError>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let daftar = ParamDaftar {
         halaman: param.halaman,
         per_halaman: param.per_halaman,
@@ -50,7 +49,7 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamLogError>) -> Resp
         urut: None,
         termasuk_nonaktif: None,
     };
-    let mut q = LogError::query();
+    let mut q = saring_tenant!(LogError::query(), LogError::usaha_id, &akses);
     if let Some(l) = param.level.as_deref().filter(|s| !s.is_empty()) {
         q = q.filter(LogError::level.eq(l.to_owned()));
     }
@@ -99,20 +98,19 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamLogError>) -> Resp
 
 /// GET /api/log-error/ringkasan — hitungan untuk lencana navigasi panel.
 pub async fn ringkasan(auth: Auth<User>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    let belum = LogError::query()
+    let akses = akses_login!(auth);
+    let dasar = || saring_tenant!(LogError::query(), LogError::usaha_id, &akses);
+    let belum = dasar()
         .filter(LogError::sudah_dibaca.eq(false))
         .count()
         .await
         .unwrap_or(0);
-    let error_belum = LogError::query()
+    let error_belum = dasar()
         .filter(LogError::sudah_dibaca.eq(false) & LogError::level.eq("error"))
         .count()
         .await
         .unwrap_or(0);
-    let total = LogError::query().count().await.unwrap_or(0);
+    let total = dasar().count().await.unwrap_or(0);
     balasan::ok(json!({
         "belum_dibaca": belum,
         "error_belum_dibaca": error_belum,
@@ -123,12 +121,10 @@ pub async fn ringkasan(auth: Auth<User>) -> Response {
 
 /// GET /api/log-error/{id}
 pub async fn show(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     match LogError::find(id).await {
-        Ok(Some(l)) => balasan::ok(ke_json(&l)).into_response(),
-        Ok(None) => balasan::galat(404, "Log error tidak ditemukan"),
+        Ok(Some(l)) if akses.boleh_opt(l.usaha_id, PeranTenant::Staf) => balasan::ok(ke_json(&l)).into_response(),
+        Ok(_) => balasan::galat(404, "Log error tidak ditemukan"),
         Err(_) => balasan::galat(500, "Log error tidak bisa dibaca"),
     }
 }
@@ -143,12 +139,10 @@ pub struct MintaTandai {
 /// POST /api/log-error/tandai-dibaca — massal per ids, atau semua
 /// (`semua: true`). Mengembalikan jumlah yang ditandai.
 pub async fn tandai_dibaca(auth: Auth<User>, Valid(input): Valid<MintaTandai>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let mut sasaran: Vec<LogError> = Vec::new();
     if input.semua == Some(true) {
-        match LogError::query()
+        match saring_tenant!(LogError::query(), LogError::usaha_id, &akses)
             .filter(LogError::sudah_dibaca.eq(false))
             .limit(100_000)
             .get()
@@ -160,7 +154,7 @@ pub async fn tandai_dibaca(auth: Auth<User>, Valid(input): Valid<MintaTandai>) -
     } else if let Some(ids) = input.ids.as_ref().filter(|v| !v.is_empty()) {
         for id in ids {
             if let Ok(Some(l)) = LogError::find(*id).await {
-                if !l.sudah_dibaca {
+                if !l.sudah_dibaca && akses.boleh_opt(l.usaha_id, PeranTenant::Staf) {
                     sasaran.push(l);
                 }
             }
@@ -179,12 +173,10 @@ pub async fn tandai_dibaca(auth: Auth<User>, Valid(input): Valid<MintaTandai>) -
 
 /// DELETE /api/log-error/{id} — hapus permanen satu baris.
 pub async fn destroy(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let l = match LogError::find(id).await {
-        Ok(Some(l)) => l,
-        Ok(None) => return balasan::galat(404, "Log error tidak ditemukan"),
+        Ok(Some(l)) if akses.boleh_opt(l.usaha_id, PeranTenant::Admin) => l,
+        Ok(_) => return balasan::galat(404, "Log error tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Log error tidak bisa dibaca"),
     };
     match l.delete().await {
@@ -206,10 +198,8 @@ pub struct MintaBersihkan {
 /// (`semua: true`) atau yang lebih tua dari `lebih_dari_hari` hari
 /// (bawaan 30). Tanpa salah satu penanda itu ditolak 422.
 pub async fn bersihkan(auth: Auth<User>, Valid(input): Valid<MintaBersihkan>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    let mut q = LogError::query();
+    let akses = akses_login!(auth);
+    let mut q = saring_tenant!(LogError::query(), LogError::usaha_id, &akses);
     if input.semua == Some(true) {
         // Tanpa saringan: semua baris.
     } else if let Some(hari) = input.lebih_dari_hari.filter(|h| *h >= 1) {

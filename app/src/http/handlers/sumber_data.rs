@@ -7,8 +7,9 @@ use serde_json::json;
 use crate::http::balasan;
 use crate::http::daftar::bungkus;
 use crate::http::handlers::bank::ParamBank;
-use crate::http::handlers::usaha::wajib_login;
+use crate::http::tenant::PeranTenant;
 use crate::models::{SumberData, Usaha, User, samarkan};
+use crate::{akses_login, saring_tenant};
 
 fn ringkasan(s: &SumberData) -> serde_json::Value {
     json!({
@@ -19,9 +20,7 @@ fn ringkasan(s: &SumberData) -> serde_json::Value {
 }
 
 pub async fn index(auth: Auth<User>, Query(param): Query<ParamBank>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let daftar = crate::http::daftar::ParamDaftar {
         halaman: param.halaman,
         per_halaman: param.per_halaman,
@@ -29,8 +28,11 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamBank>) -> Response
         urut: param.urut.clone(),
         termasuk_nonaktif: None,
     };
-    let mut q = SumberData::query();
+    let mut q = saring_tenant!(SumberData::query(), SumberData::usaha_id, &akses);
     if let Some(uid) = param.usaha_id {
+        if let Err(r) = akses.wajib(uid, PeranTenant::Staf) {
+            return r;
+        }
         q = q.filter(SumberData::usaha_id.eq(uid));
     }
     if let Some(c) = param.cari.as_deref().filter(|s| !s.trim().is_empty()) {
@@ -70,16 +72,22 @@ pub struct SimpanSumber {
 }
 
 pub async fn store(auth: Auth<User>, Valid(input): Valid<SimpanSumber>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let jenis = input.jenis.clone().unwrap_or_else(|| "http".to_owned());
     if jenis != "mcp" && jenis != "http" {
         return balasan::galat(422, "jenis harus mcp atau http");
     }
+    if let Err(r) = akses.wajib(input.usaha_id, PeranTenant::Admin) {
+        return r;
+    }
+    if !akses.platform {
+        if let Err(e) = crate::batas::url_publik(&input.url) {
+            return balasan::galat(422, e);
+        }
+    }
     match Usaha::find(input.usaha_id).await {
         Ok(Some(_)) => {}
-        Ok(None) => return balasan::galat(422, "usaha_id tidak ditemukan"),
+        Ok(None) => return balasan::galat(404, "Tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Sumber data tidak bisa disimpan"),
     }
     match create!(SumberData {
@@ -109,14 +117,22 @@ pub struct UbahSumber {
 }
 
 pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<UbahSumber>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let mut s = match SumberData::find(id).await {
         Ok(Some(s)) => s,
         Ok(None) => return balasan::galat(404, "Sumber data tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Sumber data tidak bisa dibaca"),
     };
+    if !akses.boleh(s.usaha_id, PeranTenant::Admin) {
+        return balasan::galat(404, "Sumber data tidak ditemukan");
+    }
+    if !akses.platform {
+        if let Some(u) = input.url.as_deref().map(str::trim).filter(|x| !x.is_empty()) {
+            if let Err(e) = crate::batas::url_publik(u) {
+                return balasan::galat(422, e);
+            }
+        }
+    }
     if let Some(v) = input.nama.as_deref().map(str::trim).filter(|x| !x.is_empty()) {
         if update!(s { nama: v }).await.is_err() {
             return balasan::galat(500, "Sumber data tidak bisa disimpan");
@@ -149,14 +165,15 @@ pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Val
 }
 
 pub async fn destroy(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let s = match SumberData::find(id).await {
         Ok(Some(s)) => s,
         Ok(None) => return balasan::galat(404, "Sumber data tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Sumber data tidak bisa dibaca"),
     };
+    if !akses.boleh(s.usaha_id, PeranTenant::Admin) {
+        return balasan::galat(404, "Sumber data tidak ditemukan");
+    }
     // HAPUS permanen. Menonaktifkan lewat PATCH { aktif: false }.
     match s.delete().await {
         Ok(_) => StatusCode::NO_CONTENT.into_response(),

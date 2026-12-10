@@ -6,9 +6,10 @@ use serde_json::json;
 
 use crate::http::balasan;
 use crate::http::daftar::bungkus;
-use crate::http::handlers::usaha::wajib_login;
+use crate::http::tenant::{Akses, PeranTenant};
 use crate::latihan::JalankanLatihan;
 use crate::models::{BankJawaban, PesanLatihan, SesiLatihan, Usaha, User, UsulanBank};
+use crate::{akses_login, saring_tenant};
 
 fn ringkasan_sesi(s: &SesiLatihan) -> serde_json::Value {
     json!({
@@ -39,9 +40,7 @@ pub struct ParamLatihan {
 }
 
 pub async fn index(auth: Auth<User>, Query(param): Query<ParamLatihan>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let daftar = crate::http::daftar::ParamDaftar {
         halaman: param.halaman,
         per_halaman: param.per_halaman,
@@ -49,7 +48,7 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamLatihan>) -> Respo
         urut: param.urut.clone(),
         termasuk_nonaktif: None,
     };
-    let mut q = SesiLatihan::query();
+    let mut q = saring_tenant!(SesiLatihan::query(), SesiLatihan::usaha_id, &akses);
     if let Some(uid) = param.usaha_id {
         q = q.filter(SesiLatihan::usaha_id.eq(uid));
     }
@@ -90,11 +89,19 @@ pub struct MulaiLatihan {
 }
 
 pub async fn store(auth: Auth<User>, Valid(input): Valid<MulaiLatihan>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    let akses = akses_login!(auth);
+    if let Err(r) = akses.wajib(input.usaha_id, PeranTenant::Admin) {
         return r;
     }
     if input.mode != "latihan" && input.mode != "ujian" {
         return balasan::galat(422, "mode harus latihan atau ujian");
+    }
+    if let Err(k) = crate::kuota::pastikan_aktif(input.usaha_id).await {
+        return balasan::galat(402, &k.0);
+    }
+    let (maks, jendela) = crate::batas::bawaan::AI;
+    if !crate::batas::izinkan(&format!("ai_latihan:{}", input.usaha_id), maks, jendela) {
+        return balasan::galat(429, "Terlalu banyak sesi latihan — coba lagi sebentar lagi");
     }
     let jumlah = input.jumlah_giliran.unwrap_or(5);
     if !(1..=10).contains(&jumlah) {
@@ -124,12 +131,10 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<MulaiLatihan>) -> Respo
 }
 
 pub async fn show(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let sesi = match SesiLatihan::find(id).await {
-        Ok(Some(s)) => s,
-        Ok(None) => return balasan::galat(404, "Sesi latihan tidak ditemukan"),
+        Ok(Some(s)) if akses.boleh(s.usaha_id, PeranTenant::Staf) => s,
+        Ok(_) => return balasan::galat(404, "Sesi latihan tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Sesi latihan tidak bisa dibaca"),
     };
     let pesan = PesanLatihan::query()
@@ -158,7 +163,12 @@ pub async fn show(auth: Auth<User>, Params(id): Params<u64>) -> Response {
     balasan::ok(data).into_response()
 }
 
-async fn ambil_usulan(sesi_id: u64, usulan_id: u64) -> Result<UsulanBank, Response> {
+async fn ambil_usulan(akses: &Akses, sesi_id: u64, usulan_id: u64) -> Result<UsulanBank, Response> {
+    match SesiLatihan::find(sesi_id).await {
+        Ok(Some(s)) if akses.boleh(s.usaha_id, PeranTenant::Admin) => {}
+        Ok(_) => return Err(balasan::galat(404, "Usulan tidak ditemukan")),
+        Err(_) => return Err(balasan::galat(500, "Usulan tidak bisa dibaca")),
+    }
     match UsulanBank::find(usulan_id).await {
         Ok(Some(u)) if u.sesi_id == sesi_id => Ok(u),
         Ok(_) => Err(balasan::galat(404, "Usulan tidak ditemukan")),
@@ -167,10 +177,8 @@ async fn ambil_usulan(sesi_id: u64, usulan_id: u64) -> Result<UsulanBank, Respon
 }
 
 pub async fn setujui(auth: Auth<User>, Params((sesi_id, usulan_id)): Params<(u64, u64)>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    let mut usulan = match ambil_usulan(sesi_id, usulan_id).await {
+    let akses = akses_login!(auth);
+    let mut usulan = match ambil_usulan(&akses, sesi_id, usulan_id).await {
         Ok(u) => u,
         Err(r) => return r,
     };
@@ -208,10 +216,8 @@ pub async fn setujui(auth: Auth<User>, Params((sesi_id, usulan_id)): Params<(u64
 }
 
 pub async fn tolak(auth: Auth<User>, Params((sesi_id, usulan_id)): Params<(u64, u64)>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    let mut usulan = match ambil_usulan(sesi_id, usulan_id).await {
+    let akses = akses_login!(auth);
+    let mut usulan = match ambil_usulan(&akses, sesi_id, usulan_id).await {
         Ok(u) => u,
         Err(r) => return r,
     };

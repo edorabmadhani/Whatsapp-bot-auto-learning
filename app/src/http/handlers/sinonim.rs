@@ -6,8 +6,9 @@ use serde_json::json;
 
 use crate::http::balasan;
 use crate::http::daftar::bungkus;
-use crate::http::handlers::usaha::wajib_login;
+use crate::http::tenant::{Akses, PeranTenant};
 use crate::models::{BankJawaban, GrupSinonim, KataKamus, PertanyaanTakTerjawab, Usaha, User, UsulanSinonim};
+use crate::{akses_login, saring_tenant};
 use crate::pengetahuan::{self, sinonim as teks};
 
 pub fn ringkasan_grup(g: &GrupSinonim) -> serde_json::Value {
@@ -48,8 +49,11 @@ pub struct ParamSinonim {
 }
 
 pub async fn index(auth: Auth<User>, Query(param): Query<ParamSinonim>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
+    let akses = akses_login!(auth);
+    if let Some(uid) = param.usaha_id {
+        if let Err(r) = akses.wajib(uid, PeranTenant::Staf) {
+            return r;
+        }
     }
     pengetahuan::pastikan_kamus_dasar().await;
     let mut semua = GrupSinonim::query()
@@ -85,13 +89,17 @@ pub struct SimpanGrup {
 }
 
 pub async fn store(auth: Auth<User>, Valid(input): Valid<SimpanGrup>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    let akses = akses_login!(auth);
+    if let Err(r) = akses.wajib(input.usaha_id, PeranTenant::Admin) {
         return r;
     }
     match Usaha::find(input.usaha_id).await {
         Ok(Some(_)) => {}
         Ok(None) => return balasan::galat(422, "usaha_id tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Grup sinonim tidak bisa disimpan"),
+    }
+    if let Err(k) = crate::kuota::pastikan_aktif(input.usaha_id).await {
+        return balasan::galat(402, &k.0);
     }
     let kata = bersihkan_kata(&input.kata);
     if kata.len() < 2 {
@@ -136,25 +144,21 @@ pub struct UbahGrup {
     pub aktif: Option<bool>,
 }
 
-async fn ambil_grup_terkunci(id: u64) -> Result<GrupSinonim, Response> {
+async fn ambil_grup_terkunci(akses: &Akses, id: u64) -> Result<GrupSinonim, Response> {
     match GrupSinonim::find(id).await {
-        Ok(Some(g)) => {
-            if g.usaha_id.is_none() {
-                Err(balasan::galat(403, "Kamus dasar terkunci dan tidak bisa diubah"))
-            } else {
-                Ok(g)
-            }
-        }
+        Ok(Some(g)) => match g.usaha_id {
+            None => Err(balasan::galat(403, "Kamus dasar terkunci dan tidak bisa diubah")),
+            Some(uid) if akses.boleh(uid, PeranTenant::Admin) => Ok(g),
+            Some(_) => Err(balasan::galat(404, "Grup sinonim tidak ditemukan")),
+        },
         Ok(None) => Err(balasan::galat(404, "Grup sinonim tidak ditemukan")),
         Err(_) => Err(balasan::galat(500, "Grup sinonim tidak bisa dibaca")),
     }
 }
 
 pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<UbahGrup>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    let mut g = match ambil_grup_terkunci(id).await {
+    let akses = akses_login!(auth);
+    let mut g = match ambil_grup_terkunci(&akses, id).await {
         Ok(g) => g,
         Err(r) => return r,
     };
@@ -200,10 +204,8 @@ pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Val
 }
 
 pub async fn destroy(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    let g = match ambil_grup_terkunci(id).await {
+    let akses = akses_login!(auth);
+    let g = match ambil_grup_terkunci(&akses, id).await {
         Ok(g) => g,
         Err(r) => return r,
     };
@@ -231,12 +233,17 @@ pub struct CariSinonim {
 }
 
 pub async fn cari(auth: Auth<User>, Valid(input): Valid<CariSinonim>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    let akses = akses_login!(auth);
+    if let Err(r) = akses.wajib(input.usaha_id, PeranTenant::Staf) {
         return r;
     }
     let mut kandidat = pengetahuan::kandidat_lokal(input.usaha_id, &input.kata).await;
     let mut catatan_ai: Option<String> = None;
     if input.pakai_ai.unwrap_or(false) {
+        let (maks, jendela) = crate::batas::bawaan::AI;
+        if !crate::batas::izinkan(&format!("ai_sinonim:{}", input.usaha_id), maks, jendela) {
+            return balasan::galat(429, "Terlalu banyak permintaan AI — coba lagi sebentar lagi");
+        }
         match pengetahuan::kandidat_ai(input.usaha_id, &input.kata).await {
             Ok(daftar) => {
                 let frasa_kata = teks::frasa(&input.kata);
@@ -266,9 +273,7 @@ pub struct MintaVarian {
 }
 
 pub async fn varian(auth: Auth<User>, Valid(input): Valid<MintaVarian>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let _akses = akses_login!(auth);
     let daftar = teks::bangkit_varian_typo(input.kata.trim());
     balasan::ok(json!({ "varian": daftar })).into_response()
 }
@@ -284,9 +289,7 @@ pub struct ParamKata {
 }
 
 pub async fn kata(auth: Auth<User>, Query(param): Query<ParamKata>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let daftar = crate::http::daftar::ParamDaftar {
         halaman: param.halaman,
         per_halaman: param.per_halaman,
@@ -297,6 +300,9 @@ pub async fn kata(auth: Auth<User>, Query(param): Query<ParamKata>) -> Response 
     let Some(uid) = param.usaha_id else {
         return balasan::galat(422, "usaha_id wajib diisi");
     };
+    if let Err(r) = akses.wajib(uid, PeranTenant::Staf) {
+        return r;
+    }
     let semua = KataKamus::query()
         .filter(KataKamus::usaha_id.eq(uid))
         .limit(2000)
@@ -335,7 +341,8 @@ pub struct MintaTambang {
 }
 
 pub async fn tambang(auth: Auth<User>, Valid(input): Valid<MintaTambang>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    let akses = akses_login!(auth);
+    if let Err(r) = akses.wajib(input.usaha_id, PeranTenant::Admin) {
         return r;
     }
     match pengetahuan::tambang::tambang_kata(input.usaha_id).await {
@@ -347,8 +354,16 @@ pub async fn tambang(auth: Auth<User>, Valid(input): Valid<MintaTambang>) -> Res
 // ---------- Sapu dokumen (usulan AI massal) ----------
 
 pub async fn sapu(auth: Auth<User>, Valid(input): Valid<MintaTambang>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    let akses = akses_login!(auth);
+    if let Err(r) = akses.wajib(input.usaha_id, PeranTenant::Admin) {
         return r;
+    }
+    if let Err(k) = crate::kuota::pastikan_aktif(input.usaha_id).await {
+        return balasan::galat(402, &k.0);
+    }
+    let (maks, jendela) = crate::batas::bawaan::AI;
+    if !crate::batas::izinkan(&format!("ai_sapu:{}", input.usaha_id), maks, jendela) {
+        return balasan::galat(429, "Terlalu banyak permintaan AI — coba lagi sebentar lagi");
     }
     match pengetahuan::usulan_ai_sapu(input.usaha_id).await {
         Ok(n) => balasan::ok(json!({ "dibuat": n })).into_response(),
@@ -375,9 +390,7 @@ fn ringkasan_tanya(t: &PertanyaanTakTerjawab) -> serde_json::Value {
 }
 
 pub async fn tak_terjawab(auth: Auth<User>, Query(param): Query<ParamTakTerjawab>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let daftar = crate::http::daftar::ParamDaftar {
         halaman: param.halaman,
         per_halaman: param.per_halaman,
@@ -385,7 +398,7 @@ pub async fn tak_terjawab(auth: Auth<User>, Query(param): Query<ParamTakTerjawab
         urut: None,
         termasuk_nonaktif: None,
     };
-    let mut q = PertanyaanTakTerjawab::query();
+    let mut q = saring_tenant!(PertanyaanTakTerjawab::query(), PertanyaanTakTerjawab::usaha_id, &akses);
     if let Some(uid) = param.usaha_id {
         q = q.filter(PertanyaanTakTerjawab::usaha_id.eq(uid));
     }
@@ -427,12 +440,10 @@ pub async fn aksi_tak_terjawab(
     Params(id): Params<u64>,
     Valid(input): Valid<AksiTakTerjawab>,
 ) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let mut t = match PertanyaanTakTerjawab::find(id).await {
-        Ok(Some(t)) => t,
-        Ok(None) => return balasan::galat(404, "Pertanyaan tidak ditemukan"),
+        Ok(Some(t)) if akses.boleh(t.usaha_id, PeranTenant::Admin) => t,
+        Ok(_) => return balasan::galat(404, "Pertanyaan tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Pertanyaan tidak bisa dibaca"),
     };
     let usaha_id = t.usaha_id;
@@ -493,7 +504,7 @@ pub async fn aksi_tak_terjawab(
             let Some(grup_id) = input.grup_id else {
                 return balasan::galat(422, "grup_id wajib untuk aksi petakan");
             };
-            let mut g = match ambil_grup_terkunci(grup_id).await {
+            let mut g = match ambil_grup_terkunci(&akses, grup_id).await {
                 Ok(g) => g,
                 Err(r) => return r,
             };
@@ -559,10 +570,8 @@ pub struct ParamUsulan {
 }
 
 pub async fn usulan(auth: Auth<User>, Query(param): Query<ParamUsulan>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    let mut q = UsulanSinonim::query();
+    let akses = akses_login!(auth);
+    let mut q = saring_tenant!(UsulanSinonim::query(), UsulanSinonim::usaha_id, &akses);
     if let Some(uid) = param.usaha_id {
         q = q.filter(UsulanSinonim::usaha_id.eq(uid));
     }
@@ -577,8 +586,11 @@ pub async fn usulan(auth: Auth<User>, Query(param): Query<ParamUsulan>) -> Respo
     }
 }
 
-async fn ambil_usulan(id: u64) -> Result<UsulanSinonim, Response> {
+async fn ambil_usulan(akses: &Akses, id: u64) -> Result<UsulanSinonim, Response> {
     match UsulanSinonim::find(id).await {
+        Ok(Some(u)) if !akses.boleh(u.usaha_id, PeranTenant::Admin) => {
+            Err(balasan::galat(404, "Usulan tidak ditemukan"))
+        }
         Ok(Some(u)) if u.status == "menunggu" => Ok(u),
         Ok(Some(_)) => Err(balasan::galat(422, "Usulan sudah diputuskan")),
         Ok(None) => Err(balasan::galat(404, "Usulan tidak ditemukan")),
@@ -587,10 +599,8 @@ async fn ambil_usulan(id: u64) -> Result<UsulanSinonim, Response> {
 }
 
 pub async fn setujui_usulan(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    let mut u = match ambil_usulan(id).await {
+    let akses = akses_login!(auth);
+    let mut u = match ambil_usulan(&akses, id).await {
         Ok(u) => u,
         Err(r) => return r,
     };
@@ -615,10 +625,8 @@ pub async fn setujui_usulan(auth: Auth<User>, Params(id): Params<u64>) -> Respon
 }
 
 pub async fn tolak_usulan(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    let mut u = match ambil_usulan(id).await {
+    let akses = akses_login!(auth);
+    let mut u = match ambil_usulan(&akses, id).await {
         Ok(u) => u,
         Err(r) => return r,
     };

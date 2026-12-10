@@ -5,6 +5,7 @@ use laravel::time::Timestamp;
 pub struct LogAutoreply {
     pub id: u64,
     pub percakapan_id: u64,
+    pub usaha_id: Option<u64>,
     pub pesan_id: Option<u64>,
     pub keputusan: String,
     pub alasan: String,

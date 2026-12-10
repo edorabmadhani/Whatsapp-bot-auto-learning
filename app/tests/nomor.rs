@@ -19,7 +19,7 @@ async fn buat_koneksi(app: &Application, user: &User) {
 
 #[laravel::test]
 async fn koneksi_menjadi_nomor_official(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     buat_koneksi(&app, &user).await;
     app.get("/api/nomor")
         .acting_as(&user)
@@ -34,7 +34,7 @@ async fn koneksi_menjadi_nomor_official(app: Application) {
 
 #[laravel::test]
 async fn tempel_ke_usaha(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     Pengaturan::simpan("mode_usaha", "multi").await.unwrap();
     buat_koneksi(&app, &user).await;
     let usaha = {
@@ -74,7 +74,7 @@ async fn nomor_satu(app: &Application, user: &User) -> Nomor {
 
 #[laravel::test]
 async fn multi_usaha_tempel_utama_dan_lepas(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     Pengaturan::simpan("mode_usaha", "multi").await.unwrap();
     let utama = Usaha::utama().await.unwrap();
     let b = buat_usaha_lain(&app, &user, "Barbershop").await;
@@ -126,7 +126,7 @@ async fn multi_usaha_tempel_utama_dan_lepas(app: Application) {
 
 #[laravel::test]
 async fn multi_usaha_validasi_422(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     Pengaturan::simpan("mode_usaha", "multi").await.unwrap();
     let utama = Usaha::utama().await.unwrap();
     let b = buat_usaha_lain(&app, &user, "Barbershop").await;
@@ -156,7 +156,7 @@ async fn multi_usaha_validasi_422(app: Application) {
 
 #[laravel::test]
 async fn usaha_tidak_ada_422(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     buat_koneksi(&app, &user).await;
     app.get("/api/nomor").acting_as(&user).await.assert_ok();
     let n = Nomor::query().get().await.unwrap().into_iter().next().unwrap();
@@ -169,7 +169,7 @@ async fn usaha_tidak_ada_422(app: Application) {
 
 #[laravel::test]
 async fn label_dan_sistem_lama(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     buat_koneksi(&app, &user).await;
     app.get("/api/nomor").acting_as(&user).await.assert_ok();
     let n = Nomor::query().get().await.unwrap().into_iter().next().unwrap();
@@ -190,7 +190,7 @@ async fn label_dan_sistem_lama(app: Application) {
 
 #[laravel::test]
 async fn nomor_baru_nonaktif_dan_sakelar_aktif(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     buat_koneksi(&app, &user).await;
     // Nomor yang muncul dari koneksi mulai nonaktif; status koneksi dan
     // sakelar aktif terekspos sebagai dua field yang berbeda.
@@ -219,7 +219,7 @@ async fn nomor_baru_nonaktif_dan_sakelar_aktif(app: Application) {
 
 #[laravel::test]
 async fn hapus_koneksi_nomor_tetap(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     buat_koneksi(&app, &user).await;
     app.get("/api/nomor").acting_as(&user).await.assert_ok();
     let kid = app::models::KoneksiKirim::query().get().await.unwrap()[0].id;
@@ -241,7 +241,7 @@ async fn sinkron_kirim_tidak_merebut_baris_unofficial(app: Application) {
     // Registrasi ganda: nomor yang sama sudah tertaut unofficial lebih dulu.
     // Sinkronisasi Kirim harus membuat baris official TERPISAH — baris
     // unofficial tidak boleh direbut/diubah jalurnya.
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let un = create!(Nomor {
         nomor: "6281234567890",
         jalur: "unofficial",

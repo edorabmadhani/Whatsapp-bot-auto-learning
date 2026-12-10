@@ -285,7 +285,7 @@ pub async fn pastikan_bisa_ekstrak(dokumen_id: u64) -> Result<DokumenPengetahuan
             dokumen.status
         ));
     }
-    crate::pengetahuan::fungsi_provider("ekstrak").await.map_err(|e| {
+    crate::pengetahuan::fungsi_provider("ekstrak", dokumen.usaha_id).await.map_err(|e| {
         if e.contains("belum diatur") {
             "fungsi ekstrak belum dipasangkan provider — atur dulu di Pengaturan AI".to_owned()
         } else {
@@ -336,7 +336,8 @@ impl EkstrakSumberData {
 /// usulan yang masuk antrean. Err = pesan siap tampil (422).
 pub async fn ekstrak_dokumen(dokumen_id: u64, fokus: Option<&str>) -> Result<usize, String> {
     let dokumen = pastikan_bisa_ekstrak(dokumen_id).await?;
-    let (provider, model) = crate::pengetahuan::fungsi_provider("ekstrak").await?;
+    let (provider, model) = crate::pengetahuan::fungsi_provider("ekstrak", dokumen.usaha_id).await?;
+    crate::kuota::pakai_ai(dokumen.usaha_id, &provider).await?;
     let potongan = PotonganDokumen::query()
         .filter(PotonganDokumen::dokumen_id.eq(dokumen_id))
         .order_by(PotonganDokumen::urutan.asc())

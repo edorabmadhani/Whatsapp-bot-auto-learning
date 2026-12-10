@@ -14,7 +14,7 @@ function TataLetakPengaturan() {
   const { boleh } = useAuth()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
-  if (!boleh('pengaturan.lihat')) return <HalamanTanpaAkses />
+  if (!boleh('platform.kelola')) return <HalamanTanpaAkses />
 
   const aktifSekarang = MENU.find((m) => m.href === pathname)
 

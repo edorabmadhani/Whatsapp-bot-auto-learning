@@ -7,8 +7,9 @@ use std::collections::HashMap;
 use crate::gateway::{GalatGateway, KlienGateway};
 use crate::http::balasan;
 use crate::http::daftar::{ParamDaftar, bungkus};
-use crate::http::handlers::usaha::wajib_login;
+use crate::http::tenant::{Akses, PeranTenant};
 use crate::models::{KoneksiKirim, ModeJalur, Nomor, Pengaturan, Percakapan, Usaha, User, nomor_valid};
+use crate::{akses_login, saring_tenant};
 
 async fn ringkasan(n: &Nomor, usaha_nama: &HashMap<u64, String>) -> serde_json::Value {
     // Panel perlu tahu ini SEBELUM dialog Hapus: nomor berriwayat hanya
@@ -58,21 +59,27 @@ pub async fn peta_usaha() -> HashMap<u64, String> {
         .unwrap_or_default()
 }
 
-/// Selaraskan nomor official dari semua koneksi Kirim (termasuk koneksi lama Rencana 1).
-pub async fn selaraskan() {
+/// Selaraskan nomor official dari koneksi Kirim yang boleh dilihat
+/// pemanggil (`None` = semua; termasuk koneksi lama Rencana 1).
+pub async fn selaraskan(lingkup: Option<&[u64]>) {
     if let Ok(semua) = KoneksiKirim::query().get().await {
         for k in &semua {
-            let _ = Nomor::dari_koneksi(k).await;
+            let boleh = match (lingkup, k.usaha_id) {
+                (None, _) => true,
+                (Some(ids), Some(u)) => ids.contains(&u),
+                (Some(_), None) => false,
+            };
+            if boleh {
+                let _ = Nomor::sinkron_koneksi(k).await;
+            }
         }
     }
 }
 
 pub async fn index(auth: Auth<User>, Query(param): Query<ParamDaftar>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    selaraskan().await;
-    let mut q = Nomor::query();
+    let akses = akses_login!(auth);
+    selaraskan(akses.ids(PeranTenant::Staf).as_deref()).await;
+    let mut q = saring_tenant!(Nomor::query(), Nomor::usaha_id, &akses);
     if let Some(c) = param.cari.as_deref().filter(|s| !s.trim().is_empty()) {
         q = q.filter(Nomor::nomor.contains(c.to_owned()));
     }
@@ -116,12 +123,10 @@ pub struct UbahNomor {
 }
 
 pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<UbahNomor>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let mut n = match Nomor::find(id).await {
-        Ok(Some(n)) => n,
-        Ok(None) => return balasan::galat(404, "Nomor tidak ditemukan"),
+        Ok(Some(n)) if akses.boleh_opt(n.usaha_id, PeranTenant::Admin) => n,
+        Ok(_) => return balasan::galat(404, "Nomor tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Nomor tidak bisa dibaca"),
     };
     // Tempelan usaha: bentuk multi (`usaha_ids`) didahulukan; bentuk
@@ -135,11 +140,18 @@ pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Val
     };
     if let Some((ids, utama)) = tempelan {
         for uid in &ids {
+            // Hanya usaha milik pemanggil; usaha tenant lain = 404.
+            if let Err(r) = akses.wajib(*uid, PeranTenant::Admin) {
+                return r;
+            }
             match Usaha::find(*uid).await {
                 Ok(Some(_)) => {}
                 Ok(None) => return balasan::galat(422, "Usaha tidak ditemukan"),
                 Err(_) => return balasan::galat(500, "Usaha tidak bisa dibaca"),
             }
+        }
+        if ids.is_empty() && !akses.platform {
+            return balasan::galat(422, "Nomor harus tetap terhubung ke minimal satu usaha");
         }
         if let Some(u) = utama {
             if !ids.contains(&u) {
@@ -211,11 +223,39 @@ fn galat_gateway(e: GalatGateway) -> Response {
 #[validate(anyone)]
 pub struct MulaiUnofficial {
     pub nomor: String,
+    /// Usaha pemilik nomor. Wajib untuk tenant (kecuali hanya punya satu
+    /// usaha); superadmin platform boleh mengosongkan (nomor milik platform).
+    pub usaha_id: Option<u64>,
+    /// Persetujuan eksplisit risiko ban jalur unofficial (wajib untuk tenant).
+    pub setuju_risiko_unofficial: Option<bool>,
+}
+
+/// Usaha tujuan nomor baru dari input + hak pemanggil.
+fn usaha_tujuan(akses: &Akses, usaha_id: Option<u64>) -> Result<Option<u64>, Response> {
+    match usaha_id {
+        Some(id) => {
+            akses.wajib(id, PeranTenant::Admin)?;
+            Ok(Some(id))
+        }
+        None if akses.platform => Ok(None),
+        None => match akses.ids(PeranTenant::Admin).as_deref() {
+            Some([satu]) => Ok(Some(*satu)),
+            _ => Err(balasan::galat(422, "usaha_id wajib diisi")),
+        },
+    }
 }
 
 pub async fn mulai_unofficial(auth: Auth<User>, Valid(input): Valid<MulaiUnofficial>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
+    let akses = akses_login!(auth);
+    let usaha_tujuan = match usaha_tujuan(&akses, input.usaha_id) {
+        Ok(u) => u,
+        Err(r) => return r,
+    };
+    if !akses.platform && input.setuju_risiko_unofficial != Some(true) {
+        return balasan::galat(
+            422,
+            "Jalur unofficial berisiko nomor WhatsApp diblokir. Setujui risiko (setuju_risiko_unofficial: true) untuk melanjutkan",
+        );
     }
     let nomor: String = input.nomor.chars().filter(|c| c.is_ascii_digit()).collect();
     if !nomor_valid(&nomor) {
@@ -238,23 +278,56 @@ pub async fn mulai_unofficial(auth: Auth<User>, Valid(input): Valid<MulaiUnoffic
     };
     let mut n = match ada {
         Some(n) => {
+            // Satu nomor pada satu jalur tidak boleh diklaim dua tenant:
+            // baris milik tenant lain / platform ditolak tanpa membocorkan pemiliknya.
+            let milik_sendiri = match n.usaha_id {
+                Some(_) => akses.boleh_opt(n.usaha_id, PeranTenant::Admin),
+                None => akses.platform,
+            };
+            if !milik_sendiri {
+                return balasan::galat(422, "Nomor tidak dapat dipakai (sudah terdaftar)");
+            }
             if n.status == "connected" || n.status == "terhubung" {
                 return balasan::galat(422, "Nomor sudah terhubung");
             }
             n
         }
-        None => match create!(Nomor {
-            nomor: nomor.as_str(),
-            jalur: "unofficial",
-            status: "belum-terhubung",
-            dibuat_pada: laravel::now(),
-        })
-        .await
-        {
-            Ok(n) => n,
-            Err(_) => return balasan::galat(500, "Nomor tidak bisa disimpan"),
-        },
+        None => {
+            if let Some(uid) = usaha_tujuan {
+                if let Err(d) = crate::kuota::cek_nomor(uid).await {
+                    return balasan::galat(402, &d.0);
+                }
+            }
+            match create!(Nomor {
+                nomor: nomor.as_str(),
+                jalur: "unofficial",
+                status: "belum-terhubung",
+                dibuat_pada: laravel::now(),
+            })
+            .await
+            {
+                Ok(mut n) => {
+                    if let Some(uid) = usaha_tujuan {
+                        if n.tetapkan_usaha(&[uid], Some(uid)).await.is_err() {
+                            return balasan::galat(500, "Nomor tidak bisa disimpan");
+                        }
+                    }
+                    n
+                }
+                Err(_) => return balasan::galat(500, "Nomor tidak bisa disimpan"),
+            }
+        }
     };
+    if let Some(uid) = usaha_tujuan {
+        if !akses.platform {
+            if let Ok(Some(mut u)) = Usaha::find(uid).await {
+                if u.risiko_unofficial_disetujui_pada.is_none() {
+                    let _ = update!(u { risiko_unofficial_disetujui_pada: Some(laravel::now()) }).await;
+                }
+            }
+        }
+    }
+    crate::audit::catat(&akses, "nomor.unofficial_mulai", n.usaha_id, Some(("nomor", n.id)), None).await;
 
     match KlienGateway::baru().mulai(&nomor, false).await {
         Ok(s) => {
@@ -278,17 +351,17 @@ pub async fn mulai_unofficial(auth: Auth<User>, Valid(input): Valid<MulaiUnoffic
     }
 }
 
-async fn cari_unofficial(auth: &Auth<User>, nomor: &str) -> Result<Nomor, Response> {
-    wajib_login(auth).await?;
+async fn cari_unofficial(auth: &Auth<User>, nomor: &str, minimum: PeranTenant) -> Result<Nomor, Response> {
+    let akses = crate::http::tenant::akses(auth).await?;
     match Nomor::cari(nomor, "unofficial").await {
-        Ok(Some(n)) => Ok(n),
-        Ok(None) => Err(balasan::galat(404, "Nomor unofficial tidak ditemukan")),
+        Ok(Some(n)) if akses.boleh_opt(n.usaha_id, minimum) => Ok(n),
+        Ok(_) => Err(balasan::galat(404, "Nomor unofficial tidak ditemukan")),
         Err(_) => Err(balasan::galat(500, "Nomor tidak bisa dibaca")),
     }
 }
 
 pub async fn status_unofficial(auth: Auth<User>, Params(nomor): Params<String>) -> Response {
-    let mut n = match cari_unofficial(&auth, &nomor).await {
+    let mut n = match cari_unofficial(&auth, &nomor, PeranTenant::Staf).await {
         Ok(n) => n,
         Err(r) => return r,
     };
@@ -325,7 +398,7 @@ pub async fn status_unofficial(auth: Auth<User>, Params(nomor): Params<String>) 
 }
 
 pub async fn kode_unofficial(auth: Auth<User>, Params(nomor): Params<String>) -> Response {
-    if let Err(r) = cari_unofficial(&auth, &nomor).await {
+    if let Err(r) = cari_unofficial(&auth, &nomor, PeranTenant::Admin).await {
         return r;
     }
     match KlienGateway::baru().kode(&nomor).await {
@@ -353,7 +426,7 @@ async fn catat_gagal_gateway(e: &GalatGateway, n: &Nomor, aksi: &str) {
 }
 
 pub async fn putus_unofficial(auth: Auth<User>, Params(nomor): Params<String>) -> Response {
-    let mut n = match cari_unofficial(&auth, &nomor).await {
+    let mut n = match cari_unofficial(&auth, &nomor, PeranTenant::Admin).await {
         Ok(n) => n,
         Err(r) => return r,
     };
@@ -375,7 +448,7 @@ pub async fn putus_unofficial(auth: Auth<User>, Params(nomor): Params<String>) -
 }
 
 pub async fn hapus_unofficial(auth: Auth<User>, Params(nomor): Params<String>) -> Response {
-    let n = match cari_unofficial(&auth, &nomor).await {
+    let n = match cari_unofficial(&auth, &nomor, PeranTenant::Admin).await {
         Ok(n) => n,
         Err(r) => return r,
     };

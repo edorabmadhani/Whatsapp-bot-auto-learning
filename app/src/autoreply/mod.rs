@@ -30,8 +30,10 @@ pub async fn jeda_detik() -> i64 {
 }
 
 async fn catat(percakapan_id: u64, pesan_id: Option<u64>, keputusan: &str, alasan: &str, skor: Option<f64>) {
+    let usaha_id = Percakapan::find(percakapan_id).await.ok().flatten().and_then(|p| p.usaha_id);
     let _ = create!(LogAutoreply {
         percakapan_id: percakapan_id,
+        usaha_id: usaha_id,
         pesan_id: pesan_id,
         keputusan: keputusan,
         alasan: alasan,
@@ -86,6 +88,14 @@ pub async fn proses(nomor: &Nomor, percakapan: &Percakapan, pesan: &Pesan) {
         catat(percakapan.id, pid, "lewat", "status bot jeda (handoff)", None).await;
         return;
     }
+    // Mode terbatas (trial/langganan habis, tunggakan, ditangguhkan):
+    // pesan tetap dicatat, auto-reply berhenti, data tidak disentuh.
+    if let Some(uid) = percakapan.usaha_id.or(nomor.usaha_id) {
+        if let Err(k) = crate::kuota::pastikan_aktif(uid).await {
+            catat(percakapan.id, pid, "lewat", &format!("mode terbatas: {}", k.0), None).await;
+            return;
+        }
+    }
     let teks = pesan.isi.clone().unwrap_or_default();
     if teks.trim().is_empty() {
         catat(percakapan.id, pid, "lewat", "pesan tanpa teks", None).await;
@@ -110,13 +120,21 @@ pub async fn proses(nomor: &Nomor, percakapan: &Percakapan, pesan: &Pesan) {
             }
             let serah = create!(SerahTerima {
                 percakapan_id: percakapan.id,
+                usaha_id: percakapan.usaha_id,
                 alasan: "kata handoff/sensitif",
                 kata_pemicu: Some(kata.as_str()),
                 waktu: laravel::now(),
             })
             .await;
             // Notifikasi pemilik lewat nomor yang sama (best-effort).
-            if let Ok(setelan) = Pengaturan::ambil().await {
+            // `nomor_pemilik` adalah nomor pribadi pemilik platform: hanya
+            // usaha Utama (milik pemilik) yang boleh meneruskan handoff ke
+            // sana. Tenant lain tidak boleh membocorkan chat pelanggannya.
+            let usaha_platform = match percakapan.usaha_id {
+                Some(uid) => Usaha::find(uid).await.ok().flatten().is_some_and(|u| u.slug == "utama"),
+                None => false,
+            };
+            if let (true, Ok(setelan)) = (usaha_platform, Pengaturan::ambil().await) {
                 if let Some(pemilik) = setelan.nomor_pemilik.as_deref() {
                     let terbuka = !nomor.official() || percakapan.jendela_terbuka();
                     let isi = format!(
@@ -177,6 +195,11 @@ pub async fn proses(nomor: &Nomor, percakapan: &Percakapan, pesan: &Pesan) {
         }
         SumberJawaban::Bank | SumberJawaban::Ai => {
             let jawaban = keputusan.teks.clone().unwrap_or_default();
+            let (maks, jendela) = crate::batas::bawaan::KIRIM_NOMOR;
+            if !crate::batas::izinkan(&format!("kirim_auto:{}", nomor.id), maks, jendela) {
+                catat(percakapan.id, pid, "lewat", "batas kecepatan kirim nomor tercapai", keputusan.skor_bank).await;
+                return;
+            }
             match crate::percakapan::balas_teks(percakapan, nomor, &jawaban).await {
                 Ok(_) => {
                     tandai_dibalas(percakapan).await;
@@ -343,7 +366,7 @@ pub async fn putuskan_jawaban_multi(
         skor_bank: None,
         alasan,
     };
-    let fungsi = FungsiAi::first_where(FungsiAi::fungsi.eq("balas")).await.ok().flatten();
+    let fungsi = FungsiAi::untuk("balas", Some(usaha_id)).await.ok().flatten();
     let (Some(provider_id), Some(model)) = (
         fungsi.as_ref().and_then(|f| f.provider_ai_id),
         fungsi.as_ref().and_then(|f| f.model.clone()),
@@ -354,10 +377,13 @@ pub async fn putuskan_jawaban_multi(
             catatan_ai
         });
     };
-    let provider = ProviderAi::find(provider_id).await.ok().flatten();
+    let provider = ProviderAi::untuk_usaha(provider_id, Some(usaha_id)).await.ok().flatten();
     let Some(provider) = provider else {
         return gagal("provider fungsi balas tidak ditemukan".to_owned());
     };
+    if let Err(pesan) = crate::kuota::pakai_ai(usaha_id, &provider).await {
+        return gagal(pesan);
+    }
     let usaha = Usaha::find(usaha_id).await.ok().flatten();
     // Persona (bila diatur pemilik) menjadi dasar prompt sistem; tanpa
     // persona, perilaku lama dipertahankan persis: gaya_bahasa usaha

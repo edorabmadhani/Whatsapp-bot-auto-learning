@@ -43,31 +43,65 @@ impl Nomor {
             .await
     }
 
-    /// Pastikan baris nomor official untuk koneksi Kirim ini ada & terhubung.
+    /// Baris nomor utama koneksi; semua nomor koneksi ikut diselaraskan.
     pub async fn dari_koneksi(k: &KoneksiKirim) -> laravel::Result<Nomor> {
-        if let Some(mut n) = Nomor::first_where(Nomor::koneksi_kirim_id.eq(k.id)).await? {
-            if n.status != "terhubung" || n.nomor != k.nomor {
+        let mut semua = Nomor::sinkron_koneksi(k).await?;
+        Ok(semua.remove(0))
+    }
+
+    /// Pastikan SETIAP nomor koneksi Kirim punya baris official terhubung
+    /// (urutan = `nomor_list`, utama lebih dulu). Baris yang sudah ada
+    /// mempertahankan usaha/label/aktif; baris tertaut yang tidak lagi ada
+    /// di daftar ditandai terputus, tidak dihapus.
+    pub async fn sinkron_koneksi(k: &KoneksiKirim) -> laravel::Result<Vec<Nomor>> {
+        let daftar = k.nomor_list();
+        let tertaut = Nomor::query().filter(Nomor::koneksi_kirim_id.eq(k.id)).get().await?;
+        for n in &tertaut {
+            if !daftar.contains(&n.nomor) {
+                Nomor::tandai_terputus(n.id).await?;
+            }
+        }
+        let mut hasil = Vec::with_capacity(daftar.len());
+        for (i, nomor) in daftar.iter().enumerate() {
+            // Nomor tambahan yang sudah tertaut koneksi lain tidak direbut.
+            if i > 0 {
+                if let Some(ada) = Nomor::cari(nomor, "official").await? {
+                    if ada.koneksi_kirim_id.is_some_and(|lain| lain != k.id) {
+                        continue;
+                    }
+                }
+            }
+            let n = Nomor::dari_koneksi_dasar(k, nomor).await?;
+            // Nomor official mewarisi tenant pemilik koneksi (BYOK) bila belum
+            // punya usaha; tidak pernah menimpa tempelan yang sudah ada.
+            let n = match (n.usaha_id, k.usaha_id) {
+                (None, Some(uid)) => {
+                    let mut n = n;
+                    n.tetapkan_usaha(&[uid], Some(uid)).await?;
+                    n
+                }
+                _ => n,
+            };
+            hasil.push(n);
+        }
+        Ok(hasil)
+    }
+
+    async fn dari_koneksi_dasar(k: &KoneksiKirim, nomor: &str) -> laravel::Result<Nomor> {
+        // Hanya jalur official: nomor yang sama boleh punya baris unofficial,
+        // dan baris itu tidak boleh direbut atau diubah oleh sinkronisasi Kirim.
+        if let Some(mut n) = Nomor::cari(nomor, "official").await? {
+            if n.status != "terhubung" || n.koneksi_kirim_id != Some(k.id) {
                 update!(n {
-                    nomor: k.nomor.as_str(),
+                    koneksi_kirim_id: Some(k.id),
                     status: "terhubung"
                 })
                 .await?;
             }
             return Ok(n);
         }
-        // Fallback nomor HARUS terbatas jalur official: nomor yang sama
-        // boleh punya baris unofficial, dan baris itu tidak boleh direbut
-        // atau diubah menjadi official oleh sinkronisasi Kirim.
-        if let Some(mut n) = Nomor::cari(&k.nomor, "official").await? {
-            update!(n {
-                koneksi_kirim_id: Some(k.id),
-                status: "terhubung"
-            })
-            .await?;
-            return Ok(n);
-        }
         create!(Nomor {
-            nomor: k.nomor.as_str(),
+            nomor: nomor,
             jalur: "official",
             koneksi_kirim_id: Some(k.id),
             status: "terhubung",

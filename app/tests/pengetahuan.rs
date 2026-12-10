@@ -40,7 +40,7 @@ async fn ambil_dokumen(app: &Application, user: &User, id: u64) -> Value {
 
 #[laravel::test]
 async fn unggah_cari_sinonim_normalisasi_typo_dan_isolasi(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
     let b = usaha_lain().await;
 
@@ -88,7 +88,7 @@ async fn unggah_cari_sinonim_normalisasi_typo_dan_isolasi(app: Application) {
 
 #[laravel::test]
 async fn duplikat_hash_ditolak_dan_pdf_scan_gagal_jujur(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
 
     unggah(&app, &user, a.id, "satu.txt", ISI_KATALOG.as_bytes())
@@ -140,7 +140,7 @@ async fn duplikat_hash_ditolak_dan_pdf_scan_gagal_jujur(app: Application) {
 #[laravel::test]
 async fn format_docx_md_csv_terproses(app: Application) {
     let _ = &app;
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
 
     // DOCX minimal: zip berisi word/document.xml.
@@ -177,7 +177,7 @@ async fn format_docx_md_csv_terproses(app: Application) {
 
 #[laravel::test]
 async fn crud_sinonim_hapus_vs_nonaktif_dan_global_terkunci(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
 
     let resp = app
@@ -238,7 +238,7 @@ async fn crud_sinonim_hapus_vs_nonaktif_dan_global_terkunci(app: Application) {
 
 #[laravel::test]
 async fn dokumen_nonaktif_lalu_hapus(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
     let resp = unggah(&app, &user, a.id, "katalog.txt", ISI_KATALOG.as_bytes()).await;
     resp.assert_created();
@@ -272,7 +272,7 @@ async fn dokumen_nonaktif_lalu_hapus(app: Application) {
 
 #[laravel::test]
 async fn tak_terjawab_teragregasi_dan_aksi_petakan(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
 
     // Tanpa bank/dokumen/AI → Gagal, dan pertanyaan tercatat (agregasi 2×).
@@ -306,7 +306,7 @@ async fn tak_terjawab_teragregasi_dan_aksi_petakan(app: Application) {
 
 #[laravel::test]
 async fn usulan_sinonim_setujui_dan_tolak(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
     let u1 = create!(UsulanSinonim {
         usaha_id: a.id,
@@ -356,7 +356,7 @@ async fn usulan_sinonim_setujui_dan_tolak(app: Application) {
 
 #[laravel::test]
 async fn mcp_tool_pengetahuan(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
     let resp = app
         .post("/api/mcp/token")
@@ -419,7 +419,7 @@ async fn mcp_tool_pengetahuan(app: Application) {
 /// karena parser CMap lopdf menyerah pada blok kosong itu.
 #[laravel::test]
 async fn pdf_type0_tounicode_siap(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
     let pdf = app::pengetahuan::ekstrak::fixture_pdf_type0();
     let resp = unggah(&app, &user, a.id, "laporan-forms.pdf", &pdf).await;
@@ -438,7 +438,7 @@ async fn pdf_type0_tounicode_siap(app: Application) {
 /// tersimpan (endpoint khusus) tanpa unggah ulang.
 #[laravel::test]
 async fn proses_ulang_dokumen_gagal(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
 
     // PDF tanpa lapisan teks → gagal.
@@ -494,7 +494,7 @@ async fn cari_sinonim_ai_kaya_dan_robust(app: Application) {
     use app::models::{FungsiAi, ProviderAi};
     use laravel::http::client;
 
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let a = Usaha::utama().await.unwrap();
 
     // Provider AI terfake: balasan "cerewet" — prosa + pagar kode +

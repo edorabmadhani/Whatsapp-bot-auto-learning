@@ -419,7 +419,10 @@ async fn panggil_lintas_provider(
         .unwrap_or_default();
     let mut dicoba: Vec<String> = Vec::new();
     for cand in semua {
-        if cand.id == asal.id || !cand.aktif || !super::bisa_chat_provider(&cand) {
+        // Isolasi tenant: cadangan hanya dari pemilik yang SAMA (provider
+        // platform ↔ platform, BYOK tenant ↔ BYOK tenant itu) — prompt dan
+        // kunci tenant lain tidak boleh tersentuh.
+        if cand.id == asal.id || cand.usaha_id != asal.usaha_id || !cand.aktif || !super::bisa_chat_provider(&cand) {
             continue;
         }
         let Some(model_awal) = model_awal_provider(&cand) else {
@@ -463,9 +466,14 @@ async fn sembuhkan_fungsi_lintas(
     pengganti: &ProviderAi,
     model_baru: &str,
 ) {
-    if let Ok(Some(mut f)) = FungsiAi::first_where(FungsiAi::fungsi.eq(fungsi)).await
-        && f.provider_ai_id == Some(asal.id)
-    {
+    // Hanya baris yang memakai provider asal (pemilik yang sama dengan
+    // pengganti, lihat `panggil_lintas_provider`).
+    let baris = FungsiAi::query()
+        .filter(FungsiAi::fungsi.eq(fungsi) & FungsiAi::provider_ai_id.eq(asal.id))
+        .get()
+        .await
+        .unwrap_or_default();
+    for mut f in baris {
         let pid = pengganti.id;
         let baru = model_baru.to_owned();
         let _ = update!(f {
@@ -557,8 +565,13 @@ async fn panggil_dengan_cadangan(
 /// ke log error (peringatan, sumber `ai`) agar pemilik bisa menelusuri
 /// kenapa model fungsi berubah sendiri.
 async fn sembuhkan_fungsi(fungsi: &str, provider: &ProviderAi, model_gagal: &str, model_baru: &str) {
-    if let Ok(Some(mut f)) = FungsiAi::first_where(FungsiAi::fungsi.eq(fungsi)).await {
-        if f.provider_ai_id == Some(provider.id) && f.model.as_deref() != Some(model_baru) {
+    let baris = FungsiAi::query()
+        .filter(FungsiAi::fungsi.eq(fungsi) & FungsiAi::provider_ai_id.eq(provider.id))
+        .get()
+        .await
+        .unwrap_or_default();
+    for mut f in baris {
+        if f.model.as_deref() != Some(model_baru) {
             let baru = model_baru.to_owned();
             let _ = update!(f {
                 model: Some(baru.as_str())

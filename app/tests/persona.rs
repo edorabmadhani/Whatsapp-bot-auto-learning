@@ -110,7 +110,7 @@ async fn tanpa_persona_prompt_sama_persis_dengan_bawaan(app: Application) {
 
 #[laravel::test]
 async fn api_persona_crud_penuh(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let u = Usaha::utama().await.unwrap();
     let url = format!("/api/persona/{}", u.id);
 
@@ -180,7 +180,7 @@ async fn api_persona_wajib_login(app: Application) {
 /// latihan.
 #[laravel::test]
 async fn latihan_mewarisi_persona(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let u = Usaha::utama().await.unwrap();
     buat_persona(u.id).await;
     let siswa = provider("Siswa", "https://siswa.contoh.id/v1").await;

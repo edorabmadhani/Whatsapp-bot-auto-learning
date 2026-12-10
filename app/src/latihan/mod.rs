@@ -41,8 +41,8 @@ impl JalankanLatihan {
 }
 
 /// Resolusi (provider, model) satu fungsi AI; Err = pesan galat siap tampil.
-async fn fungsi_provider(nama: &str) -> Result<(ProviderAi, String), String> {
-    let fungsi = FungsiAi::first_where(FungsiAi::fungsi.eq(nama)).await.ok().flatten();
+async fn fungsi_provider(nama: &str, usaha_id: u64) -> Result<(ProviderAi, String), String> {
+    let fungsi = FungsiAi::untuk(nama, Some(usaha_id)).await.ok().flatten();
     let (Some(provider_id), Some(model)) = (
         fungsi.as_ref().and_then(|f| f.provider_ai_id),
         fungsi
@@ -51,7 +51,7 @@ async fn fungsi_provider(nama: &str) -> Result<(ProviderAi, String), String> {
     ) else {
         return Err(format!("fungsi {nama} belum diatur"));
     };
-    match ProviderAi::find(provider_id).await {
+    match ProviderAi::untuk_usaha(provider_id, Some(usaha_id)).await {
         Ok(Some(p)) => Ok((p, model)),
         _ => Err(format!("provider fungsi {nama} tidak ditemukan")),
     }
@@ -119,7 +119,7 @@ pub async fn jalankan_sesi(sesi_id: u64) {
         .filter(|g| !g.trim().is_empty());
 
     // --- Bot siswa ---
-    let (mut siswa_provider, mut siswa_model) = match fungsi_provider("siswa").await {
+    let (mut siswa_provider, mut siswa_model) = match fungsi_provider("siswa", sesi.usaha_id).await {
         Ok(v) => v,
         Err(pesan) => {
             tutup_sesi(sesi_id, &pesan, None, None).await;
@@ -149,8 +149,12 @@ pub async fn jalankan_sesi(sesi_id: u64) {
         // Segarkan resolusi fungsi siswa tiap giliran: bila fallback
         // model memulihkan fungsi di tengah sesi, giliran berikutnya
         // langsung memakai model yang terbukti bekerja.
-        if let Ok(v) = fungsi_provider("siswa").await {
+        if let Ok(v) = fungsi_provider("siswa", sesi.usaha_id).await {
             (siswa_provider, siswa_model) = v;
+        }
+        if let Err(pesan) = crate::kuota::pakai_ai(sesi.usaha_id, &siswa_provider).await {
+            tutup_sesi(sesi_id, &pesan, None, None).await;
+            return;
         }
         let riwayat = PesanLatihan::query()
             .filter(PesanLatihan::sesi_id.eq(sesi_id))
@@ -215,13 +219,17 @@ pub async fn jalankan_sesi(sesi_id: u64) {
     }
 
     // --- Bot juri ---
-    let (juri_provider, juri_model) = match fungsi_provider("juri").await {
+    let (juri_provider, juri_model) = match fungsi_provider("juri", sesi.usaha_id).await {
         Ok(v) => v,
         Err(pesan) => {
             tutup_sesi(sesi_id, &pesan, None, None).await;
             return;
         }
     };
+    if let Err(pesan) = crate::kuota::pakai_ai(sesi.usaha_id, &juri_provider).await {
+        tutup_sesi(sesi_id, &pesan, None, None).await;
+        return;
+    }
     let riwayat = PesanLatihan::query()
         .filter(PesanLatihan::sesi_id.eq(sesi_id))
         .order_by(PesanLatihan::id.asc())

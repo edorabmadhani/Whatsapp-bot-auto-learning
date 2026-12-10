@@ -11,8 +11,16 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AuthRouteImport } from './routes/_auth'
+import { Route as BantuanRouteImport } from './routes/bantuan'
+import { Route as HargaRouteImport } from './routes/harga'
+import { Route as LandingRouteImport } from './routes/landing'
+import { Route as MenungguRouteImport } from './routes/menunggu'
 import { Route as PersetujuanMcpRouteImport } from './routes/persetujuan-mcp'
+import { Route as PrivasiRouteImport } from './routes/privasi'
+import { Route as StatusRouteImport } from './routes/status'
+import { Route as SyaratRouteImport } from './routes/syarat'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppAnggotaRouteImport } from './routes/_app/anggota'
 import { Route as AppBankRouteImport } from './routes/_app/bank'
 import { Route as AppGrupRouteImport } from './routes/_app/grup'
 import { Route as AppKunciApiRouteImport } from './routes/_app/kunci-api'
@@ -20,9 +28,11 @@ import { Route as AppLatihanRouteImport } from './routes/_app/latihan'
 import { Route as AppLogAutoreplyRouteImport } from './routes/_app/log-autoreply'
 import { Route as AppLogErrorRouteImport } from './routes/_app/log-error'
 import { Route as AppNomorRouteImport } from './routes/_app/nomor'
+import { Route as AppPaketRouteImport } from './routes/_app/paket'
 import { Route as AppPengaturanRouteImport } from './routes/_app/pengaturan'
 import { Route as AppPengaturanAiRouteImport } from './routes/_app/pengaturan-ai'
 import { Route as AppPercakapanRouteImport } from './routes/_app/percakapan'
+import { Route as AppPlatformRouteImport } from './routes/_app/platform'
 import { Route as AppProfilRouteImport } from './routes/_app/profil'
 import { Route as AppReportRouteImport } from './routes/_app/report'
 import { Route as AppSerahTerimaRouteImport } from './routes/_app/serah-terima'
@@ -48,14 +58,54 @@ const AuthRoute = AuthRouteImport.update({
   id: '/_auth',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BantuanRoute = BantuanRouteImport.update({
+  id: '/bantuan',
+  path: '/bantuan',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HargaRoute = HargaRouteImport.update({
+  id: '/harga',
+  path: '/harga',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LandingRoute = LandingRouteImport.update({
+  id: '/landing',
+  path: '/landing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MenungguRoute = MenungguRouteImport.update({
+  id: '/menunggu',
+  path: '/menunggu',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PersetujuanMcpRoute = PersetujuanMcpRouteImport.update({
   id: '/persetujuan-mcp',
   path: '/persetujuan-mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivasiRoute = PrivasiRouteImport.update({
+  id: '/privasi',
+  path: '/privasi',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StatusRoute = StatusRouteImport.update({
+  id: '/status',
+  path: '/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SyaratRoute = SyaratRouteImport.update({
+  id: '/syarat',
+  path: '/syarat',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAnggotaRoute = AppAnggotaRouteImport.update({
+  id: '/anggota',
+  path: '/anggota',
   getParentRoute: () => AppRoute,
 } as any)
 const AppBankRoute = AppBankRouteImport.update({
@@ -93,6 +143,11 @@ const AppNomorRoute = AppNomorRouteImport.update({
   path: '/nomor',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPaketRoute = AppPaketRouteImport.update({
+  id: '/paket',
+  path: '/paket',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPengaturanRoute = AppPengaturanRouteImport.update({
   id: '/pengaturan',
   path: '/pengaturan',
@@ -106,6 +161,11 @@ const AppPengaturanAiRoute = AppPengaturanAiRouteImport.update({
 const AppPercakapanRoute = AppPercakapanRouteImport.update({
   id: '/percakapan',
   path: '/percakapan',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPlatformRoute = AppPlatformRouteImport.update({
+  id: '/platform',
+  path: '/platform',
   getParentRoute: () => AppRoute,
 } as any)
 const AppProfilRoute = AppProfilRouteImport.update({
@@ -191,7 +251,15 @@ const AppPengaturanUltiwaRoute = AppPengaturanUltiwaRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/bantuan': typeof BantuanRoute
+  '/harga': typeof HargaRoute
+  '/landing': typeof LandingRoute
+  '/menunggu': typeof MenungguRoute
   '/persetujuan-mcp': typeof PersetujuanMcpRoute
+  '/privasi': typeof PrivasiRoute
+  '/status': typeof StatusRoute
+  '/syarat': typeof SyaratRoute
+  '/anggota': typeof AppAnggotaRoute
   '/bank': typeof AppBankRoute
   '/grup': typeof AppGrupRoute
   '/kunci-api': typeof AppKunciApiRoute
@@ -199,9 +267,11 @@ export interface FileRoutesByFullPath {
   '/log-autoreply': typeof AppLogAutoreplyRoute
   '/log-error': typeof AppLogErrorRoute
   '/nomor': typeof AppNomorRoute
+  '/paket': typeof AppPaketRoute
   '/pengaturan': typeof AppPengaturanRouteWithChildren
   '/pengaturan-ai': typeof AppPengaturanAiRoute
   '/percakapan': typeof AppPercakapanRoute
+  '/platform': typeof AppPlatformRoute
   '/profil': typeof AppProfilRoute
   '/report': typeof AppReportRoute
   '/serah-terima': typeof AppSerahTerimaRoute
@@ -221,7 +291,15 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
+  '/bantuan': typeof BantuanRoute
+  '/harga': typeof HargaRoute
+  '/landing': typeof LandingRoute
+  '/menunggu': typeof MenungguRoute
   '/persetujuan-mcp': typeof PersetujuanMcpRoute
+  '/privasi': typeof PrivasiRoute
+  '/status': typeof StatusRoute
+  '/syarat': typeof SyaratRoute
+  '/anggota': typeof AppAnggotaRoute
   '/bank': typeof AppBankRoute
   '/grup': typeof AppGrupRoute
   '/kunci-api': typeof AppKunciApiRoute
@@ -229,8 +307,10 @@ export interface FileRoutesByTo {
   '/log-autoreply': typeof AppLogAutoreplyRoute
   '/log-error': typeof AppLogErrorRoute
   '/nomor': typeof AppNomorRoute
+  '/paket': typeof AppPaketRoute
   '/pengaturan-ai': typeof AppPengaturanAiRoute
   '/percakapan': typeof AppPercakapanRoute
+  '/platform': typeof AppPlatformRoute
   '/profil': typeof AppProfilRoute
   '/report': typeof AppReportRoute
   '/serah-terima': typeof AppSerahTerimaRoute
@@ -252,7 +332,15 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/_auth': typeof AuthRouteWithChildren
+  '/bantuan': typeof BantuanRoute
+  '/harga': typeof HargaRoute
+  '/landing': typeof LandingRoute
+  '/menunggu': typeof MenungguRoute
   '/persetujuan-mcp': typeof PersetujuanMcpRoute
+  '/privasi': typeof PrivasiRoute
+  '/status': typeof StatusRoute
+  '/syarat': typeof SyaratRoute
+  '/_app/anggota': typeof AppAnggotaRoute
   '/_app/bank': typeof AppBankRoute
   '/_app/grup': typeof AppGrupRoute
   '/_app/kunci-api': typeof AppKunciApiRoute
@@ -260,9 +348,11 @@ export interface FileRoutesById {
   '/_app/log-autoreply': typeof AppLogAutoreplyRoute
   '/_app/log-error': typeof AppLogErrorRoute
   '/_app/nomor': typeof AppNomorRoute
+  '/_app/paket': typeof AppPaketRoute
   '/_app/pengaturan': typeof AppPengaturanRouteWithChildren
   '/_app/pengaturan-ai': typeof AppPengaturanAiRoute
   '/_app/percakapan': typeof AppPercakapanRoute
+  '/_app/platform': typeof AppPlatformRoute
   '/_app/profil': typeof AppProfilRoute
   '/_app/report': typeof AppReportRoute
   '/_app/serah-terima': typeof AppSerahTerimaRoute
@@ -285,7 +375,15 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/bantuan'
+    | '/harga'
+    | '/landing'
+    | '/menunggu'
     | '/persetujuan-mcp'
+    | '/privasi'
+    | '/status'
+    | '/syarat'
+    | '/anggota'
     | '/bank'
     | '/grup'
     | '/kunci-api'
@@ -293,9 +391,11 @@ export interface FileRouteTypes {
     | '/log-autoreply'
     | '/log-error'
     | '/nomor'
+    | '/paket'
     | '/pengaturan'
     | '/pengaturan-ai'
     | '/percakapan'
+    | '/platform'
     | '/profil'
     | '/report'
     | '/serah-terima'
@@ -315,7 +415,15 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/bantuan'
+    | '/harga'
+    | '/landing'
+    | '/menunggu'
     | '/persetujuan-mcp'
+    | '/privasi'
+    | '/status'
+    | '/syarat'
+    | '/anggota'
     | '/bank'
     | '/grup'
     | '/kunci-api'
@@ -323,8 +431,10 @@ export interface FileRouteTypes {
     | '/log-autoreply'
     | '/log-error'
     | '/nomor'
+    | '/paket'
     | '/pengaturan-ai'
     | '/percakapan'
+    | '/platform'
     | '/profil'
     | '/report'
     | '/serah-terima'
@@ -345,7 +455,15 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/_auth'
+    | '/bantuan'
+    | '/harga'
+    | '/landing'
+    | '/menunggu'
     | '/persetujuan-mcp'
+    | '/privasi'
+    | '/status'
+    | '/syarat'
+    | '/_app/anggota'
     | '/_app/bank'
     | '/_app/grup'
     | '/_app/kunci-api'
@@ -353,9 +471,11 @@ export interface FileRouteTypes {
     | '/_app/log-autoreply'
     | '/_app/log-error'
     | '/_app/nomor'
+    | '/_app/paket'
     | '/_app/pengaturan'
     | '/_app/pengaturan-ai'
     | '/_app/percakapan'
+    | '/_app/platform'
     | '/_app/profil'
     | '/_app/report'
     | '/_app/serah-terima'
@@ -378,7 +498,14 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   AuthRoute: typeof AuthRouteWithChildren
+  BantuanRoute: typeof BantuanRoute
+  HargaRoute: typeof HargaRoute
+  LandingRoute: typeof LandingRoute
+  MenungguRoute: typeof MenungguRoute
   PersetujuanMcpRoute: typeof PersetujuanMcpRoute
+  PrivasiRoute: typeof PrivasiRoute
+  StatusRoute: typeof StatusRoute
+  SyaratRoute: typeof SyaratRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -397,6 +524,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/bantuan': {
+      id: '/bantuan'
+      path: '/bantuan'
+      fullPath: '/bantuan'
+      preLoaderRoute: typeof BantuanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/harga': {
+      id: '/harga'
+      path: '/harga'
+      fullPath: '/harga'
+      preLoaderRoute: typeof HargaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/landing': {
+      id: '/landing'
+      path: '/landing'
+      fullPath: '/landing'
+      preLoaderRoute: typeof LandingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/menunggu': {
+      id: '/menunggu'
+      path: '/menunggu'
+      fullPath: '/menunggu'
+      preLoaderRoute: typeof MenungguRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/persetujuan-mcp': {
       id: '/persetujuan-mcp'
       path: '/persetujuan-mcp'
@@ -404,11 +559,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PersetujuanMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privasi': {
+      id: '/privasi'
+      path: '/privasi'
+      fullPath: '/privasi'
+      preLoaderRoute: typeof PrivasiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/status': {
+      id: '/status'
+      path: '/status'
+      fullPath: '/status'
+      preLoaderRoute: typeof StatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/syarat': {
+      id: '/syarat'
+      path: '/syarat'
+      fullPath: '/syarat'
+      preLoaderRoute: typeof SyaratRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app/': {
       id: '/_app/'
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/anggota': {
+      id: '/_app/anggota'
+      path: '/anggota'
+      fullPath: '/anggota'
+      preLoaderRoute: typeof AppAnggotaRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/bank': {
@@ -460,6 +643,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppNomorRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/paket': {
+      id: '/_app/paket'
+      path: '/paket'
+      fullPath: '/paket'
+      preLoaderRoute: typeof AppPaketRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/pengaturan': {
       id: '/_app/pengaturan'
       path: '/pengaturan'
@@ -479,6 +669,13 @@ declare module '@tanstack/react-router' {
       path: '/percakapan'
       fullPath: '/percakapan'
       preLoaderRoute: typeof AppPercakapanRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/platform': {
+      id: '/_app/platform'
+      path: '/platform'
+      fullPath: '/platform'
+      preLoaderRoute: typeof AppPlatformRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/profil': {
@@ -611,6 +808,7 @@ const AppPengaturanRouteWithChildren = AppPengaturanRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
+  AppAnggotaRoute: typeof AppAnggotaRoute
   AppBankRoute: typeof AppBankRoute
   AppGrupRoute: typeof AppGrupRoute
   AppKunciApiRoute: typeof AppKunciApiRoute
@@ -618,9 +816,11 @@ interface AppRouteChildren {
   AppLogAutoreplyRoute: typeof AppLogAutoreplyRoute
   AppLogErrorRoute: typeof AppLogErrorRoute
   AppNomorRoute: typeof AppNomorRoute
+  AppPaketRoute: typeof AppPaketRoute
   AppPengaturanRoute: typeof AppPengaturanRouteWithChildren
   AppPengaturanAiRoute: typeof AppPengaturanAiRoute
   AppPercakapanRoute: typeof AppPercakapanRoute
+  AppPlatformRoute: typeof AppPlatformRoute
   AppProfilRoute: typeof AppProfilRoute
   AppReportRoute: typeof AppReportRoute
   AppSerahTerimaRoute: typeof AppSerahTerimaRoute
@@ -630,6 +830,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAnggotaRoute: AppAnggotaRoute,
   AppBankRoute: AppBankRoute,
   AppGrupRoute: AppGrupRoute,
   AppKunciApiRoute: AppKunciApiRoute,
@@ -637,9 +838,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppLogAutoreplyRoute: AppLogAutoreplyRoute,
   AppLogErrorRoute: AppLogErrorRoute,
   AppNomorRoute: AppNomorRoute,
+  AppPaketRoute: AppPaketRoute,
   AppPengaturanRoute: AppPengaturanRouteWithChildren,
   AppPengaturanAiRoute: AppPengaturanAiRoute,
   AppPercakapanRoute: AppPercakapanRoute,
+  AppPlatformRoute: AppPlatformRoute,
   AppProfilRoute: AppProfilRoute,
   AppReportRoute: AppReportRoute,
   AppSerahTerimaRoute: AppSerahTerimaRoute,
@@ -679,7 +882,14 @@ const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   AuthRoute: AuthRouteWithChildren,
+  BantuanRoute: BantuanRoute,
+  HargaRoute: HargaRoute,
+  LandingRoute: LandingRoute,
+  MenungguRoute: MenungguRoute,
   PersetujuanMcpRoute: PersetujuanMcpRoute,
+  PrivasiRoute: PrivasiRoute,
+  StatusRoute: StatusRoute,
+  SyaratRoute: SyaratRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

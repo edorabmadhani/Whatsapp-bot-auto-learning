@@ -2,9 +2,9 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    autoreply, bank, dokumen, fungsi_ai, gateway_internal, grup, jadwal_latihan, kirim, latihan, log_error, masuk, mcp,
-    nomor, oauth_mcp, pengaturan, percakapan, persona, provider_ai, report, ringkasan, sinonim, sumber_data, tautan, template,
-    token_mcp, usaha, usulan_sumber, webhook_kirim,
+    anggota, autoreply, bank, dokumen, fungsi_ai, gateway_internal, grup, jadwal_latihan, kirim, latihan, log_error,
+    masuk, mcp, nomor, oauth_mcp, pemakaian, pengaturan, percakapan, persona, platform, provider_ai, publik, report, ringkasan,
+    sinonim, sumber_data, tautan, template, token_mcp, usaha, usulan_sumber, webhook_kirim,
 };
 
 async fn spa_index() -> Response {
@@ -112,10 +112,47 @@ pub fn routes(route: &mut Router) {
     route.get("/api/persona/{usaha_id}", persona::show);
     route.put("/api/persona/{usaha_id}", persona::update);
     route.delete("/api/persona/{usaha_id}", persona::destroy);
+    route.post("/api/onboarding/usaha", usaha::onboarding);
     route.get("/api/usaha", usaha::index);
     route.post("/api/usaha", usaha::store);
     route.patch("/api/usaha/{id}", usaha::update);
     route.delete("/api/usaha/{id}", usaha::destroy);
+    route.get("/api/usaha/{id}/pemakaian", pemakaian::show);
+    route.get("/api/usaha/{id}/ekspor", pemakaian::ekspor);
+    route.get("/api/usaha/{id}/audit", pemakaian::audit);
+    route.get("/api/usaha/{id}/anggota", anggota::index);
+    route.patch("/api/usaha/{id}/anggota/{user_id}", anggota::update);
+    route.delete("/api/usaha/{id}/anggota/{user_id}", anggota::destroy);
+    route.get("/api/usaha/{id}/undangan", anggota::undangan_index);
+    route.post("/api/usaha/{id}/undangan", anggota::undangan_store);
+    route.delete("/api/usaha/{id}/undangan/{undangan_id}", anggota::undangan_destroy);
+    route.post("/api/undangan/terima", anggota::terima);
+    route.get("/api/platform/tenant", platform::index);
+    route.patch("/api/platform/tenant/{id}", platform::update);
+    route.get("/api/platform/paket", platform::paket);
+    route.get("/api/platform/jatuh-tempo", platform::jatuh_tempo);
+    route.get("/api/platform/pendaftaran", platform::pendaftaran_show);
+    route.put("/api/platform/pendaftaran", platform::pendaftaran_update);
+    route.get("/api/platform/audit", pemakaian::audit_platform);
+    route.get("/api/platform/pengguna", platform::pengguna_index);
+    route.get("/api/platform/funnel", platform::funnel);
+    route.get("/api/platform/ringkasan", platform::ringkasan);
+    route.get("/api/platform/invoice", platform::invoice_index);
+    route.post("/api/platform/invoice", platform::invoice_store);
+    route.patch("/api/platform/invoice/{id}", platform::invoice_update);
+    route.get("/api/platform/tiket", platform::tiket_index);
+    route.patch("/api/platform/tiket/{id}", platform::tiket_update);
+    route.patch("/api/platform/paket/{id}", platform::paket_update);
+    route.post("/api/platform/tenant/{id}/verifikasi-wa", platform::verifikasi_wa);
+    route.post("/api/platform/pengingat/sapu", platform::pengingat_sapu);
+    route.get("/api/publik/paket", publik::paket);
+    route.get("/api/publik/status", publik::status);
+    route.post("/api/publik/bantuan", publik::bantuan_store);
+    route.get("/api/saya/status-pendaftaran", publik::status_pendaftaran);
+    route.get("/api/saya/notifikasi", publik::notifikasi_index);
+    route.post("/api/saya/notifikasi/{id}/baca", publik::notifikasi_baca);
+    route.post("/api/usaha/{id}/undangan/{undangan_id}/kirim-ulang", anggota::undangan_kirim_ulang);
+    route.post("/api/platform/pengguna/{id}/tangguhkan", platform::tangguhkan_pengguna);
     route.get("/api/template", template::index);
     route.post("/api/template", template::store);
     route.patch("/api/template/{id}", template::update);

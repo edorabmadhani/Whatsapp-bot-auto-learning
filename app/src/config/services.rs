@@ -10,6 +10,10 @@ pub struct Sentry {
 pub struct Ultiwa {
     #[env("ULTIWA_SUPERADMIN_EMAIL")]
     pub superadmin_email: Option<String>,
+    /// Superadmin tambahan, daftar email dipisah koma/titik koma/baris baru.
+    /// Digabung dengan `ULTIWA_SUPERADMIN_EMAIL` tunggal (kompatibel lama).
+    #[env("ULTIWA_SUPERADMIN_EMAILS")]
+    pub superadmin_emails: Option<String>,
     /// URL publik aplikasi — issuer OAuth MCP + dasar URL discovery.
     #[env("APP_URL", default = "https://chat.ozolab.id")]
     pub app_url: String,

@@ -6,8 +6,9 @@ use serde_json::json;
 
 use crate::http::balasan;
 use crate::http::daftar::bungkus;
-use crate::http::handlers::usaha::wajib_login;
+use crate::http::tenant::PeranTenant;
 use crate::models::{BankJawaban, Usaha, User};
+use crate::{akses_login, saring_tenant};
 
 fn ringkasan(b: &BankJawaban) -> serde_json::Value {
     json!({
@@ -26,9 +27,7 @@ pub struct ParamBank {
 }
 
 pub async fn index(auth: Auth<User>, Query(param): Query<ParamBank>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let daftar = crate::http::daftar::ParamDaftar {
         halaman: param.halaman,
         per_halaman: param.per_halaman,
@@ -36,8 +35,11 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamBank>) -> Response
         urut: param.urut.clone(),
         termasuk_nonaktif: None,
     };
-    let mut q = BankJawaban::query();
+    let mut q = saring_tenant!(BankJawaban::query(), BankJawaban::usaha_id, &akses);
     if let Some(uid) = param.usaha_id {
+        if let Err(r) = akses.wajib(uid, PeranTenant::Staf) {
+            return r;
+        }
         q = q.filter(BankJawaban::usaha_id.eq(uid));
     }
     if let Some(c) = param.cari.as_deref().filter(|s| !s.trim().is_empty()) {
@@ -76,12 +78,13 @@ pub struct SimpanBank {
 }
 
 pub async fn store(auth: Auth<User>, Valid(input): Valid<SimpanBank>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    let akses = akses_login!(auth);
+    if let Err(r) = akses.wajib(input.usaha_id, PeranTenant::Staf) {
         return r;
     }
     match Usaha::find(input.usaha_id).await {
         Ok(Some(_)) => {}
-        Ok(None) => return balasan::galat(422, "usaha_id tidak ditemukan"),
+        Ok(None) => return balasan::galat(404, "Tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Bank jawaban tidak bisa disimpan"),
     }
     match create!(BankJawaban {
@@ -109,14 +112,15 @@ pub struct UbahBank {
 }
 
 pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<UbahBank>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let mut b = match BankJawaban::find(id).await {
         Ok(Some(b)) => b,
         Ok(None) => return balasan::galat(404, "Bank jawaban tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Bank jawaban tidak bisa dibaca"),
     };
+    if !akses.boleh(b.usaha_id, PeranTenant::Staf) {
+        return balasan::galat(404, "Bank jawaban tidak ditemukan");
+    }
     if let Some(v) = input.pemicu.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         if update!(b { pemicu: v }).await.is_err() {
             return balasan::galat(500, "Bank jawaban tidak bisa disimpan");
@@ -143,14 +147,15 @@ pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Val
 }
 
 pub async fn destroy(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let b = match BankJawaban::find(id).await {
         Ok(Some(b)) => b,
         Ok(None) => return balasan::galat(404, "Bank jawaban tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Bank jawaban tidak bisa dibaca"),
     };
+    if !akses.boleh(b.usaha_id, PeranTenant::Staf) {
+        return balasan::galat(404, "Bank jawaban tidak ditemukan");
+    }
     // HAPUS permanen. Menonaktifkan lewat PATCH { aktif: false }.
     match b.delete().await {
         Ok(_) => StatusCode::NO_CONTENT.into_response(),

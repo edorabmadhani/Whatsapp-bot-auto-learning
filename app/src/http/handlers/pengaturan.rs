@@ -2,25 +2,22 @@ use laravel::auth::Auth;
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::akses_login;
 use crate::http::balasan;
 use crate::models::{ModeJalur, ModeUsaha, Pengaturan, User, nomor_valid};
 
-async fn wajib_login(auth: &Auth<User>) -> Result<User, Response> {
-    match auth.user().await {
-        Ok(Some(user)) => Ok(user),
-        _ => Err(balasan::galat(401, "Belum masuk")),
-    }
-}
-
+/// Pengaturan di tabel `pengaturan` adalah pengaturan PLATFORM (mode
+/// jalur, mode usaha, nomor pribadi pemilik, kata handoff global). Tenant
+/// hanya boleh melihat nilai non-sensitif; mengubahnya hanya superadmin
+/// platform. (Pengaturan per usaha menyusul bila diperlukan.)
 pub async fn index(auth: Auth<User>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     match Pengaturan::ambil().await {
         Ok(s) => balasan::ok(json!({
             "mode_jalur": s.mode_jalur,
             "mode_usaha": s.mode_usaha,
-            "nomor_pemilik": s.nomor_pemilik,
+            // Nomor pribadi pemilik platform tidak pernah tampil ke tenant.
+            "nomor_pemilik": if akses.platform { s.nomor_pemilik.clone() } else { None },
             "autoreply_kata_handoff": crate::autoreply::kata_handoff().await,
             "autoreply_jeda_detik": crate::autoreply::jeda_detik().await,
         }))
@@ -40,7 +37,8 @@ pub struct UbahPengaturan {
 }
 
 pub async fn update(auth: Auth<User>, Valid(input): Valid<UbahPengaturan>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    let akses = akses_login!(auth);
+    if let Err(r) = akses.wajib_platform() {
         return r;
     }
 
@@ -85,7 +83,7 @@ pub async fn update(auth: Auth<User>, Valid(input): Valid<UbahPengaturan>) -> Re
             return balasan::galat(500, "Pengaturan tidak bisa disimpan");
         }
     }
+    crate::audit::catat(&akses, "pengaturan.ubah", None, None, None).await;
 
     index(auth).await
 }
-

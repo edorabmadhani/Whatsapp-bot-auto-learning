@@ -6,8 +6,9 @@ use serde_json::json;
 
 use crate::http::balasan;
 use crate::http::daftar::bungkus;
-use crate::http::handlers::usaha::wajib_login;
+use crate::http::tenant::{Akses, PeranTenant};
 use crate::models::{DokumenPengetahuan, FaktaSumberData, User, UsulanSumberData};
+use crate::{akses_login, saring_tenant};
 use crate::sumber::ekstrak;
 
 fn ringkasan_usulan(u: &UsulanSumberData, nama_dokumen: Option<&str>) -> serde_json::Value {
@@ -49,13 +50,18 @@ pub struct MintaEkstrak {
 }
 
 pub async fn ekstrak_sumber(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<MintaEkstrak>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    match DokumenPengetahuan::find(id).await {
-        Ok(Some(_)) => {}
-        Ok(None) => return balasan::galat(404, "Dokumen tidak ditemukan"),
+    let akses = akses_login!(auth);
+    let dokumen = match DokumenPengetahuan::find(id).await {
+        Ok(Some(d)) if akses.boleh(d.usaha_id, PeranTenant::Admin) => d,
+        Ok(_) => return balasan::galat(404, "Dokumen tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Dokumen tidak bisa dibaca"),
+    };
+    if let Err(k) = crate::kuota::pastikan_aktif(dokumen.usaha_id).await {
+        return balasan::galat(402, &k.0);
+    }
+    let (maks, jendela) = crate::batas::bawaan::AI;
+    if !crate::batas::izinkan(&format!("ai_ekstrak:{}", dokumen.usaha_id), maks, jendela) {
+        return balasan::galat(429, "Terlalu banyak permintaan AI — coba lagi sebentar lagi");
     }
     // Pemeriksaan awal sinkron (dokumen siap + fungsi terpasang) agar
     // pemilik langsung menerima 422 yang jujur; pekerjaan AI-nya sendiri
@@ -85,9 +91,7 @@ pub struct ParamUsulan {
 }
 
 pub async fn index(auth: Auth<User>, Query(param): Query<ParamUsulan>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let daftar = crate::http::daftar::ParamDaftar {
         halaman: param.halaman,
         per_halaman: param.per_halaman,
@@ -95,7 +99,7 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamUsulan>) -> Respon
         urut: None,
         termasuk_nonaktif: None,
     };
-    let mut q = UsulanSumberData::query();
+    let mut q = saring_tenant!(UsulanSumberData::query(), UsulanSumberData::usaha_id, &akses);
     if let Some(uid) = param.usaha_id {
         q = q.filter(UsulanSumberData::usaha_id.eq(uid));
     }
@@ -124,10 +128,10 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamUsulan>) -> Respon
     }
 }
 
-async fn ambil_usulan(id: u64) -> Result<UsulanSumberData, Response> {
+async fn ambil_usulan(akses: &Akses, id: u64) -> Result<UsulanSumberData, Response> {
     match UsulanSumberData::find(id).await {
-        Ok(Some(u)) => Ok(u),
-        Ok(None) => Err(balasan::galat(404, "Usulan tidak ditemukan")),
+        Ok(Some(u)) if akses.boleh(u.usaha_id, PeranTenant::Admin) => Ok(u),
+        Ok(_) => Err(balasan::galat(404, "Usulan tidak ditemukan")),
         Err(_) => Err(balasan::galat(500, "Usulan tidak bisa dibaca")),
     }
 }
@@ -143,10 +147,8 @@ pub struct UbahUsulan {
 /// Edit usulan selama masih menunggu (pemilik menyesuaikan sebelum
 /// menyetujui).
 pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<UbahUsulan>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    let mut u = match ambil_usulan(id).await {
+    let akses = akses_login!(auth);
+    let mut u = match ambil_usulan(&akses, id).await {
         Ok(u) => u,
         Err(r) => return r,
     };
@@ -185,10 +187,8 @@ pub struct PutusanSetujui {
 }
 
 pub async fn setujui(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<PutusanSetujui>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    let mut u = match ambil_usulan(id).await {
+    let akses = akses_login!(auth);
+    let mut u = match ambil_usulan(&akses, id).await {
         Ok(u) => u,
         Err(r) => return r,
     };
@@ -315,10 +315,8 @@ pub async fn setujui(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Va
 }
 
 pub async fn tolak(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    let mut u = match ambil_usulan(id).await {
+    let akses = akses_login!(auth);
+    let mut u = match ambil_usulan(&akses, id).await {
         Ok(u) => u,
         Err(r) => return r,
     };
@@ -350,9 +348,7 @@ pub struct ParamFakta {
 }
 
 pub async fn fakta_index(auth: Auth<User>, Query(param): Query<ParamFakta>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let daftar = crate::http::daftar::ParamDaftar {
         halaman: param.halaman,
         per_halaman: param.per_halaman,
@@ -360,7 +356,7 @@ pub async fn fakta_index(auth: Auth<User>, Query(param): Query<ParamFakta>) -> R
         urut: None,
         termasuk_nonaktif: None,
     };
-    let mut q = FaktaSumberData::query();
+    let mut q = saring_tenant!(FaktaSumberData::query(), FaktaSumberData::usaha_id, &akses);
     if let Some(uid) = param.usaha_id {
         q = q.filter(FaktaSumberData::usaha_id.eq(uid));
     }
@@ -397,12 +393,10 @@ pub struct UbahFakta {
 }
 
 pub async fn fakta_update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<UbahFakta>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let mut f = match FaktaSumberData::find(id).await {
-        Ok(Some(f)) => f,
-        Ok(None) => return balasan::galat(404, "Fakta tidak ditemukan"),
+        Ok(Some(f)) if akses.boleh(f.usaha_id, PeranTenant::Admin) => f,
+        Ok(_) => return balasan::galat(404, "Fakta tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Fakta tidak bisa dibaca"),
     };
     if let Some(v) = input.nilai.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
@@ -437,12 +431,10 @@ pub async fn fakta_update(auth: Auth<User>, Params(id): Params<u64>, Valid(input
 }
 
 pub async fn fakta_destroy(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let f = match FaktaSumberData::find(id).await {
-        Ok(Some(f)) => f,
-        Ok(None) => return balasan::galat(404, "Fakta tidak ditemukan"),
+        Ok(Some(f)) if akses.boleh(f.usaha_id, PeranTenant::Admin) => f,
+        Ok(_) => return balasan::galat(404, "Fakta tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Fakta tidak bisa dibaca"),
     };
     // HAPUS permanen. Menonaktifkan lewat PATCH { aktif: false }.

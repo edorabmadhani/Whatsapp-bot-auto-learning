@@ -7,16 +7,45 @@ use crate::config::services::Ultiwa;
 use crate::http::balasan;
 use serde_json::json;
 
-use crate::models::User;
+use crate::http::tenant;
+use crate::models::{Usaha, User};
+
+/// Gabung email superadmin tunggal lama + daftar tambahan dari env.
+/// Hasil dinormalisasi huruf kecil, tanpa duplikat, urutan konfigurasi
+/// dipertahankan (email pertama = penerima tautan darurat).
+fn parse_daftar_superadmin(tunggal: Option<&str>, daftar: Option<&str>) -> Vec<String> {
+    let mut hasil: Vec<String> = Vec::new();
+    for sumber in [tunggal, daftar].into_iter().flatten() {
+        for email in sumber.split([',', ';', '\n']) {
+            let email = email.trim().to_ascii_lowercase();
+            if !email.is_empty() && !hasil.contains(&email) {
+                hasil.push(email);
+            }
+        }
+    }
+    hasil
+}
+
+pub fn daftar_superadmin() -> Vec<String> {
+    let binding = laravel::config();
+    let config = binding.section::<Ultiwa>();
+    parse_daftar_superadmin(
+        config.superadmin_email.as_deref(),
+        config.superadmin_emails.as_deref(),
+    )
+}
 
 pub fn superadmin(email: &str) -> bool {
-    let target = laravel::config()
-        .section::<Ultiwa>()
-        .superadmin_email
-        .clone()
-        .unwrap_or_default();
-    let target = target.trim();
-    !target.is_empty() && target.eq_ignore_ascii_case(email.trim())
+    let email = email.trim();
+    !email.is_empty()
+        && daftar_superadmin()
+            .iter()
+            .any(|target| target.eq_ignore_ascii_case(email))
+}
+
+/// Email superadmin pertama yang terkonfigurasi (tautan darurat).
+pub fn email_superadmin_pertama() -> Option<String> {
+    daftar_superadmin().into_iter().next()
 }
 
 fn redirect_aman(nilai: &str) -> Option<String> {
@@ -61,7 +90,27 @@ fn urldecode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Batasi percobaan login per IP klien (header Cloudflare/proxy). Tanpa
+/// header (akses lokal langsung) tidak dibatasi.
+async fn login_dibatasi(request: &Request) -> bool {
+    let ip = request
+        .header("cf-connecting-ip")
+        .or_else(|| request.header("x-forwarded-for"))
+        .map(|v| v.split(',').next().unwrap_or("").trim().to_owned())
+        .filter(|v| !v.is_empty());
+    match ip {
+        Some(ip) => {
+            let (maks, jendela) = crate::batas::bawaan::LOGIN;
+            !crate::batas::izinkan_persisten(&format!("login:{ip}"), maks, jendela).await
+        }
+        None => false,
+    }
+}
+
 pub async fn google(session: Session, request: Request) -> laravel::Result<Redirect> {
+    if login_dibatasi(&request).await {
+        return Ok(Redirect::to("/masuk?galat=terlalu_sering"));
+    }
     if let Some(target) = ambil_query(&request.uri().to_string(), "redirect")
         .and_then(|v| redirect_aman(&v))
     {
@@ -70,7 +119,10 @@ pub async fn google(session: Session, request: Request) -> laravel::Result<Redir
     social::redirect(Provider::GOOGLE)
 }
 
-pub async fn callback(auth: Auth<User>, session: Session) -> laravel::Result<Redirect> {
+pub async fn callback(auth: Auth<User>, session: Session, request: Request) -> laravel::Result<Redirect> {
+    if login_dibatasi(&request).await {
+        return Ok(Redirect::to("/masuk?galat=terlalu_sering"));
+    }
     let profile = match social::user(Provider::GOOGLE).await {
         Ok(profile) => profile,
         Err(_) => return Ok(Redirect::to("/masuk?galat=akses")),
@@ -87,9 +139,6 @@ pub async fn callback(auth: Auth<User>, session: Session) -> laravel::Result<Red
             let Some(email) = profile.verified_email() else {
                 return Ok(Redirect::to("/masuk?galat=akses"));
             };
-            if !superadmin(&email) {
-                return Ok(Redirect::to("/masuk?galat=akses"));
-            }
             if let Some(mut existing) = User::first_where(User::email.eq(email)).await? {
                 update!(existing { provider: &profile.provider, provider_id: &profile.id }).await?;
                 Some(existing)
@@ -111,6 +160,13 @@ pub async fn callback(auth: Auth<User>, session: Session) -> laravel::Result<Red
         return Ok(Redirect::to("/masuk?galat=akses"));
     };
 
+    // Akun ditangguhkan ditolak; email bootstrap superadmin dari env
+    // selalu boleh masuk agar pemilik lama tidak terkunci keluar.
+    if tenant::akun_ditangguhkan(&user) {
+        return Ok(Redirect::to("/masuk?galat=akses"));
+    }
+    let _ = tenant::pastikan_bootstrap_superadmin(&user).await;
+
     auth.login(&user).remember(true).await?;
 
     let target = session
@@ -123,16 +179,48 @@ pub async fn callback(auth: Auth<User>, session: Session) -> laravel::Result<Red
 
 pub async fn saya(auth: Auth<User>) -> Response {
     match auth.user().await {
-        Ok(Some(user)) => balasan::ok(json!({
-            "id": user.id.to_string(),
-            "created_at": user.created_at.to_string(),
-            "updated_at": user.updated_at.to_string(),
-            "nama": user.name,
-            "email": user.email,
-            "peran": "superadmin",
-            "aktif": true,
-        }))
-        .into_response(),
+        Ok(Some(user)) => {
+            if tenant::akun_ditangguhkan(&user) {
+                return balasan::galat(403, "Akun ditangguhkan");
+            }
+            let _ = tenant::pastikan_bootstrap_superadmin(&user).await;
+            let platform = tenant::adalah_superadmin_platform(&user);
+            let anggota = tenant::membership(&user).await.unwrap_or_default();
+            let mut membership = Vec::new();
+            for a in &anggota {
+                if let Ok(Some(u)) = Usaha::find(a.usaha_id).await {
+                    membership.push(json!({
+                        "usaha_id": u.id,
+                        "nama_usaha": u.nama,
+                        "peran": a.peran,
+                        "status_tenant": u.status_tenant,
+                    }));
+                }
+            }
+            let peran_legacy = if platform {
+                "superadmin".to_owned()
+            } else {
+                anggota
+                    .first()
+                    .map(|a| a.peran.clone())
+                    .unwrap_or_else(|| "pengguna".to_owned())
+            };
+            balasan::ok(json!({
+                "id": user.id.to_string(),
+                "created_at": user.created_at.to_string(),
+                "updated_at": user.updated_at.to_string(),
+                "nama": user.name,
+                "email": user.email,
+                "peran": peran_legacy,
+                "peran_platform": if platform { "superadmin" } else { "pengguna" },
+                "superadmin_platform": platform,
+                "tos_disetujui": user.tos_disetujui_pada.is_some(),
+                "status": user.status,
+                "aktif": user.status == "aktif" || platform,
+                "membership": membership,
+            }))
+            .into_response()
+        }
         _ => balasan::galat(401, "Belum masuk"),
     }
 }
@@ -140,4 +228,34 @@ pub async fn saya(auth: Auth<User>) -> Response {
 pub async fn keluar(auth: Auth<User>) -> Response {
     let _ = auth.logout().await;
     StatusCode::NO_CONTENT.into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_daftar_superadmin;
+
+    #[test]
+    fn daftar_superadmin_gabung_tunggal_dan_daftar() {
+        let daftar = parse_daftar_superadmin(
+            Some("Pemilik@Contoh.id"),
+            Some("admin2@contoh.id, ADMIN3@contoh.id;pemilik@contoh.id\nadmin2@contoh.id"),
+        );
+        assert_eq!(
+            daftar,
+            vec![
+                "pemilik@contoh.id",
+                "admin2@contoh.id",
+                "admin3@contoh.id"
+            ]
+        );
+    }
+
+    #[test]
+    fn daftar_superadmin_kosong_bila_tidak_dikonfigurasi() {
+        assert!(parse_daftar_superadmin(None, Some(" , ; \n")).is_empty());
+        assert_eq!(
+            parse_daftar_superadmin(None, Some("satu@contoh.id")),
+            vec!["satu@contoh.id"]
+        );
+    }
 }

@@ -29,6 +29,17 @@ fn angka_dari(v: &Value, kunci: &[&str]) -> Option<i64> {
     })
 }
 
+/// Satu koneksi bisa membawa beberapa nomor: cari lewat baris nomor official
+/// tujuan dulu, lalu nomor utama koneksi (koneksi lama tanpa baris nomor).
+async fn koneksi_tujuan(nomor_tujuan: &str) -> laravel::Result<Option<KoneksiKirim>> {
+    if let Some(kid) = Nomor::cari(nomor_tujuan, "official").await?.and_then(|n| n.koneksi_kirim_id) {
+        if let Some(k) = KoneksiKirim::find(kid).await? {
+            return Ok(Some(k));
+        }
+    }
+    KoneksiKirim::first_where(KoneksiKirim::nomor.eq(nomor_tujuan)).await
+}
+
 /// POST /webhook/kirim — tanpa sesi. Secret diverifikasi per koneksi.
 pub async fn tangani(request: Request) -> Response {
     let body: Value = match request.json() {
@@ -42,11 +53,16 @@ pub async fn tangani(request: Request) -> Response {
         return balasan::galat(422, "Payload webhook tidak memuat nomor tujuan");
     };
 
-    let koneksi = match KoneksiKirim::first_where(KoneksiKirim::nomor.eq(nomor_tujuan.as_str())).await {
+    let koneksi = match koneksi_tujuan(&nomor_tujuan).await {
         Ok(Some(k)) => k,
         Ok(None) => return balasan::galat(404, "Tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Webhook tidak bisa diproses"),
     };
+
+    // Batas per nomor: menahan tebak-secret dan banjir webhook palsu.
+    if !crate::batas::izinkan(&format!("webhook:{}", koneksi.id), 1200, std::time::Duration::from_secs(60)) {
+        return balasan::galat(429, "Terlalu banyak permintaan");
+    }
 
     let secret_header = request.header("x-webhook-secret").map(str::to_owned);
     let secret_body = teks_dari(&body, &["secret", "webhook_secret"]).map(str::to_owned);
@@ -86,9 +102,15 @@ pub async fn tangani(request: Request) -> Response {
     let id_eksternal = teks_dari(&msg, &["id", "message_id", "wamid"]).map(str::to_owned);
     let nama = teks_dari(&msg, &["nama", "name", "profile_name"]).map(str::to_owned);
 
-    let nomor = match Nomor::dari_koneksi(&koneksi).await {
-        Ok(n) => n,
-        Err(_) => return balasan::galat(500, "Webhook tidak bisa diproses"),
+    let nomor = match Nomor::sinkron_koneksi(&koneksi).await {
+        Ok(semua) => match semua.iter().position(|n| n.nomor == nomor_tujuan) {
+            Some(i) => semua.into_iter().nth(i),
+            None => semua.into_iter().next(),
+        },
+        Err(_) => None,
+    };
+    let Some(nomor) = nomor else {
+        return balasan::galat(500, "Webhook tidak bisa diproses");
     };
 
     let masuk = PesanMasuk {

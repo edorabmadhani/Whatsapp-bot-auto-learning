@@ -110,7 +110,7 @@ fn balasan_grup_gateway() -> serde_json::Value {
 
 #[laravel::test]
 async fn sinkron_upsert_tidak_mereset_pengaturan(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let n = nomor_unofficial().await;
     let _http = client::fake().with(
         &format!("127.0.0.1:13716/nomor/{NOMOR_UJI}/grup"),
@@ -154,7 +154,7 @@ async fn sinkron_upsert_tidak_mereset_pengaturan(app: Application) {
 
 #[laravel::test]
 async fn sinkron_nomor_official_422(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let n = create!(Nomor {
         nomor: "6281234567890",
         jalur: "official",
@@ -174,7 +174,7 @@ async fn sinkron_nomor_official_422(app: Application) {
 
 #[laravel::test]
 async fn daftar_grup_dan_pesan_tersimpan_terbaca(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let user = User::factory().superadmin().create().await.unwrap();
     let n = nomor_unofficial().await;
     let g = grup_uji(n.id, true).await;
     let sekarang = laravel::now().timestamp().as_second();

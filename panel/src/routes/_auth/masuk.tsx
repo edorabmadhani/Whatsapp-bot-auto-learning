@@ -11,11 +11,11 @@ import { LABEL_PERAN, PERAN } from '@/config/peran'
 import { pesanRamah } from '@/lib/tipe'
 import { APP } from '@/config/app'
 
-const skemaCari = z.object({ lanjut: z.string().optional() })
+const skemaCari = z.object({ lanjut: z.string().optional(), galat: z.string().optional() })
 
 function HalamanMasuk() {
   const { masukGoogle, masukPeraga, sudahMasuk } = useAuth()
-  const { lanjut } = Route.useSearch()
+  const { lanjut, galat } = Route.useSearch()
   const navigate = useNavigate()
   const [memuat, setMemuat] = useState(false)
 
@@ -48,6 +48,14 @@ function HalamanMasuk() {
       <p className="mt-2 text-sm text-muted-foreground">
         Masuk memakai akun Google yang sudah didaftarkan administrator.
       </p>
+
+      {galat === 'terlalu_sering' ? (
+        <div className="mt-6">
+          <Peringatan varian="perhatian" judul="Terlalu banyak percobaan masuk">
+            Tunggu beberapa menit sebelum mencoba masuk lagi.
+          </Peringatan>
+        </div>
+      ) : null}
 
       <div className="mt-8">
         <TombolGoogle onKlik={() => void onMasuk()} memuat={memuat} />

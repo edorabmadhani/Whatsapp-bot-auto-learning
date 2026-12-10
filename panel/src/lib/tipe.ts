@@ -17,6 +17,18 @@ export type Pengguna = Entitas & {
   jabatan?: string | null
   aktif: boolean
   terakhir_masuk?: string | null
+  /** Hanya diisi backend ULTIWA (/api/auth/saya). */
+  superadmin_platform?: boolean
+  tos_disetujui?: boolean
+  membership?: Keanggotaan[]
+}
+
+/** Satu keanggotaan pengguna pada sebuah usaha (tenant). */
+export type Keanggotaan = {
+  usaha_id: number
+  nama_usaha: string
+  peran: 'owner' | 'admin' | 'staf'
+  status_tenant: 'trial' | 'aktif' | 'tunggakan' | 'ditangguhkan' | string
 }
 
 /** Satu baris jejak audit. Halaman /audit tetap ada setelah `pnpm demo:strip`,
@@ -75,11 +87,12 @@ export class GalatApi extends Error {
 const PESAN_STATUS: Record<number, string> = {
   400: 'Data yang dikirim tidak valid. Periksa kembali isian Anda.',
   401: 'Sesi Anda sudah berakhir. Silakan masuk kembali.',
-  403: 'Anda tidak punya akses ke tindakan ini.',
+  402: 'Batas paket atau masa langganan usaha ini tercapai. Buka Paket & Pemakaian, atau hubungi admin ULTIWA untuk upgrade/perpanjangan.',
+  403: 'Anda tidak punya akses ke tindakan ini (atau pendaftaran usaha baru masih ditutup untuk akun Anda).',
   404: 'Data yang dicari tidak ditemukan.',
   409: 'Data sudah ada atau sedang dipakai.',
   422: 'Ada isian yang belum sesuai.',
-  429: 'Terlalu banyak permintaan. Coba lagi sebentar lagi.',
+  429: 'Terlalu banyak permintaan dalam waktu singkat. Tunggu beberapa menit lalu coba lagi.',
   500: 'Terjadi gangguan di server. Coba beberapa saat lagi.',
   503: 'Layanan sedang tidak tersedia. Coba lagi nanti.',
 }

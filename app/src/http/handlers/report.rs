@@ -5,7 +5,8 @@ use serde_json::json;
 
 use crate::http::balasan;
 use crate::http::daftar::bungkus;
-use crate::http::handlers::usaha::wajib_login;
+use crate::http::tenant::{Akses, PeranTenant};
+use crate::{akses_login, saring_tenant};
 use crate::models::{Grup, Nomor, ReportGrup, User};
 
 async fn ringkasan(r: &ReportGrup) -> serde_json::Value {
@@ -40,9 +41,7 @@ pub struct ParamReport {
 }
 
 pub async fn index(auth: Auth<User>, Query(param): Query<ParamReport>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let daftar = crate::http::daftar::ParamDaftar {
         halaman: param.halaman,
         per_halaman: param.per_halaman,
@@ -51,6 +50,19 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamReport>) -> Respon
         termasuk_nonaktif: None,
     };
     let mut q = ReportGrup::query();
+    if !akses.platform {
+        // Report tidak punya usaha_id sendiri: saring lewat grup milik tenant.
+        let grup_ids: Vec<u64> = match saring_tenant!(Grup::query(), Grup::usaha_id, &akses).get().await {
+            Ok(g) => g.into_iter().map(|g| g.id).collect(),
+            Err(_) => return balasan::galat(500, "Report tidak bisa dibaca"),
+        };
+        let mut iter = grup_ids.into_iter();
+        let mut f = ReportGrup::grup_id.eq(iter.next().unwrap_or(0));
+        for id in iter {
+            f = f | ReportGrup::grup_id.eq(id);
+        }
+        q = q.filter(f);
+    }
     if let Some(st) = param.status.as_deref().filter(|s| !s.is_empty()) {
         q = q.filter(ReportGrup::status.eq(st.to_owned()));
     }
@@ -79,14 +91,39 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamReport>) -> Respon
     }
 }
 
-pub async fn show(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
+/// Report mengikuti tenant grupnya; selain itu 404. `kirim` = aksi yang
+/// mengirim/membuat sesuatu, sehingga ditolak pada tenant mode terbatas.
+async fn cek_report(akses: &Akses, id: u64, minimum: PeranTenant, kirim: bool) -> Result<ReportGrup, Response> {
+    let r = match ReportGrup::find(id).await {
+        Ok(Some(r)) => r,
+        Ok(None) => return Err(balasan::galat(404, "Report tidak ditemukan")),
+        Err(_) => return Err(balasan::galat(500, "Report tidak bisa dibaca")),
+    };
+    cek_grup(akses, r.grup_id, minimum, kirim)
+        .await
+        .map(|_| r)
+        .map_err(|e| if e.status().as_u16() == 404 { balasan::galat(404, "Report tidak ditemukan") } else { e })
+}
+
+async fn cek_grup(akses: &Akses, grup_id: u64, minimum: PeranTenant, kirim: bool) -> Result<Grup, Response> {
+    let g = match Grup::find(grup_id).await {
+        Ok(Some(g)) if akses.boleh_opt(g.usaha_id, minimum) => g,
+        Ok(_) => return Err(balasan::galat(404, "Grup tidak ditemukan")),
+        Err(_) => return Err(balasan::galat(500, "Grup tidak bisa dibaca")),
+    };
+    if kirim {
+        if let Err(d) = crate::kuota::pastikan_aktif_opt(g.usaha_id).await {
+            return Err(balasan::galat(402, &d.0));
+        }
     }
-    match ReportGrup::find(id).await {
-        Ok(Some(r)) => balasan::ok(ringkasan(&r).await).into_response(),
-        Ok(None) => balasan::galat(404, "Report tidak ditemukan"),
-        Err(_) => balasan::galat(500, "Report tidak bisa dibaca"),
+    Ok(g)
+}
+
+pub async fn show(auth: Auth<User>, Params(id): Params<u64>) -> Response {
+    let akses = akses_login!(auth);
+    match cek_report(&akses, id, PeranTenant::Staf, false).await {
+        Ok(r) => balasan::ok(ringkasan(&r).await).into_response(),
+        Err(r) => r,
     }
 }
 
@@ -100,7 +137,8 @@ pub struct BuatReport {
 /// Buat report sekarang untuk satu grup — tetap DRAF-first: report berhenti
 /// di status menunggu, draf terkirim ke WA pemilik, TIDAK terposting.
 pub async fn buat(auth: Auth<User>, Valid(input): Valid<BuatReport>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    let akses = akses_login!(auth);
+    if let Err(r) = cek_grup(&akses, input.grup_id, PeranTenant::Staf, true).await {
         return r;
     }
     match crate::report::buat(input.grup_id).await {
@@ -114,11 +152,15 @@ pub async fn buat(auth: Auth<User>, Valid(input): Valid<BuatReport>) -> Response
 /// `setujui_report` sama-sama lewat `report::setujui_report` ->
 /// `report::kirim_ke_grup`. Tidak ada jalur posting lain.
 pub async fn setujui(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    let akses = akses_login!(auth);
+    if let Err(r) = cek_report(&akses, id, PeranTenant::Admin, true).await {
         return r;
     }
     match crate::report::setujui_report(id).await {
-        Ok(report) => balasan::ok(ringkasan(&report).await).into_response(),
+        Ok(report) => {
+            crate::audit::catat(&akses, "report.setujui", None, Some(("report", id)), None).await;
+            balasan::ok(ringkasan(&report).await).into_response()
+        }
         Err(e) if e.contains("tidak ditemukan") => balasan::galat(404, &e),
         Err(e) if e.contains("tidak dalam status") => balasan::galat(422, &e),
         Err(e) => balasan::galat(500, &e),
@@ -127,7 +169,8 @@ pub async fn setujui(auth: Auth<User>, Params(id): Params<u64>) -> Response {
 
 /// Tolak report: terminal, tidak pernah dikirim ke grup.
 pub async fn tolak(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    let akses = akses_login!(auth);
+    if let Err(r) = cek_report(&akses, id, PeranTenant::Admin, false).await {
         return r;
     }
     match crate::report::tolak_report(id).await {
@@ -139,7 +182,8 @@ pub async fn tolak(auth: Auth<User>, Params(id): Params<u64>) -> Response {
 }
 
 pub async fn buat_ulang(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
+    let akses = akses_login!(auth);
+    if let Err(r) = cek_report(&akses, id, PeranTenant::Staf, true).await {
         return r;
     }
     match crate::report::buat_ulang(id).await {

@@ -6,8 +6,9 @@ use serde_json::json;
 
 use crate::http::balasan;
 use crate::http::daftar::{ParamDaftar, bungkus};
-use crate::http::handlers::usaha::wajib_login;
+use crate::http::tenant::{Akses, PeranTenant};
 use crate::models::{ModeUsaha, Pengaturan, TemplatePesan, Usaha, User};
+use crate::{akses_login, saring_tenant};
 
 fn ringkasan(t: &TemplatePesan) -> serde_json::Value {
     json!({
@@ -27,9 +28,7 @@ pub struct ParamTemplate {
 }
 
 pub async fn index(auth: Auth<User>, Query(param): Query<ParamTemplate>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let daftar = ParamDaftar {
         halaman: param.halaman,
         per_halaman: param.per_halaman,
@@ -37,11 +36,14 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamTemplate>) -> Resp
         urut: param.urut.clone(),
         termasuk_nonaktif: None,
     };
-    let mut q = TemplatePesan::query();
+    let mut q = saring_tenant!(TemplatePesan::query(), TemplatePesan::usaha_id, &akses);
     if param.termasuk_nonaktif != Some(true) {
         q = q.filter(TemplatePesan::aktif.eq(true));
     }
     if let Some(uid) = param.usaha_id {
+        if let Err(r) = akses.wajib(uid, PeranTenant::Staf) {
+            return r;
+        }
         q = q.filter(TemplatePesan::usaha_id.eq(uid));
     }
     if let Some(c) = param.cari.as_deref().filter(|s| !s.trim().is_empty()) {
@@ -66,12 +68,19 @@ pub async fn index(auth: Auth<User>, Query(param): Query<ParamTemplate>) -> Resp
     }
 }
 
-async fn usaha_tujuan(usaha_id: Option<u64>) -> Result<u64, Response> {
+async fn usaha_tujuan(akses: &Akses, usaha_id: Option<u64>) -> Result<u64, Response> {
     if let Some(id) = usaha_id {
+        akses.wajib(id, PeranTenant::Staf)?;
         return match Usaha::find(id).await {
             Ok(Some(_)) => Ok(id),
             Ok(None) => Err(balasan::galat(422, "Usaha tidak ditemukan")),
             Err(_) => Err(balasan::galat(500, "Usaha tidak bisa dibaca")),
+        };
+    }
+    if !akses.platform {
+        return match akses.ids(PeranTenant::Staf).as_deref() {
+            Some([satu]) => Ok(*satu),
+            _ => Err(balasan::galat(422, "usaha_id wajib diisi")),
         };
     }
     match Pengaturan::ambil().await {
@@ -96,10 +105,8 @@ pub struct SimpanTemplate {
 }
 
 pub async fn store(auth: Auth<User>, Valid(input): Valid<SimpanTemplate>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
-    let usaha_id = match usaha_tujuan(input.usaha_id).await {
+    let akses = akses_login!(auth);
+    let usaha_id = match usaha_tujuan(&akses, input.usaha_id).await {
         Ok(id) => id,
         Err(r) => return r,
     };
@@ -154,14 +161,15 @@ pub struct UbahTemplate {
 }
 
 pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<UbahTemplate>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let mut t = match TemplatePesan::find(id).await {
         Ok(Some(t)) => t,
         Ok(None) => return balasan::galat(404, "Template tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Template tidak bisa dibaca"),
     };
+    if !akses.boleh(t.usaha_id, PeranTenant::Staf) {
+        return balasan::galat(404, "Template tidak ditemukan");
+    }
     if let Some(nama) = input.nama.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         if update!(t { nama: nama }).await.is_err() {
             return balasan::galat(500, "Template tidak bisa disimpan");
@@ -186,14 +194,15 @@ pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Val
 }
 
 pub async fn destroy(auth: Auth<User>, Params(id): Params<u64>) -> Response {
-    if let Err(r) = wajib_login(&auth).await {
-        return r;
-    }
+    let akses = akses_login!(auth);
     let t = match TemplatePesan::find(id).await {
         Ok(Some(t)) => t,
         Ok(None) => return balasan::galat(404, "Template tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Template tidak bisa dibaca"),
     };
+    if !akses.boleh(t.usaha_id, PeranTenant::Staf) {
+        return balasan::galat(404, "Template tidak ditemukan");
+    }
     // HAPUS permanen. Menonaktifkan lewat PATCH { aktif: false }.
     match t.delete().await {
         Ok(_) => StatusCode::NO_CONTENT.into_response(),

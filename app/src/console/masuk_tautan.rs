@@ -14,18 +14,11 @@ pub async fn masuk_tautan(console: &mut Console) -> laravel::Result<()> {
 }
 
 pub async fn buat_tautan() -> laravel::Result<String> {
-    let email = laravel::config()
-        .section::<crate::config::services::Ultiwa>()
-        .superadmin_email
-        .clone()
-        .unwrap_or_default();
-    let email = email.trim().to_owned();
-
-    if email.is_empty() || !masuk::superadmin(&email) {
+    let Some(email) = masuk::email_superadmin_pertama() else {
         return Err(laravel::Error::msg(
-            "ULTIWA_SUPERADMIN_EMAIL belum diisi; tautan darurat tidak dibuat",
+            "ULTIWA_SUPERADMIN_EMAIL(S) belum diisi; tautan darurat tidak dibuat",
         ));
-    }
+    };
 
     if User::first_where(User::email.eq(email.as_str())).await?.is_none() {
         create!(User {
