@@ -78,10 +78,19 @@ async fn klien_untuk(nomor: &Nomor) -> Result<(KlienKirim, Option<String>), Gala
     let Some(kid) = nomor.koneksi_kirim_id else {
         return Err(GalatKirimPesan::TakTerhubung);
     };
-    match KoneksiKirim::find(kid).await {
-        Ok(Some(k)) => Ok((KlienKirim::baru(&k.api_key), k.phone_number_id_untuk(&nomor.nomor))),
-        _ => Err(GalatKirimPesan::TakTerhubung),
+    let k = match KoneksiKirim::find(kid).await {
+        Ok(Some(k)) => k,
+        _ => return Err(GalatKirimPesan::TakTerhubung),
+    };
+    let dari = k.phone_number_id_untuk(&nomor.nomor);
+    // Tanpa `from`, Kirim mengirim dari nomor bawaan workspace (= nomor
+    // utama koneksi). Untuk nomor lain itu berarti salah pengirim: tolak.
+    if dari.is_none() && nomor.nomor != k.nomor {
+        return Err(GalatKirimPesan::Lain(
+            "phone_number_id nomor ini belum diketahui dari Kirim; tunggu kirim:sinkron atau simpan ulang API key".into(),
+        ));
     }
+    Ok((KlienKirim::baru(&k.api_key), dari))
 }
 
 /// Catat kegagalan kirim ke log error terpusat (sumber gateway).

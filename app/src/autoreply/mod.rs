@@ -52,6 +52,13 @@ async fn tandai_dibalas(percakapan: &Percakapan) {
     }
 }
 
+async fn official_kembar_aktif(nomor: &str) -> bool {
+    matches!(
+        Nomor::cari(nomor, "official").await,
+        Ok(Some(n)) if n.aktif && n.auto_reply && n.koneksi_kirim_id.is_some()
+    )
+}
+
 /// Proses satu pesan masuk baru. Tidak pernah melempar: kegagalan dicatat.
 pub async fn proses(nomor: &Nomor, percakapan: &Percakapan, pesan: &Pesan) {
     let pid = Some(pesan.id);
@@ -79,6 +86,21 @@ pub async fn proses(nomor: &Nomor, percakapan: &Percakapan, pesan: &Pesan) {
             pid,
             "lewat",
             "nomor dipakai sistem lama (anti-goal)",
+            None,
+        )
+        .await;
+        return;
+    }
+    // Nomor terdaftar di dua jalur (official + Baileys): keputusan pemilik
+    // 2026-12-15, hanya official yang membalas selama baris official aktif.
+    // Pesan yang sama bisa tiba lewat dua jalur; tanpa ini pelanggan
+    // menerima dua balasan.
+    if !nomor.official() && official_kembar_aktif(&nomor.nomor).await {
+        catat(
+            percakapan.id,
+            pid,
+            "lewat",
+            "nomor juga aktif di jalur official — official yang membalas",
             None,
         )
         .await;

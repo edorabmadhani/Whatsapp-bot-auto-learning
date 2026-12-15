@@ -78,15 +78,15 @@ pub async fn tangani(request: Request) -> Response {
 
     let msg = body.get("pesan").or_else(|| body.get("message")).cloned().unwrap_or_else(|| body.clone());
 
+    // Hanya nomor tujuan yang persis cocok. Tidak pernah jatuh ke nomor
+    // pertama koneksi: pesan untuk nomor 2 yang dicatat di nomor 1 akan
+    // dibalas dari nomor 1. Pesan yang ditolak masuk lewat kirim:sinkron.
     let nomor = match Nomor::sinkron_koneksi(&koneksi).await {
-        Ok(semua) => match semua.iter().position(|n| n.nomor == nomor_tujuan) {
-            Some(i) => semua.into_iter().nth(i),
-            None => semua.into_iter().next(),
-        },
-        Err(_) => None,
+        Ok(semua) => semua.into_iter().find(|n| n.nomor == nomor_tujuan),
+        Err(_) => return balasan::galat(500, "Webhook tidak bisa diproses"),
     };
     let Some(nomor) = nomor else {
-        return balasan::galat(500, "Webhook tidak bisa diproses");
+        return balasan::galat(404, "Tidak ditemukan");
     };
 
     simpan(&nomor, &msg).await

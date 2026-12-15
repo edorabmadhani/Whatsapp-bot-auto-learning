@@ -259,7 +259,10 @@ pub async fn sinkron_koneksi(k: &crate::models::KoneksiKirim) -> laravel::Result
                 None if semua_nomor.len() == 1 && k.phone_number_id_untuk(&bawaan.nomor).is_none() => bawaan,
                 None => continue,
             },
-            None => bawaan,
+            // Tanpa phone_number_id, pemilik percakapan hanya pasti bila
+            // koneksi punya satu nomor.
+            None if semua_nomor.len() == 1 => bawaan,
+            None => continue,
         };
         let nama = ambil_teks(conv, &["nama", "name", "profile_name"]);
 
