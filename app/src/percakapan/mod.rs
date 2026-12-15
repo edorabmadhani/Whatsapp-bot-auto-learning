@@ -228,7 +228,10 @@ fn normalisasi_pesan(
 /// Impor semua pesan masuk dari GET /conversations satu koneksi.
 /// Mengembalikan jumlah pesan yang benar-benar baru.
 pub async fn sinkron_koneksi(k: &crate::models::KoneksiKirim) -> laravel::Result<usize> {
-    let nomor = Nomor::dari_koneksi(k).await?;
+    let semua_nomor = Nomor::sinkron_koneksi(k).await?;
+    let Some(bawaan) = semua_nomor.first() else {
+        return Ok(0);
+    };
     let klien = crate::kirim::KlienKirim::baru(&k.api_key);
     let daftar = klien
         .daftar_percakapan()
@@ -240,9 +243,24 @@ pub async fn sinkron_koneksi(k: &crate::models::KoneksiKirim) -> laravel::Result
         let Some(kontak) = ambil_str(conv, &["wa_id", "kontak", "phone", "contact", "from"]) else {
             continue;
         };
-        if kontak.is_empty() || kontak == nomor.nomor {
+        if kontak.is_empty() || semua_nomor.iter().any(|n| n.nomor == kontak) {
             continue;
         }
+        // Workspace multi-nomor: percakapan milik nomor `phone_number_id`-nya.
+        // phone_number_id yang belum dikenal dilewati (bukan dialihkan ke
+        // nomor bawaan) supaya balasan tidak keluar dari nomor yang salah;
+        // sinkron berikutnya mengimpornya setelah `/me` memperbarui daftar.
+        let nomor = match ambil_teks(conv, &["phone_number_id"]) {
+            Some(pnid) => match k
+                .nomor_untuk_phone_number_id(&pnid)
+                .and_then(|no| semua_nomor.iter().find(|n| n.nomor == no))
+            {
+                Some(n) => n,
+                None if semua_nomor.len() == 1 && k.phone_number_id_untuk(&bawaan.nomor).is_none() => bawaan,
+                None => continue,
+            },
+            None => bawaan,
+        };
         let nama = ambil_teks(conv, &["nama", "name", "profile_name"]);
 
         // Bentuk A: ada daftar "messages". Bentuk B: hanya pesan terakhir.
@@ -265,7 +283,7 @@ pub async fn sinkron_koneksi(k: &crate::models::KoneksiKirim) -> laravel::Result
                 continue;
             }
             if let Some((masuk, id, nama_k)) = normalisasi_pesan(nomor.id, &kontak, nama.as_deref(), m) {
-                if proses_masuk_baru(&nomor, &masuk, id.as_deref(), nama_k.as_deref()).await? {
+                if proses_masuk_baru(nomor, &masuk, id.as_deref(), nama_k.as_deref()).await? {
                     baru += 1;
                 }
             }

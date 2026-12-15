@@ -72,12 +72,14 @@ impl From<GalatKirim> for GalatKirimPesan {
     }
 }
 
-async fn klien_untuk(nomor: &Nomor) -> Result<KlienKirim, GalatKirimPesan> {
+/// Klien Kirim koneksi nomor ini + phone_number_id nomornya, supaya pesan
+/// keluar dari nomor itu dan bukan nomor bawaan workspace.
+async fn klien_untuk(nomor: &Nomor) -> Result<(KlienKirim, Option<String>), GalatKirimPesan> {
     let Some(kid) = nomor.koneksi_kirim_id else {
         return Err(GalatKirimPesan::TakTerhubung);
     };
     match KoneksiKirim::find(kid).await {
-        Ok(Some(k)) => Ok(KlienKirim::baru(&k.api_key)),
+        Ok(Some(k)) => Ok((KlienKirim::baru(&k.api_key), k.phone_number_id_untuk(&nomor.nomor))),
         _ => Err(GalatKirimPesan::TakTerhubung),
     }
 }
@@ -134,8 +136,8 @@ async fn kirim_pesan_inti(
     if !jendela_terbuka {
         return Err(GalatKirimPesan::JendelaTutup);
     }
-    let klien = klien_untuk(nomor).await?;
-    Ok(klien.kirim_pesan(tujuan, isi, idempotensi).await?)
+    let (klien, dari) = klien_untuk(nomor).await?;
+    Ok(klien.kirim_pesan(tujuan, isi, dari.as_deref(), idempotensi).await?)
 }
 
 /// Kirim template keluar — satu-satunya jalan di luar jendela 24 jam.
@@ -166,8 +168,8 @@ async fn kirim_template_inti(
             "Template tidak didukung jalur unofficial — kirim teks biasa".into(),
         ));
     }
-    let klien = klien_untuk(nomor).await?;
+    let (klien, dari) = klien_untuk(nomor).await?;
     Ok(klien
-        .kirim_template(tujuan, &template.nama, &template.bahasa, parameter, idempotensi)
+        .kirim_template(tujuan, &template.nama, &template.bahasa, parameter, dari.as_deref(), idempotensi)
         .await?)
 }

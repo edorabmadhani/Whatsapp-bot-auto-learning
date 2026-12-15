@@ -170,6 +170,7 @@ pub fn routes(route: &mut Router) {
     route.delete("/api/nomor/unofficial/{nomor}", nomor::hapus_unofficial);
     route.post("/api/kirim", kirim::store);
     route.get("/api/kirim", kirim::index);
+    route.patch("/api/kirim/{id}", kirim::update);
     route.delete("/api/kirim/{id}", kirim::destroy);
     route.post("/api/mcp/token", token_mcp::store);
     route.get("/api/mcp/token", token_mcp::index);

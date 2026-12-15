@@ -35,6 +35,7 @@ interface KoneksiKirim {
   nomor: string
   api_key: string
   cakupan: string[]
+  webhook_secret: string
 }
 
 function tokenXsrf(): string | null {
@@ -78,6 +79,7 @@ function PengaturanUltiwa() {
   const [setelan, setSetelan] = useState<Setelan | null>(null)
   const [koneksi, setKoneksi] = useState<KoneksiKirim[]>([])
   const [kunciBaru, setKunciBaru] = useState('')
+  const [rahasiaWebhook, setRahasiaWebhook] = useState<Record<number, string>>({})
   const [sibuk, setSibuk] = useState(false)
 
   const muat = useCallback(async () => {
@@ -123,6 +125,22 @@ function PengaturanUltiwa() {
       await muat()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Gagal menyimpan koneksi Kirim')
+    } finally {
+      setSibuk(false)
+    }
+  }
+
+  async function simpanRahasiaWebhook(id: number) {
+    const rahasia = rahasiaWebhook[id]?.trim()
+    if (!rahasia) return
+    setSibuk(true)
+    try {
+      await minta(`/api/kirim/${id}`, { method: 'PATCH', body: JSON.stringify({ webhook_secret: rahasia }) })
+      setRahasiaWebhook((r) => ({ ...r, [id]: '' }))
+      toast.success('Rahasia webhook Kirim tersimpan.')
+      await muat()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Gagal menyimpan rahasia webhook')
     } finally {
       setSibuk(false)
     }
@@ -259,7 +277,10 @@ function PengaturanUltiwa() {
           <KepalaKartu>
             <div>
               <JudulKartu>Koneksi Kirim (nomor official)</JudulKartu>
-              <DeskripsiKartu>Satu API key mewakili satu nomor resmi. Key disimpan terenkripsi dan hanya tampil tersamar.</DeskripsiKartu>
+              <DeskripsiKartu>
+                Satu API key mewakili satu workspace Kirim; semua nomor di workspace itu terdeteksi otomatis. Key dan
+                rahasia webhook disimpan terenkripsi dan hanya tampil tersamar.
+              </DeskripsiKartu>
             </div>
           </KepalaKartu>
           <IsiKartu className="space-y-4">
@@ -269,13 +290,39 @@ function PengaturanUltiwa() {
               <ul className="divide-y">
                 {koneksi.map((k) => (
                   <li key={k.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <div>
+                    <div className="space-y-2">
                       <p className="text-sm font-semibold">{k.nomor}</p>
                       <p className="text-xs text-muted-foreground">
                         <KeyRound className="mr-1 inline size-3" />
                         {k.api_key}
                         {k.cakupan.length > 0 ? ` · ${k.cakupan.join(', ')}` : ''}
+                        {` · rahasia webhook ${k.webhook_secret}`}
                       </p>
+                      <p className="text-xs text-muted-foreground">
+                        URL webhook untuk Kirim (Developer → Webhook):{' '}
+                        <code className="font-mono">{`${window.location.origin}/webhook/kirim`}</code>
+                      </p>
+                      <form
+                        className="flex flex-wrap items-end gap-2"
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          void simpanRahasiaWebhook(k.id)
+                        }}
+                      >
+                        <KolomForm id={`ultiwa-kirim-webhook-${k.id}`} label="Rahasia webhook dari Kirim">
+                          <Masukan
+                            id={`ultiwa-kirim-webhook-${k.id}`}
+                            type="password"
+                            autoComplete="off"
+                            placeholder="Tempel rahasia yang tampil sekali di Kirim"
+                            value={rahasiaWebhook[k.id] ?? ''}
+                            onChange={(e) => setRahasiaWebhook((r) => ({ ...r, [k.id]: e.target.value }))}
+                          />
+                        </KolomForm>
+                        <Tombol type="submit" varian="garis" disabled={sibuk || !rahasiaWebhook[k.id]?.trim()}>
+                          Simpan rahasia
+                        </Tombol>
+                      </form>
                     </div>
                     <Konfirmasi>
                       <PemicuKonfirmasi asChild>

@@ -253,6 +253,13 @@ async fn objek_tenant_lain_404_dan_tidak_berubah(app: Application) {
         .await
         .assert_status(404);
     app.get(&format!("/api/grup/{}/pesan", d.grup.id)).acting_as(&a).await.assert_status(404);
+    app.patch(&format!("/api/kirim/{}", d.koneksi.id))
+        .acting_as(&a)
+        .json(json!({ "webhook_secret": "rahasia-penyusup-123456" }))
+        .await
+        .assert_status(404);
+    let k = KoneksiKirim::find(d.koneksi.id).await.unwrap().unwrap();
+    assert_eq!(&*k.webhook_secret, "secret-beta", "rahasia webhook tenant lain berubah");
     app.delete(&format!("/api/kirim/{}", d.koneksi.id)).acting_as(&a).await.assert_status(404);
     app.get(&format!("/api/log-error/{}", d.log.id)).acting_as(&a).await.assert_status(404);
     app.delete(&format!("/api/log-error/{}", d.log.id)).acting_as(&a).await.assert_status(404);

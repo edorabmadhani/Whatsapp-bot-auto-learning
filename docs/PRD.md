@@ -65,9 +65,12 @@ Aplikasi yang sama punya dua cara pasang:
    (tujuan draf report dan notifikasi handoff).
 3. **Koneksi Kirim cukup dengan API key.** Pemilik menempel API key dari kirim.ozolab.id di panel.
    ULTIWA mengecek key itu ke Kirim, menyimpannya terenkripsi, dan menampilkannya tersamar
-   (`****a1b2`). Satu API key Kirim mewakili satu nomor resmi: `GET /v1/me` mengembalikan
-   `phone.display_phone_number`. Nomor itu lalu ditempelkan ke usaha. Kalau ada beberapa nomor resmi,
-   setiap nomor memakai key-nya sendiri. Webhook pesan masuk diarahkan ke ULTIWA dengan secret.
+   (`****a1b2`). Satu API key Kirim mewakili satu workspace yang bisa memuat banyak nomor resmi:
+   `GET /v1/me` mengembalikan `phones` (semua nomor aktif, masing-masing dengan `phone_number_id`).
+   Semua nomor itu terdaftar otomatis (saat key disimpan dan tiap `kirim:sinkron`), lalu ditempelkan
+   ke usaha. Kirim keluar memakai `from` = `phone_number_id` nomor tersebut. Webhook pesan masuk
+   diverifikasi lewat `X-Kirim-Signature` (HMAC-SHA256 atas `"<X-Kirim-Timestamp>.<badan mentah>"`,
+   maks 5 menit) dengan rahasia webhook yang dibuat Kirim dan ditempel pemilik di panel.
 4. **Nomor unofficial:** tambah nomor lewat QR atau pairing code. Status per nomor: `connected`,
    `reconnecting`, `slow-retry`, `qr`, `needs-manual`. Nomor tersambung lagi sendiri setelah restart.
 5. **Percakapan:** kotak masuk 1-on-1 gabungan dari semua nomor dan jalur. Balas dari panel lewat

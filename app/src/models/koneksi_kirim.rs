@@ -45,6 +45,31 @@ impl KoneksiKirim {
         }
         daftar
     }
+
+    fn daftar_tersimpan(&self) -> Vec<serde_json::Value> {
+        self.daftar_nomor
+            .as_deref()
+            .and_then(|s| serde_json::from_str(s).ok())
+            .unwrap_or_default()
+    }
+
+    /// phone_number_id Kirim untuk satu nomor koneksi ini (dipakai sebagai
+    /// `from` saat mengirim). None = belum diketahui → nomor bawaan Kirim.
+    pub fn phone_number_id_untuk(&self, nomor: &str) -> Option<String> {
+        self.daftar_tersimpan()
+            .iter()
+            .find(|v| v["nomor"].as_str() == Some(nomor))
+            .and_then(|v| v["phone_number_id"].as_str().map(str::to_owned))
+            .filter(|s| !s.is_empty())
+    }
+
+    /// Kebalikan `phone_number_id_untuk`: nomor milik phone_number_id ini.
+    pub fn nomor_untuk_phone_number_id(&self, pnid: &str) -> Option<String> {
+        self.daftar_tersimpan()
+            .iter()
+            .find(|v| v["phone_number_id"].as_str() == Some(pnid))
+            .and_then(|v| v["nomor"].as_str().map(str::to_owned))
+    }
 }
 
 pub fn samarkan(kunci: &str) -> String {

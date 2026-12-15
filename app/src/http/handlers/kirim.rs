@@ -17,6 +17,7 @@ fn ringkasan(k: &KoneksiKirim) -> serde_json::Value {
         "nomor": k.nomor,
         "api_key": samarkan(&k.api_key),
         "cakupan": k.cakupan_list(),
+        "webhook_secret": samarkan(&k.webhook_secret),
     })
 }
 
@@ -126,6 +127,33 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<SimpanKirim>) -> Respon
         }
         Err(_) => balasan::galat(500, "Koneksi Kirim tidak bisa disimpan"),
     }
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UbahKirim {
+    /// Rahasia webhook dari dashboard Kirim (Developer → Webhook, tampil
+    /// sekali). Dipakai memverifikasi `X-Kirim-Signature`.
+    #[validate(required)]
+    pub webhook_secret: String,
+}
+
+pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Valid<UbahKirim>) -> Response {
+    let akses = akses_login!(auth);
+    let rahasia = input.webhook_secret.trim();
+    if rahasia.is_empty() {
+        return balasan::galat(422, "Rahasia webhook wajib diisi");
+    }
+    let mut k = match KoneksiKirim::find(id).await {
+        Ok(Some(k)) if akses.boleh_opt(k.usaha_id, PeranTenant::Admin) => k,
+        Ok(_) => return balasan::galat(404, "Koneksi Kirim tidak ditemukan"),
+        Err(_) => return balasan::galat(500, "Koneksi Kirim tidak bisa dibaca"),
+    };
+    if update!(k { webhook_secret: rahasia }).await.is_err() {
+        return balasan::galat(500, "Rahasia webhook tidak bisa disimpan");
+    }
+    crate::audit::catat(&akses, "kirim.webhook_rahasia", k.usaha_id, Some(("koneksi_kirim", k.id)), None).await;
+    balasan::ok(ringkasan(&k)).into_response()
 }
 
 pub async fn index(auth: Auth<User>) -> Response {

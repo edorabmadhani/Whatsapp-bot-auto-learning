@@ -156,7 +156,15 @@ impl KlienKirim {
 }
 
 impl KlienKirim {
-    async fn post_pesan(&self, body: serde_json::Value, idempotensi: &str) -> Result<String, GalatKirim> {
+    async fn post_pesan(
+        &self,
+        mut body: serde_json::Value,
+        dari: Option<&str>,
+        idempotensi: &str,
+    ) -> Result<String, GalatKirim> {
+        if let Some(pnid) = dari {
+            body["from"] = serde_json::Value::from(pnid);
+        }
         let response = client::post(format!("{}/messages", self.base))
             .token(&self.api_key)
             .accept_json()
@@ -186,9 +194,17 @@ impl KlienKirim {
     }
 
     /// Kirim pesan teks. Tanpa retry otomatis (PRD §7); Idempotency-Key wajib.
-    pub async fn kirim_pesan(&self, tujuan: &str, isi: &str, idempotensi: &str) -> Result<String, GalatKirim> {
+    /// `dari` = phone_number_id pengirim; kosong = nomor bawaan workspace.
+    pub async fn kirim_pesan(
+        &self,
+        tujuan: &str,
+        isi: &str,
+        dari: Option<&str>,
+        idempotensi: &str,
+    ) -> Result<String, GalatKirim> {
         self.post_pesan(
             serde_json::json!({ "to": tujuan, "type": "text", "text": { "body": isi } }),
+            dari,
             idempotensi,
         )
         .await
@@ -201,6 +217,7 @@ impl KlienKirim {
         nama: &str,
         bahasa: &str,
         parameter: &[String],
+        dari: Option<&str>,
         idempotensi: &str,
     ) -> Result<String, GalatKirim> {
         let mut template = serde_json::json!({
@@ -216,6 +233,7 @@ impl KlienKirim {
         }
         self.post_pesan(
             serde_json::json!({ "to": tujuan, "type": "template", "template": template }),
+            dari,
             idempotensi,
         )
         .await
@@ -247,4 +265,32 @@ impl KlienKirim {
             .unwrap_or_default();
         Ok(daftar)
     }
+}
+
+/// HMAC-SHA256 (RFC 2104) dalam hex. Ditulis di atas `sha2` 0.10 karena
+/// crate `hmac` yang cocok dengan versi digest itu tidak ada di dependensi.
+pub fn hmac_sha256_hex(kunci: &[u8], data: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    const BLOK: usize = 64;
+    let mut k = [0u8; BLOK];
+    if kunci.len() > BLOK {
+        k[..32].copy_from_slice(&Sha256::digest(kunci));
+    } else {
+        k[..kunci.len()].copy_from_slice(kunci);
+    }
+    let ipad: Vec<u8> = k.iter().map(|b| b ^ 0x36).collect();
+    let opad: Vec<u8> = k.iter().map(|b| b ^ 0x5c).collect();
+    let dalam = Sha256::new().chain_update(&ipad).chain_update(data).finalize();
+    let luar = Sha256::new().chain_update(&opad).chain_update(dalam).finalize();
+    hex::encode(luar)
+}
+
+/// Nilai header `X-Kirim-Signature` untuk satu kiriman webhook:
+/// `sha256=` + HMAC-SHA256 hex dari `"<X-Kirim-Timestamp>.<badan mentah>"`.
+pub fn tanda_tangan_webhook(rahasia: &str, stempel: &str, badan: &[u8]) -> String {
+    let mut data = Vec::with_capacity(stempel.len() + 1 + badan.len());
+    data.extend_from_slice(stempel.as_bytes());
+    data.push(b'.');
+    data.extend_from_slice(badan);
+    format!("sha256={}", hmac_sha256_hex(rahasia.as_bytes(), &data))
 }

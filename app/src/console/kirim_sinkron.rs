@@ -5,9 +5,11 @@ use laravel::model::update;
 use crate::kirim::KlienKirim;
 use crate::models::{KoneksiKirim, Nomor};
 
-/// Koneksi dari sebelum migrasi 0039 belum tahu nomor tambahannya: baca
-/// `/me` sekali, simpan daftarnya, lalu buat baris nomor official.
-async fn lengkapi_daftar(k: &mut KoneksiKirim) -> laravel::Result<()> {
+/// Baca `/me` lalu simpan daftar nomor workspace dan selaraskan baris nomor
+/// official. Jalan di SETIAP sinkron (bukan hanya saat daftar masih NULL):
+/// nomor yang ditambahkan di Kirim belakangan harus muncul sendiri tanpa
+/// pemilik menyimpan ulang API key. Ok(true) = daftar berubah.
+async fn lengkapi_daftar(k: &mut KoneksiKirim) -> laravel::Result<bool> {
     let profil = KlienKirim::baru(&k.api_key)
         .saya()
         .await
@@ -16,9 +18,12 @@ async fn lengkapi_daftar(k: &mut KoneksiKirim) -> laravel::Result<()> {
         return Err(laravel::Error::msg("nomor utama Kirim berubah; simpan ulang API key"));
     }
     let daftar = profil.daftar_json();
-    update!(k { daftar_nomor: Some(daftar) }).await?;
+    let berubah = k.daftar_nomor.as_deref() != Some(daftar.as_str());
+    if berubah {
+        update!(k { daftar_nomor: Some(daftar) }).await?;
+    }
     Nomor::sinkron_koneksi(k).await?;
-    Ok(())
+    Ok(berubah)
 }
 
 /// Tarik pesan masuk dari Kirim untuk semua koneksi (cadangan webhook).
@@ -26,9 +31,10 @@ async fn lengkapi_daftar(k: &mut KoneksiKirim) -> laravel::Result<()> {
 #[command("kirim:sinkron")]
 pub async fn kirim_sinkron(console: &mut Console) -> laravel::Result<()> {
     let mut semua = KoneksiKirim::query().get().await?;
-    for k in semua.iter_mut().filter(|k| k.daftar_nomor.is_none()) {
+    for k in semua.iter_mut() {
         match lengkapi_daftar(k).await {
-            Ok(()) => console.line(format!("koneksi {}: daftar nomor dilengkapi ({} nomor)", k.id, k.nomor_list().len())),
+            Ok(true) => console.line(format!("koneksi {}: daftar nomor diperbarui ({} nomor)", k.id, k.nomor_list().len())),
+            Ok(false) => {}
             Err(e) => console.line(format!("koneksi {}: daftar nomor belum bisa dibaca ({e})", k.id)),
         }
     }

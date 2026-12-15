@@ -46,6 +46,9 @@ pub async fn tangani(request: Request) -> Response {
         Ok(v) => v,
         Err(_) => return balasan::galat(422, "Payload webhook tidak bisa dibaca"),
     };
+    if request.header("x-kirim-signature").is_some() {
+        return tangani_bertanda(&request, &body).await;
+    }
 
     let nomor_tujuan = teks_dari(&body, &["nomor", "to", "phone_number", "recipient", "nomor_tujuan"])
         .map(|s| s.chars().filter(|c| c.is_ascii_digit()).collect::<String>());
@@ -75,33 +78,6 @@ pub async fn tangani(request: Request) -> Response {
 
     let msg = body.get("pesan").or_else(|| body.get("message")).cloned().unwrap_or_else(|| body.clone());
 
-    let Some(pengirim) = teks_dari(&msg, &["from", "wa_id", "pengirim", "sender"])
-        .map(|s| s.chars().filter(|c| c.is_ascii_digit()).collect::<String>())
-        .filter(|s| !s.is_empty())
-    else {
-        return balasan::galat(422, "Payload webhook tidak memuat pengirim");
-    };
-
-    let teks = msg
-        .get("text")
-        .and_then(|t| t.get("body"))
-        .and_then(Value::as_str)
-        .or_else(|| msg.get("text").and_then(Value::as_str))
-        .or_else(|| teks_dari(&msg, &["body", "caption", "isi"]))
-        .map(str::to_owned);
-
-    let media = ["image", "document", "audio", "video", "sticker"]
-        .iter()
-        .find_map(|k| msg.get(*k).map(|v| json!({ *k: v })));
-
-    if teks.is_none() && media.is_none() {
-        return balasan::galat(422, "Payload webhook tidak memuat isi pesan");
-    }
-
-    let waktu = angka_dari(&msg, &["timestamp", "waktu", "created_at"]).unwrap_or_else(|| laravel::now().timestamp().as_second());
-    let id_eksternal = teks_dari(&msg, &["id", "message_id", "wamid"]).map(str::to_owned);
-    let nama = teks_dari(&msg, &["nama", "name", "profile_name"]).map(str::to_owned);
-
     let nomor = match Nomor::sinkron_koneksi(&koneksi).await {
         Ok(semua) => match semua.iter().position(|n| n.nomor == nomor_tujuan) {
             Some(i) => semua.into_iter().nth(i),
@@ -113,6 +89,38 @@ pub async fn tangani(request: Request) -> Response {
         return balasan::galat(500, "Webhook tidak bisa diproses");
     };
 
+    simpan(&nomor, &msg).await
+}
+
+/// Normalisasi satu pesan masuk lalu simpan lewat pipeline percakapan.
+async fn simpan(nomor: &Nomor, msg: &Value) -> Response {
+    let Some(pengirim) = teks_dari(msg, &["from", "wa_id", "pengirim", "sender"])
+        .map(|s| s.chars().filter(|c| c.is_ascii_digit()).collect::<String>())
+        .filter(|s| !s.is_empty())
+    else {
+        return balasan::galat(422, "Payload webhook tidak memuat pengirim");
+    };
+
+    let teks = msg
+        .get("text")
+        .and_then(|t| t.get("body"))
+        .and_then(Value::as_str)
+        .or_else(|| msg.get("text").and_then(Value::as_str))
+        .or_else(|| teks_dari(msg, &["body", "caption", "isi"]))
+        .map(str::to_owned);
+
+    let media = ["image", "document", "audio", "video", "sticker"]
+        .iter()
+        .find_map(|k| msg.get(*k).map(|v| json!({ *k: v })));
+
+    if teks.is_none() && media.is_none() {
+        return balasan::galat(422, "Payload webhook tidak memuat isi pesan");
+    }
+
+    let waktu = angka_dari(msg, &["timestamp", "waktu", "created_at"]).unwrap_or_else(|| laravel::now().timestamp().as_second());
+    let id_eksternal = teks_dari(msg, &["id", "message_id", "wamid"]).map(str::to_owned);
+    let nama = teks_dari(msg, &["nama", "name", "profile_name"]).map(str::to_owned);
+
     let masuk = PesanMasuk {
         nomor_id: nomor.id,
         pengirim,
@@ -123,8 +131,78 @@ pub async fn tangani(request: Request) -> Response {
         waktu,
     };
 
-    match crate::percakapan::proses_masuk_baru(&nomor, &masuk, id_eksternal.as_deref(), nama.as_deref()).await {
+    match crate::percakapan::proses_masuk_baru(nomor, &masuk, id_eksternal.as_deref(), nama.as_deref()).await {
         Ok(baru) => balasan::ok(json!({ "diterima": true, "baru": baru })).into_response(),
         Err(_) => balasan::galat(500, "Pesan masuk tidak bisa disimpan"),
+    }
+}
+
+/// Selisih maksimal `X-Kirim-Timestamp` dengan jam server (anti replay).
+const BATAS_STEMPEL_DETIK: i64 = 300;
+
+/// Koneksi yang rahasia webhook-nya menghasilkan tanda tangan ini. Rahasia
+/// dicoba satu per satu: kejadian `test` tidak membawa nomor tujuan, jadi
+/// koneksi tidak bisa dipilih dari isi badan sebelum tanda tangan sah.
+async fn koneksi_bertanda(stempel: &str, badan: &[u8], tanda: &str) -> laravel::Result<Option<KoneksiKirim>> {
+    for k in KoneksiKirim::query().get().await? {
+        let harapan = crate::kirim::tanda_tangan_webhook(&k.webhook_secret, stempel, badan);
+        if secret_sama(&harapan, tanda) {
+            return Ok(Some(k));
+        }
+    }
+    Ok(None)
+}
+
+/// Webhook asli Kirim: `X-Kirim-Signature` = `sha256=` + HMAC-SHA256 hex dari
+/// `"<X-Kirim-Timestamp>.<badan mentah>"`, kunci = rahasia webhook Kirim
+/// (ditempel pemilik di panel). Pesan ada di `data.message`.
+async fn tangani_bertanda(request: &Request, body: &Value) -> Response {
+    if !crate::batas::izinkan("webhook:kirim-bertanda", 1200, std::time::Duration::from_secs(60)) {
+        return balasan::galat(429, "Terlalu banyak permintaan");
+    }
+    let tanda = request.header("x-kirim-signature").unwrap_or_default();
+    let stempel = request.header("x-kirim-timestamp").unwrap_or_default();
+    let segar = stempel
+        .parse::<i64>()
+        .is_ok_and(|t| (laravel::now().timestamp().as_second() - t).abs() <= BATAS_STEMPEL_DETIK);
+    if !segar {
+        return balasan::galat(401, "Tanda tangan webhook tidak valid");
+    }
+    let Some(badan) = request.content() else {
+        return balasan::galat(400, "Badan webhook tidak terbaca");
+    };
+    let koneksi = match koneksi_bertanda(stempel, badan, tanda).await {
+        Ok(Some(k)) => k,
+        Ok(None) => return balasan::galat(401, "Tanda tangan webhook tidak valid"),
+        Err(_) => return balasan::galat(500, "Webhook tidak bisa diproses"),
+    };
+
+    let event = body.get("event").and_then(Value::as_str).unwrap_or_default();
+    let Some(msg) = body.get("data").and_then(|d| d.get("message")) else {
+        return balasan::ok(json!({ "diterima": true, "diabaikan": event })).into_response();
+    };
+    let channel = msg.get("channel").and_then(Value::as_str).unwrap_or("whatsapp");
+    let masuk = msg.get("direction").and_then(Value::as_str).is_none_or(|d| d == "inbound");
+    if event != "message.received" || channel != "whatsapp" || !masuk {
+        return balasan::ok(json!({ "diterima": true, "diabaikan": event })).into_response();
+    }
+
+    let tujuan: String = teks_dari(msg, &["to"])
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| c.is_ascii_digit())
+        .collect();
+    if tujuan.is_empty() {
+        return balasan::galat(422, "Payload webhook tidak memuat nomor tujuan");
+    }
+    let nomor = match Nomor::sinkron_koneksi(&koneksi).await {
+        Ok(semua) => semua.into_iter().find(|n| n.nomor == tujuan),
+        Err(_) => return balasan::galat(500, "Webhook tidak bisa diproses"),
+    };
+    match nomor {
+        Some(n) => simpan(&n, msg).await,
+        // Nomor belum ada di daftar koneksi: `kirim:sinkron` berikutnya
+        // memperbarui daftar dan mengimpor pesannya lewat /conversations.
+        None => balasan::galat(404, "Tidak ditemukan"),
     }
 }
