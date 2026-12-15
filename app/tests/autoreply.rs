@@ -36,6 +36,7 @@ async fn seed(app: &Application, auto_reply: bool, sistem_lama: bool) -> (Nomor,
 
 async fn kirim_webhook(app: &Application, dari: &str, teks: &str, id: &str) {
     let sekarang = laravel::now().timestamp().as_second();
+    let sebelum = LogAutoreply::query().get().await.unwrap().len();
     app.post("/webhook/kirim")
         .json(serde_json::json!({
             "nomor": NOMOR_TOKO,
@@ -44,6 +45,19 @@ async fn kirim_webhook(app: &Application, dari: &str, teks: &str, id: &str) {
         }))
         .await
         .assert_ok();
+    tunggu_autoreply(sebelum).await;
+}
+
+/// Webhook Kirim menjalankan auto-reply di latar (Kirim hanya menunggu 10
+/// detik). Tunggu sampai mesin mencatat keputusannya di `log_autoreply`.
+async fn tunggu_autoreply(sebelum: usize) {
+    for _ in 0..200 {
+        if LogAutoreply::query().get().await.unwrap().len() > sebelum {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("auto-reply latar tidak selesai dalam 2 detik");
 }
 
 fn fake_kirim() -> laravel::http::client::HttpFake {
@@ -323,6 +337,7 @@ async fn jendela_tertutup_tidak_kirim(app: Application) {
         }))
         .await
         .assert_ok();
+    tunggu_autoreply(0).await;
     http.assert_nothing_sent();
     let log = log_terakhir().await;
     assert_eq!(log.keputusan, "lewat");

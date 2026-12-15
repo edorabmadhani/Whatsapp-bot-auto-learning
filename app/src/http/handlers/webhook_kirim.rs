@@ -131,7 +131,8 @@ async fn simpan(nomor: &Nomor, msg: &Value) -> Response {
         waktu,
     };
 
-    match crate::percakapan::proses_masuk_baru(nomor, &masuk, id_eksternal.as_deref(), nama.as_deref()).await {
+    // Kirim menunggu 2xx maksimal 10 detik: auto-reply (AI) jalan di latar.
+    match crate::percakapan::proses_masuk_baru_latar(nomor, &masuk, id_eksternal.as_deref(), nama.as_deref()).await {
         Ok(baru) => balasan::ok(json!({ "diterima": true, "baru": baru })).into_response(),
         Err(_) => balasan::galat(500, "Pesan masuk tidak bisa disimpan"),
     }

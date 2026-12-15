@@ -88,24 +88,56 @@ pub async fn proses_masuk_baru(
     nama_kontak: Option<&str>,
 ) -> laravel::Result<bool> {
     let baru = impor(nomor, masuk, id_eksternal, nama_kontak).await?;
-    if !baru || masuk.grup || masuk.pengirim == nomor.nomor {
-        return Ok(baru);
+    if let Some((percakapan, pesan)) = pesan_untuk_dibalas(nomor, masuk, baru).await {
+        crate::autoreply::proses(nomor, &percakapan, &pesan).await;
     }
-    if let Ok(Some(percakapan)) = Percakapan::query()
+    Ok(baru)
+}
+
+/// Sama dengan [`proses_masuk_baru`], tetapi auto-reply jalan di latar.
+/// Untuk webhook Kirim: Kirim memutus kiriman yang tidak dijawab 2xx dalam
+/// 10 detik, sedangkan balasan AI bisa lebih lama. Request yang diputus ikut
+/// membatalkan auto-reply di tengah jalan (tanpa balasan, tanpa log), dan
+/// kiriman ulang Kirim dianggap duplikat, jadi pelanggan tidak pernah dibalas.
+/// `laravel::task::background` membawa cakupan aplikasi (koneksi DB), dan
+/// server menunggunya saat shutdown.
+pub async fn proses_masuk_baru_latar(
+    nomor: &Nomor,
+    masuk: &PesanMasuk,
+    id_eksternal: Option<&str>,
+    nama_kontak: Option<&str>,
+) -> laravel::Result<bool> {
+    let baru = impor(nomor, masuk, id_eksternal, nama_kontak).await?;
+    if let Some((percakapan, pesan)) = pesan_untuk_dibalas(nomor, masuk, baru).await {
+        let nomor_id = nomor.id;
+        laravel::task::background(async move {
+            if let Some(nomor) = Nomor::find(nomor_id).await? {
+                crate::autoreply::proses(&nomor, &percakapan, &pesan).await;
+            }
+            Ok(())
+        })?;
+    }
+    Ok(baru)
+}
+
+/// Percakapan + pesan masuk terakhir yang perlu masuk mesin auto-reply, atau
+/// `None` bila pesan duplikat, pesan grup, atau dari nomor sendiri.
+async fn pesan_untuk_dibalas(nomor: &Nomor, masuk: &PesanMasuk, baru: bool) -> Option<(Percakapan, Pesan)> {
+    if !baru || masuk.grup || masuk.pengirim == nomor.nomor {
+        return None;
+    }
+    let percakapan = Percakapan::query()
         .filter(Percakapan::nomor_id.eq(nomor.id) & Percakapan::kontak.eq(masuk.pengirim.as_str()))
         .first()
         .await
-    {
-        if let Ok(Some(pesan)) = Pesan::query()
-            .filter(Pesan::percakapan_id.eq(percakapan.id) & Pesan::arah.eq("masuk"))
-            .order_by(Pesan::id.desc())
-            .first()
-            .await
-        {
-            crate::autoreply::proses(nomor, &percakapan, &pesan).await;
-        }
-    }
-    Ok(baru)
+        .ok()??;
+    let pesan = Pesan::query()
+        .filter(Pesan::percakapan_id.eq(percakapan.id) & Pesan::arah.eq("masuk"))
+        .order_by(Pesan::id.desc())
+        .first()
+        .await
+        .ok()??;
+    Some((percakapan, pesan))
 }
 
 /// Simpan pesan keluar yang baru terkirim dan majukan penanda percakapan.

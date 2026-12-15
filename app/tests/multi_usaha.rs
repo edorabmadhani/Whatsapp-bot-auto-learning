@@ -10,7 +10,7 @@ use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
 use app::models::{
-    BankJawaban, DokumenPengetahuan, FaktaSumberData, FungsiAi, KoneksiKirim, Nomor, NomorUsaha, Percakapan, Persona,
+    BankJawaban, DokumenPengetahuan, FaktaSumberData, FungsiAi, KoneksiKirim, LogAutoreply, Nomor, NomorUsaha, Percakapan, Persona,
     PertanyaanTakTerjawab, PotonganDokumen, ProviderAi, Usaha,
 };
 
@@ -309,6 +309,7 @@ async fn webhook_live_menjawab_dari_usaha_kedua(app: Application) {
         }))
         .await
         .assert_status(200);
+    tunggu_autoreply(0).await;
 
     let keluar = terkirim.lock().unwrap();
     assert_eq!(keluar.len(), 1);
@@ -341,4 +342,16 @@ async fn himpunan_jatuh_ke_cermin_bila_pivot_kosong(app: Application) {
     let daftar = n.daftar_usaha().await.unwrap();
     assert_eq!(daftar.len(), 1);
     assert!(daftar[0].utama);
+}
+
+/// Webhook Kirim menjalankan auto-reply di latar (Kirim hanya menunggu 10
+/// detik). Tunggu sampai mesin mencatat keputusannya di `log_autoreply`.
+async fn tunggu_autoreply(sebelum: usize) {
+    for _ in 0..200 {
+        if LogAutoreply::query().get().await.unwrap().len() > sebelum {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("auto-reply latar tidak selesai dalam 2 detik");
 }
