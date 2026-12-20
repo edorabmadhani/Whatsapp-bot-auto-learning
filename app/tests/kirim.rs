@@ -10,7 +10,7 @@ fn profil() -> serde_json::Value {
 #[laravel::test]
 async fn key_benar_disimpan(app: Application) {
     let user = User::factory().create().await.unwrap();
-    let http = client::fake().with("api.kirim.ozolab.id/v1/me", client::response().json(profil()));
+    let http = client::fake().with("api.kirim.example.com/v1/me", client::response().json(profil()));
 
     let response = app
         .post("/api/kirim")
@@ -34,7 +34,7 @@ async fn key_benar_disimpan(app: Application) {
 #[laravel::test]
 async fn key_ditolak_tidak_disimpan(app: Application) {
     let user = User::factory().create().await.unwrap();
-    let _http = client::fake().with("api.kirim.ozolab.id/v1/me", 401);
+    let _http = client::fake().with("api.kirim.example.com/v1/me", 401);
 
     app.post("/api/kirim")
         .acting_as(&user)
@@ -49,7 +49,7 @@ async fn key_ditolak_tidak_disimpan(app: Application) {
 #[laravel::test]
 async fn kirim_mati(app: Application) {
     let user = User::factory().create().await.unwrap();
-    let http = client::fake().with("api.kirim.ozolab.id/v1/me", client::failed_connection());
+    let http = client::fake().with("api.kirim.example.com/v1/me", client::failed_connection());
 
     app.post("/api/kirim")
         .acting_as(&user)
@@ -66,7 +66,7 @@ async fn kirim_mati(app: Application) {
 async fn gangguan_transport_sesaat_dicoba_ulang(app: Application) {
     let user = User::factory().create().await.unwrap();
     let http = client::fake().with(
-        "api.kirim.ozolab.id/v1/me",
+        "api.kirim.example.com/v1/me",
         client::sequence()
             .push(client::failed_connection())
             .push(client::response().json(profil())),
@@ -86,7 +86,7 @@ async fn gangguan_transport_sesaat_dicoba_ulang(app: Application) {
 #[laravel::test]
 async fn key_ditolak_tidak_dicoba_ulang(app: Application) {
     let user = User::factory().create().await.unwrap();
-    let http = client::fake().with("api.kirim.ozolab.id/v1/me", 401);
+    let http = client::fake().with("api.kirim.example.com/v1/me", 401);
 
     app.post("/api/kirim")
         .acting_as(&user)
@@ -101,7 +101,7 @@ async fn key_ditolak_tidak_dicoba_ulang(app: Application) {
 async fn status_upstream_galat_ditampilkan_tanpa_key(app: Application) {
     let user = User::factory().create().await.unwrap();
     let http = client::fake().with(
-        "api.kirim.ozolab.id/v1/me",
+        "api.kirim.example.com/v1/me",
         client::response()
             .status(500)
             .json(serde_json::json!({ "success": false, "message": "Layanan sedang\npemeliharaan untuk kir_test_a1b2" })),
@@ -124,7 +124,7 @@ async fn status_upstream_galat_ditampilkan_tanpa_key(app: Application) {
 #[laravel::test]
 async fn status_upstream_tanpa_message_tetap_format_lama(app: Application) {
     let user = User::factory().create().await.unwrap();
-    let _http = client::fake().with("api.kirim.ozolab.id/v1/me", 503);
+    let _http = client::fake().with("api.kirim.example.com/v1/me", 503);
 
     app.post("/api/kirim")
         .acting_as(&user)
@@ -137,7 +137,7 @@ async fn status_upstream_tanpa_message_tetap_format_lama(app: Application) {
 #[laravel::test]
 async fn nomor_sama_diperbarui(app: Application) {
     let user = User::factory().create().await.unwrap();
-    let _http = client::fake().with("api.kirim.ozolab.id/v1/me", client::response().json(profil()));
+    let _http = client::fake().with("api.kirim.example.com/v1/me", client::response().json(profil()));
 
     app.post("/api/kirim")
         .acting_as(&user)
@@ -157,7 +157,7 @@ async fn nomor_sama_diperbarui(app: Application) {
 #[laravel::test]
 async fn json_tidak_pernah_bocor(app: Application) {
     let user = User::factory().create().await.unwrap();
-    let _http = client::fake().with("api.kirim.ozolab.id/v1/me", client::response().json(profil()));
+    let _http = client::fake().with("api.kirim.example.com/v1/me", client::response().json(profil()));
 
     app.post("/api/kirim")
         .acting_as(&user)
@@ -208,7 +208,7 @@ async fn satu_key_dua_nomor_official(app: Application) {
     .await
     .unwrap();
 
-    let _http = client::fake().with("api.kirim.ozolab.id/v1/me", client::response().json(profil_dua_nomor()));
+    let _http = client::fake().with("api.kirim.example.com/v1/me", client::response().json(profil_dua_nomor()));
     for key in ["kir_test_a1b2", "kir_test_c3d4"] {
         app.post("/api/kirim")
             .acting_as(&user)
@@ -252,14 +252,14 @@ async fn nomor_hilang_dari_profil_ditandai_terputus(app: Application) {
 
     let user = User::factory().create().await.unwrap();
     {
-        let _http = client::fake().with("api.kirim.ozolab.id/v1/me", client::response().json(profil_dua_nomor()));
+        let _http = client::fake().with("api.kirim.example.com/v1/me", client::response().json(profil_dua_nomor()));
         app.post("/api/kirim")
             .acting_as(&user)
             .json(serde_json::json!({ "api_key": "kir_test_a1b2" }))
             .await
             .assert_created();
     }
-    let _http = client::fake().with("api.kirim.ozolab.id/v1/me", client::response().json(profil()));
+    let _http = client::fake().with("api.kirim.example.com/v1/me", client::response().json(profil()));
     app.post("/api/kirim")
         .acting_as(&user)
         .json(serde_json::json!({ "api_key": "kir_test_c3d4" }))
@@ -288,8 +288,8 @@ async fn sinkron_melengkapi_daftar_koneksi_lama(app: Application) {
     .await
     .unwrap();
     let _http = client::fake()
-        .with("api.kirim.ozolab.id/v1/me", client::response().json(profil_dua_nomor()))
-        .with("api.kirim.ozolab.id/v1/conversations", client::response().json(serde_json::json!({"data":[]})));
+        .with("api.kirim.example.com/v1/me", client::response().json(profil_dua_nomor()))
+        .with("api.kirim.example.com/v1/conversations", client::response().json(serde_json::json!({"data":[]})));
 
     app.command("kirim:sinkron").await.assert_successful();
 

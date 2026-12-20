@@ -21,7 +21,7 @@ pub struct Wabot {
     /// URL publik aplikasi — issuer OAuth MCP + dasar URL discovery.
     #[env("APP_URL", default = "http://localhost:8000")]
     pub app_url: String,
-    #[env("KIRIM_API_URL", default = "https://api.kirim.ozolab.id/v1")]
+    #[env("KIRIM_API_URL", default = "https://api.kirim.example.com/v1")]
     pub kirim_api_url: String,
     #[env("GATEWAY_URL", default = "http://127.0.0.1:13716")]
     pub gateway_url: String,

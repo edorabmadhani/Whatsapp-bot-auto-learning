@@ -9,7 +9,7 @@ fn profil() -> serde_json::Value {
 }
 
 async fn buat_koneksi(app: &Application, user: &User) {
-    let _http = client::fake().with("api.kirim.ozolab.id/v1/me", client::response().json(profil()));
+    let _http = client::fake().with("api.kirim.example.com/v1/me", client::response().json(profil()));
     app.post("/api/kirim")
         .acting_as(user)
         .json(serde_json::json!({ "api_key": "kir_test_a1b2" }))

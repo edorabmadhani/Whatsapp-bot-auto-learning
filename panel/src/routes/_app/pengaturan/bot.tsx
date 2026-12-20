@@ -353,7 +353,7 @@ function PengaturanBot() {
                   id="wabotlearning-kirim-key"
                   type="password"
                   autoComplete="off"
-                  placeholder="Tempel API key dari kirim.ozolab.id"
+                  placeholder="Tempel API key dari kirim.example.com"
                   value={kunciBaru}
                   onChange={(e) => setKunciBaru(e.target.value)}
                 />

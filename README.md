@@ -1,8 +1,12 @@
 # WaBotLearning
 
+ [![Sponsor](https://img.shields.io/badge/Sponsor-%23EA4AA8?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/edorabmadhani)
+
 Satu panel WhatsApp untuk usaha-usaha milik pemilik — menggantikan OSC (official via Kirim) dan DANWA (unofficial via Baileys) dalam satu login, satu panel, satu binary.
 
-**Live:** https://chat.ozolab.id · **Status:** Rencana 1–7 selesai (4 Des 2026).
+**Status:** Rencana 1–7 selesai (4 Des 2026).
+
+![Tampilan panel](docs/screenshot-panel.png)
 
 ## Isi produk
 

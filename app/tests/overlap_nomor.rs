@@ -37,7 +37,7 @@ async fn official(nomor: &str) -> Nomor {
 
 fn fake_kirim() -> laravel::http::client::HttpFake {
     client::fake().with(
-        "api.kirim.ozolab.id/v1/messages",
+        "api.kirim.example.com/v1/messages",
         client::response().json(serde_json::json!({"success":true,"data":{"id":"keluar-1"}})),
     )
 }
@@ -91,7 +91,7 @@ async fn sinkron_multi_nomor_percakapan_tanpa_phone_number_id_dilewati(app: Appl
         {"wa_id":"628111000002","phone_number_id":"222",
          "messages":[{"id":"w2","text":{"body":"ke B"},"timestamp":1765000000}]}
     ]});
-    let _http = client::fake().with("api.kirim.ozolab.id/v1/conversations", client::response().json(data));
+    let _http = client::fake().with("api.kirim.example.com/v1/conversations", client::response().json(data));
 
     assert_eq!(app::percakapan::sinkron_koneksi(&k).await.unwrap(), 1);
     let p = Percakapan::query().first().await.unwrap().unwrap();
@@ -106,7 +106,7 @@ async fn sinkron_satu_nomor_tanpa_phone_number_id_tetap_diimpor(app: Application
     let data = serde_json::json!({"data":[
         {"wa_id":"628111000009","messages":[{"id":"w9","text":{"body":"halo"},"timestamp":1765000000}]}
     ]});
-    let _http = client::fake().with("api.kirim.ozolab.id/v1/conversations", client::response().json(data));
+    let _http = client::fake().with("api.kirim.example.com/v1/conversations", client::response().json(data));
     assert_eq!(app::percakapan::sinkron_koneksi(&k).await.unwrap(), 1);
 }
 

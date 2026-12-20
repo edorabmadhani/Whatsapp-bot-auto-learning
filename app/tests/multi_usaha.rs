@@ -292,7 +292,7 @@ async fn webhook_live_menjawab_dari_usaha_kedua(app: Application) {
     fakta(b.id, "harga_potong", "Rp30.000").await;
 
     let terkirim = Arc::new(Mutex::new(Vec::new()));
-    let _http = client::fake().with("api.kirim.ozolab.id/v1/messages", {
+    let _http = client::fake().with("api.kirim.example.com/v1/messages", {
         let terkirim = terkirim.clone();
         move |req: &client::Request| {
             terkirim.lock().unwrap().push(req.data().clone());

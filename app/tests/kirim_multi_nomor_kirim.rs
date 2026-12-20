@@ -53,7 +53,7 @@ async fn kirim_dari_nomor_kedua_memakai_from(app: Application) {
     let _ = &app;
     koneksi(Some(DAFTAR_DUA)).await;
     let http = client::fake().with(
-        "api.kirim.ozolab.id/v1/messages",
+        "api.kirim.example.com/v1/messages",
         client::response().json(serde_json::json!({"success":true,"data":{"id":"msg-1"}})),
     );
     kirim_pesan(&official(NOMOR_B).await, "628111222333", "Halo", true, "idem-b").await.unwrap();
@@ -73,7 +73,7 @@ async fn koneksi_lama_tanpa_daftar_tidak_mengirim_from(app: Application) {
     let _ = &app;
     koneksi(None).await;
     let http = client::fake().with(
-        "api.kirim.ozolab.id/v1/messages",
+        "api.kirim.example.com/v1/messages",
         client::response().json(serde_json::json!({"success":true,"data":{"id":"msg-1"}})),
     );
     kirim_pesan(&official(NOMOR_A).await, "628111222333", "Halo", true, "idem-a").await.unwrap();
@@ -95,7 +95,7 @@ async fn sinkron_percakapan_diarahkan_per_nomor(app: Application) {
         {"wa_id":"628111000003","phone_number_id":"999",
          "messages":[{"id":"wamid.x1","text":{"body":"nomor belum dikenal"},"timestamp":1765000000}]}
     ]});
-    let _http = client::fake().with("api.kirim.ozolab.id/v1/conversations", client::response().json(data));
+    let _http = client::fake().with("api.kirim.example.com/v1/conversations", client::response().json(data));
 
     assert_eq!(app::percakapan::sinkron_koneksi(&k).await.unwrap(), 2);
     assert_eq!(Pesan::query().count().await.unwrap(), 2);
@@ -119,8 +119,8 @@ async fn sinkron_mendeteksi_nomor_yang_ditambahkan_belakangan(app: Application) 
     assert_eq!(Nomor::query().count().await.unwrap(), 1);
 
     let _http = client::fake()
-        .with("api.kirim.ozolab.id/v1/me", client::response().json(me_dua()))
-        .with("api.kirim.ozolab.id/v1/conversations", client::response().json(serde_json::json!({"data":[]})));
+        .with("api.kirim.example.com/v1/me", client::response().json(me_dua()))
+        .with("api.kirim.example.com/v1/conversations", client::response().json(serde_json::json!({"data":[]})));
     app.command("kirim:sinkron").await.assert_successful();
 
     let b = official(NOMOR_B).await;

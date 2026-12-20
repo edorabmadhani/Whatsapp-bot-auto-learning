@@ -34,7 +34,7 @@ async fn kirim_teks_official(app: Application) {
     let _ = &app;
     let n = nomor_official().await;
     let http = client::fake().with(
-        "api.kirim.ozolab.id/v1/messages",
+        "api.kirim.example.com/v1/messages",
         client::response().json(serde_json::json!({"success":true,"data":{"id":"wamid.1"}})),
     );
     let id = kirim_pesan(&n, "628111222333", "Halo", true, "idem-uji-1").await.unwrap();
@@ -56,7 +56,7 @@ async fn kirim_teks_official(app: Application) {
 async fn kirim_gagal_tidak_di_retry(app: Application) {
     let _ = &app;
     let n = nomor_official().await;
-    let http = client::fake().with("api.kirim.ozolab.id/v1/messages", 500);
+    let http = client::fake().with("api.kirim.example.com/v1/messages", 500);
     let hasil = kirim_pesan(&n, "628111222333", "Halo", true, "idem-uji-2").await;
     assert!(hasil.is_err());
     http.assert_sent_count(1);
@@ -67,7 +67,7 @@ async fn jendela_tutup_ditolak(app: Application) {
     let _ = &app;
     let n = nomor_official().await;
     let http = client::fake().with(
-        "api.kirim.ozolab.id/v1/messages",
+        "api.kirim.example.com/v1/messages",
         client::response().json(serde_json::json!({"success":true,"data":{"id":"wamid.x"}})),
     );
     let hasil = kirim_pesan(&n, "628111222333", "Halo", false, "idem-uji-3").await;
@@ -123,7 +123,7 @@ async fn kirim_template_tanpa_jendela(app: Application) {
     .await
     .unwrap();
     let http = client::fake().with(
-        "api.kirim.ozolab.id/v1/messages",
+        "api.kirim.example.com/v1/messages",
         client::response().json(serde_json::json!({"success":true,"data":{"id":"wamid.t1"}})),
     );
     let id = kirim_template(&n, "628111222333", &t, &["Budi".to_owned()], "idem-uji-5").await.unwrap();

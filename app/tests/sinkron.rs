@@ -35,7 +35,7 @@ async fn sinkron_impor_dan_dedupe(app: Application) {
     let _ = &app;
     let k = siapkan_koneksi().await;
     let _http = client::fake().with(
-        "api.kirim.ozolab.id/v1/conversations",
+        "api.kirim.example.com/v1/conversations",
         client::response().json(data_kirim()),
     );
     let baru = app::percakapan::sinkron_koneksi(&k).await.unwrap();
@@ -64,7 +64,7 @@ async fn sinkron_tidak_menggandakan_webhook(app: Application) {
     assert_eq!(Pesan::query().count().await.unwrap(), 1);
 
     let _http = client::fake().with(
-        "api.kirim.ozolab.id/v1/conversations",
+        "api.kirim.example.com/v1/conversations",
         client::response().json(data_kirim()),
     );
     let baru = app::percakapan::sinkron_koneksi(&k).await.unwrap();
@@ -76,7 +76,7 @@ async fn sinkron_tidak_menggandakan_webhook(app: Application) {
 async fn perintah_sinkron_jalan(app: Application) {
     siapkan_koneksi().await;
     let _http = client::fake().with(
-        "api.kirim.ozolab.id/v1/conversations",
+        "api.kirim.example.com/v1/conversations",
         client::response().json(data_kirim()),
     );
     app.command("kirim:sinkron").await.assert_successful();

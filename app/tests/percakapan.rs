@@ -100,7 +100,7 @@ async fn balas_dalam_jendela(app: Application) {
         .unwrap()
         .unwrap();
     let http = client::fake().with(
-        "api.kirim.ozolab.id/v1/messages",
+        "api.kirim.example.com/v1/messages",
         client::response().json(serde_json::json!({"success":true,"data":{"id":"wamid.keluar.1"}})),
     );
     app.post(&format!("/api/percakapan/{}/balas", p.id))
@@ -132,7 +132,7 @@ async fn balas_luar_jendela_422(app: Application) {
         .unwrap();
     update!(p { jendela_kedaluwarsa_pada: Some(dari_epoch(1_000_000)) }).await.unwrap();
     let http = client::fake().with(
-        "api.kirim.ozolab.id/v1/messages",
+        "api.kirim.example.com/v1/messages",
         client::response().json(serde_json::json!({"success":true,"data":{"id":"wamid.x"}})),
     );
     app.post(&format!("/api/percakapan/{}/balas", p.id))
@@ -166,7 +166,7 @@ async fn balas_template_luar_jendela(app: Application) {
     .await
     .unwrap();
     let _http = client::fake().with(
-        "api.kirim.ozolab.id/v1/messages",
+        "api.kirim.example.com/v1/messages",
         client::response().json(serde_json::json!({"success":true,"data":{"id":"wamid.keluar.t"}})),
     );
     app.post(&format!("/api/percakapan/{}/balas-template", p.id))
@@ -189,7 +189,7 @@ async fn kirim_gagal_tidak_tersimpan(app: Application) {
         .await
         .unwrap()
         .unwrap();
-    let _http = client::fake().with("api.kirim.ozolab.id/v1/messages", 500);
+    let _http = client::fake().with("api.kirim.example.com/v1/messages", 500);
     app.post(&format!("/api/percakapan/{}/balas", p.id))
         .acting_as(&user)
         .json(serde_json::json!({ "isi": "Halo" }))

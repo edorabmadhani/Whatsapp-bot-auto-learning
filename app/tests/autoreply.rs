@@ -62,7 +62,7 @@ async fn tunggu_autoreply(sebelum: usize) {
 
 fn fake_kirim() -> laravel::http::client::HttpFake {
     client::fake().with(
-        "api.kirim.ozolab.id/v1/messages",
+        "api.kirim.example.com/v1/messages",
         client::response().json(serde_json::json!({ "success": true, "data": { "id": "wamid.keluar.ar" } })),
     )
 }
@@ -154,7 +154,7 @@ async fn bank_miss_lanjut_ai(app: Application) {
             })),
         )
         .with(
-            "api.kirim.ozolab.id/v1/messages",
+            "api.kirim.example.com/v1/messages",
             client::response().json(serde_json::json!({ "success": true, "data": { "id": "wamid.keluar.ai" } })),
         );
     kirim_webhook(&app, "628111222333", "besok buka jam berapa ya", "wamid.ar3").await;
@@ -202,7 +202,7 @@ async fn bank_placeholder_gagal_lanjut_ai(app: Application) {
             })),
         )
         .with(
-            "api.kirim.ozolab.id/v1/messages",
+            "api.kirim.example.com/v1/messages",
             client::response().json(serde_json::json!({ "success": true, "data": { "id": "wamid.keluar.ai2" } })),
         );
     kirim_webhook(&app, "628111222333", "harga cuci mobil berapa", "wamid.ar4").await;

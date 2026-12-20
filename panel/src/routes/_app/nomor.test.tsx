@@ -269,7 +269,7 @@ const SETELAN_MULTI = { ...SETELAN, mode_usaha: 'multi' }
 const USAHA_MULTI = [
   { id: 1, nama: 'Laundry' },
   { id: 2, nama: 'Barbershop' },
-  { id: 3, nama: 'Ozolab' },
+  { id: 3, nama: 'Acme' },
 ]
 let tempelanMulti: Array<{ id: number; utama: boolean }> = []
 
