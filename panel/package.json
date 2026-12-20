@@ -74,7 +74,7 @@
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
-    "vite": "^8.2.2",
+    "vite": "^8.2.6",
     "vite-bundle-visualizer": "^1.2.1",
     "vitest": "^4.1.11"
   }
