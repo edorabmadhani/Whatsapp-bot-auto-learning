@@ -98,9 +98,6 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<SimpanGrup>) -> Respons
         Ok(None) => return balasan::galat(422, "usaha_id tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Grup sinonim tidak bisa disimpan"),
     }
-    if let Err(k) = crate::kuota::pastikan_aktif(input.usaha_id).await {
-        return balasan::galat(402, &k.0);
-    }
     let kata = bersihkan_kata(&input.kata);
     if kata.len() < 2 {
         return balasan::galat(422, "Grup sinonim butuh minimal 2 kata/frasa setara");
@@ -357,9 +354,6 @@ pub async fn sapu(auth: Auth<User>, Valid(input): Valid<MintaTambang>) -> Respon
     let akses = akses_login!(auth);
     if let Err(r) = akses.wajib(input.usaha_id, PeranTenant::Admin) {
         return r;
-    }
-    if let Err(k) = crate::kuota::pastikan_aktif(input.usaha_id).await {
-        return balasan::galat(402, &k.0);
     }
     let (maks, jendela) = crate::batas::bawaan::AI;
     if !crate::batas::izinkan(&format!("ai_sapu:{}", input.usaha_id), maks, jendela) {

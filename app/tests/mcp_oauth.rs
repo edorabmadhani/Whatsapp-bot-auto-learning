@@ -31,7 +31,7 @@ fn tantangan() -> String {
 }
 
 async fn superadmin() -> User {
-    let mut user = User::factory().superadmin().create().await.unwrap();
+    let mut user = User::factory().create().await.unwrap();
     update!(user {
         email: "pemilik@contoh.id"
     })

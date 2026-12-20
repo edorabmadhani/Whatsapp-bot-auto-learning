@@ -11,6 +11,7 @@ pub fn configure() -> ApplicationBuilder {
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_envs([
             ("APP_ENV", "testing"),
+            ("DB_CONNECTION", "sqlite"),
             ("APP_DEBUG", "true"),
             ("BCRYPT_ROUNDS", "4"),
             ("BROADCAST_CONNECTION", "discard"),
@@ -23,8 +24,8 @@ pub fn configure() -> ApplicationBuilder {
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
-            ("ULTIWA_SUPERADMIN_EMAIL", "pemilik@contoh.id"),
-            ("ULTIWA_SUPERADMIN_EMAILS", "lain@contoh.id, Admin2@Contoh.id"),
+            ("WABOT_ADMIN_EMAIL", "pemilik@contoh.id"),
+            ("WABOT_ADMIN_EMAILS", "lain@contoh.id, Admin2@Contoh.id"),
             ("GATEWAY_TOKEN", "token-uji-gateway"),
             ("ULTIWA_OAUTH_CLAUDE_CLIENT_ID", "client-uji-claude"),
             (

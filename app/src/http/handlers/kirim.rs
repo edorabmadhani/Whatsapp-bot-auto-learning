@@ -46,10 +46,6 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<SimpanKirim>) -> Respon
             _ => return balasan::galat(422, "usaha_id wajib diisi"),
         },
     };
-    // Mode terbatas: tolak sebelum menghubungi API Kirim.
-    if let Err(d) = crate::kuota::pastikan_aktif_opt(usaha_id).await {
-        return balasan::galat(402, &d.0);
-    }
     if !crate::batas::izinkan(
         &format!("kirim_koneksi:{}", akses.user.email),
         10,
@@ -82,14 +78,7 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<SimpanKirim>) -> Respon
         Some(k) if !akses.boleh_opt(k.usaha_id, PeranTenant::Admin) => {
             return balasan::galat(422, "Nomor tidak dapat dipakai (sudah terdaftar)");
         }
-        Some(_) => {}
-        None => {
-            if let Some(uid) = usaha_id {
-                if let Err(d) = crate::kuota::cek_nomor(uid).await {
-                    return balasan::galat(402, &d.0);
-                }
-            }
-        }
+        _ => {}
     }
 
     let hasil = async {

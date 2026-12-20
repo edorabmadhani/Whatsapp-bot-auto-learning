@@ -152,10 +152,6 @@ pub async fn jalankan_sesi(sesi_id: u64) {
         if let Ok(v) = fungsi_provider("siswa", sesi.usaha_id).await {
             (siswa_provider, siswa_model) = v;
         }
-        if let Err(pesan) = crate::kuota::pakai_ai(sesi.usaha_id, &siswa_provider).await {
-            tutup_sesi(sesi_id, &pesan, None, None).await;
-            return;
-        }
         let riwayat = PesanLatihan::query()
             .filter(PesanLatihan::sesi_id.eq(sesi_id))
             .order_by(PesanLatihan::id.asc())
@@ -226,10 +222,6 @@ pub async fn jalankan_sesi(sesi_id: u64) {
             return;
         }
     };
-    if let Err(pesan) = crate::kuota::pakai_ai(sesi.usaha_id, &juri_provider).await {
-        tutup_sesi(sesi_id, &pesan, None, None).await;
-        return;
-    }
     let riwayat = PesanLatihan::query()
         .filter(PesanLatihan::sesi_id.eq(sesi_id))
         .order_by(PesanLatihan::id.asc())

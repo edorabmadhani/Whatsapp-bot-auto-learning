@@ -110,14 +110,6 @@ pub async fn proses(nomor: &Nomor, percakapan: &Percakapan, pesan: &Pesan) {
         catat(percakapan.id, pid, "lewat", "status bot jeda (handoff)", None).await;
         return;
     }
-    // Mode terbatas (trial/langganan habis, tunggakan, ditangguhkan):
-    // pesan tetap dicatat, auto-reply berhenti, data tidak disentuh.
-    if let Some(uid) = percakapan.usaha_id.or(nomor.usaha_id) {
-        if let Err(k) = crate::kuota::pastikan_aktif(uid).await {
-            catat(percakapan.id, pid, "lewat", &format!("mode terbatas: {}", k.0), None).await;
-            return;
-        }
-    }
     let teks = pesan.isi.clone().unwrap_or_default();
     if teks.trim().is_empty() {
         catat(percakapan.id, pid, "lewat", "pesan tanpa teks", None).await;
@@ -149,18 +141,11 @@ pub async fn proses(nomor: &Nomor, percakapan: &Percakapan, pesan: &Pesan) {
             })
             .await;
             // Notifikasi pemilik lewat nomor yang sama (best-effort).
-            // `nomor_pemilik` adalah nomor pribadi pemilik platform: hanya
-            // usaha Utama (milik pemilik) yang boleh meneruskan handoff ke
-            // sana. Tenant lain tidak boleh membocorkan chat pelanggannya.
-            let usaha_platform = match percakapan.usaha_id {
-                Some(uid) => Usaha::find(uid).await.ok().flatten().is_some_and(|u| u.slug == "utama"),
-                None => false,
-            };
-            if let (true, Ok(setelan)) = (usaha_platform, Pengaturan::ambil().await) {
+            if let Ok(setelan) = Pengaturan::ambil().await {
                 if let Some(pemilik) = setelan.nomor_pemilik.as_deref() {
                     let terbuka = !nomor.official() || percakapan.jendela_terbuka();
                     let isi = format!(
-                        "Handoff ULTIWA: chat dari {} di nomor {} butuh manusia (kata: {}). Bot dijeda.",
+                        "Handoff: chat dari {} di nomor {} butuh manusia (kata: {}). Bot dijeda.",
                         percakapan.kontak, nomor.nomor, kata
                     );
                     let idem = laravel::str::random(32);
@@ -403,9 +388,6 @@ pub async fn putuskan_jawaban_multi(
     let Some(provider) = provider else {
         return gagal("provider fungsi balas tidak ditemukan".to_owned());
     };
-    if let Err(pesan) = crate::kuota::pakai_ai(usaha_id, &provider).await {
-        return gagal(pesan);
-    }
     let usaha = Usaha::find(usaha_id).await.ok().flatten();
     // Persona (bila diatur pemilik) menjadi dasar prompt sistem; tanpa
     // persona, perilaku lama dipertahankan persis: gaya_bahasa usaha

@@ -128,17 +128,6 @@ async fn fungsi_provider(nama: &str, usaha_id: Option<u64>) -> Result<(ProviderA
     }
 }
 
-/// Panggilan AI report: tenant dalam mode terbatas / kuota AI platform habis
-/// jatuh ke ringkasan statistik; pemakaian dicatat.
-async fn grup_boleh_ai(grup: &Grup, provider: &ProviderAi) -> bool {
-    let Some(uid) = grup.usaha_id else { return true };
-    if crate::kuota::cek_ai(uid, provider.usaha_id.is_none()).await.is_err() {
-        return false;
-    }
-    crate::kuota::catat_ai(uid, 0).await;
-    true
-}
-
 struct Susunan {
     isi: String,
     mulai: i64,
@@ -183,7 +172,7 @@ async fn susun(grup: &Grup) -> Result<Susunan, String> {
         },
     };
     let ringkasan = match fungsi_provider("report", grup.usaha_id).await {
-        Ok((provider, model)) if grup_boleh_ai(grup, &provider).await => {
+        Ok((provider, model)) => {
             let sistem = format!(
                 "Kamu menyusun ringkasan report harian grup WhatsApp \"{}\". Tulis ringkasan singkat Bahasa Indonesia tentang topik dan suasana obrolan dari pesan-pesan yang diberikan.{}",
                 grup.nama,
@@ -217,7 +206,6 @@ async fn susun(grup: &Grup) -> Result<Susunan, String> {
                 }
             }
         }
-        Ok(_) => ringkasan_fallback(&pesan),
         Err(alasan) => {
             tracing::info!(grup_id = grup.id, alasan = %alasan, "fungsi report belum tersedia — memakai ringkasan fallback");
             ringkasan_fallback(&pesan)
@@ -244,16 +232,6 @@ async fn susun(grup: &Grup) -> Result<Susunan, String> {
 /// Mengembalikan pesan galat bila gagal/tidak bisa — TIDAK pernah melempar
 /// dan TIDAK pernah mengirim ke grup.
 async fn beritahu_pemilik(grup: &Grup, report: &ReportGrup) -> Option<String> {
-    // `nomor_pemilik` adalah nomor pribadi pemilik platform: hanya usaha
-    // Utama yang boleh diberitahu ke sana. Tenant lain meninjau draf di
-    // panel (isi grup pelanggan tidak boleh keluar ke nomor platform).
-    let usaha_platform = match grup.usaha_id {
-        Some(uid) => Usaha::find(uid).await.ok().flatten().is_some_and(|u| u.slug == "utama"),
-        None => true,
-    };
-    if !usaha_platform {
-        return None;
-    }
     let setelan = match Pengaturan::ambil().await {
         Ok(s) => s,
         Err(_) => return Some("pengaturan tidak bisa dibaca".to_owned()),

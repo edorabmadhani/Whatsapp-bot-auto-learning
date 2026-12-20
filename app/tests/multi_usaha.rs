@@ -18,7 +18,6 @@ async fn usaha(nama: &str, slug: &str) -> Usaha {
     create!(Usaha {
         nama: nama,
         slug: slug,
-        status_tenant: "aktif",
         dibuat_pada: laravel::now(),
     })
     .await

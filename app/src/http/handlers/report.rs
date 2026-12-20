@@ -105,17 +105,12 @@ async fn cek_report(akses: &Akses, id: u64, minimum: PeranTenant, kirim: bool) -
         .map_err(|e| if e.status().as_u16() == 404 { balasan::galat(404, "Report tidak ditemukan") } else { e })
 }
 
-async fn cek_grup(akses: &Akses, grup_id: u64, minimum: PeranTenant, kirim: bool) -> Result<Grup, Response> {
+async fn cek_grup(akses: &Akses, grup_id: u64, minimum: PeranTenant, _kirim: bool) -> Result<Grup, Response> {
     let g = match Grup::find(grup_id).await {
         Ok(Some(g)) if akses.boleh_opt(g.usaha_id, minimum) => g,
         Ok(_) => return Err(balasan::galat(404, "Grup tidak ditemukan")),
         Err(_) => return Err(balasan::galat(500, "Grup tidak bisa dibaca")),
     };
-    if kirim {
-        if let Err(d) = crate::kuota::pastikan_aktif_opt(g.usaha_id).await {
-            return Err(balasan::galat(402, &d.0));
-        }
-    }
     Ok(g)
 }
 

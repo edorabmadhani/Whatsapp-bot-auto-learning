@@ -1,14 +1,16 @@
 use laravel::auth::Auth;
 use laravel::auth::social::{self, Provider};
+use laravel::hash::Password;
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::validation::ValidRequest;
 
 use crate::config::services::Ultiwa;
 use crate::http::balasan;
 use serde_json::json;
 
 use crate::http::tenant;
-use crate::models::{Usaha, User};
+use crate::models::User;
 
 /// Gabung email superadmin tunggal lama + daftar tambahan dari env.
 /// Hasil dinormalisasi huruf kecil, tanpa duplikat, urutan konfigurasi
@@ -107,6 +109,54 @@ async fn login_dibatasi(request: &Request) -> bool {
     }
 }
 
+/// Metode login yang tersedia, untuk halaman masuk panel.
+pub async fn opsi() -> Response {
+    let binding = laravel::config();
+    let config = binding.section::<Ultiwa>();
+    let google = config
+        .google_client_id
+        .as_deref()
+        .is_some_and(|v| !v.trim().is_empty());
+    balasan::ok(json!({ "sandi": true, "google": google })).into_response()
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct Masuk {
+    #[transform(lowercase)]
+    #[validate(required, email)]
+    pub email: String,
+    #[validate(required)]
+    pub password: Password,
+    #[serde(default)]
+    pub ingat: bool,
+}
+
+/// Login email + sandi. Akun dibuat lewat `pengguna:buat`.
+pub async fn masuk(auth: Auth<User>, form: ValidRequest<Masuk>) -> Response {
+    let (form, request) = form.into_parts();
+    if login_dibatasi(&request).await {
+        return balasan::galat(429, "Terlalu banyak percobaan masuk. Coba lagi nanti.");
+    }
+    let (maks, jendela) = crate::batas::bawaan::LOGIN;
+    let kunci_email = format!("login-email:{}", form.email);
+    if !crate::batas::izinkan_persisten(&kunci_email, maks, jendela).await {
+        return balasan::galat(429, "Terlalu banyak percobaan masuk. Coba lagi nanti.");
+    }
+    let user = match auth.validate(&form.email, &form.password).await {
+        Ok(Some(user)) => user,
+        Ok(None) => return balasan::galat(422, "Email atau sandi salah"),
+        Err(_) => return balasan::galat(500, "Login tidak bisa diproses"),
+    };
+    if tenant::akun_ditangguhkan(&user) {
+        return balasan::galat(403, "Akun dinonaktifkan");
+    }
+    if auth.login(&user).remember(form.ingat).await.is_err() {
+        return balasan::galat(500, "Login tidak bisa diproses");
+    }
+    balasan::ok(json!({ "id": user.id.to_string(), "email": user.email })).into_response()
+}
+
 pub async fn google(session: Session, request: Request) -> laravel::Result<Redirect> {
     if login_dibatasi(&request).await {
         return Ok(Redirect::to("/masuk?galat=terlalu_sering"));
@@ -114,11 +164,13 @@ pub async fn google(session: Session, request: Request) -> laravel::Result<Redir
     if let Some(target) = ambil_query(&request.uri().to_string(), "redirect")
         .and_then(|v| redirect_aman(&v))
     {
-        session.put("ultiwa_redirect", target);
+        session.put("wabot_redirect", target);
     }
     social::redirect(Provider::GOOGLE)
 }
 
+/// Login Google hanya untuk akun yang sudah ada atau email yang
+/// terdaftar di `WABOT_ADMIN_EMAIL(S)`; email lain ditolak.
 pub async fn callback(auth: Auth<User>, session: Session, request: Request) -> laravel::Result<Redirect> {
     if login_dibatasi(&request).await {
         return Ok(Redirect::to("/masuk?galat=terlalu_sering"));
@@ -134,43 +186,38 @@ pub async fn callback(auth: Auth<User>, session: Session, request: Request) -> l
     .await?;
 
     let user = match linked {
-        Some(user) => Some(user),
+        Some(user) => user,
         None => {
             let Some(email) = profile.verified_email() else {
                 return Ok(Redirect::to("/masuk?galat=akses"));
             };
-            if let Some(mut existing) = User::first_where(User::email.eq(email)).await? {
+            let email = email.to_ascii_lowercase();
+            if let Some(mut existing) = User::first_where(User::email.eq(&email)).await? {
                 update!(existing { provider: &profile.provider, provider_id: &profile.id }).await?;
-                Some(existing)
-            } else {
-                let user = create!(User {
-                    name: profile.name.as_deref().unwrap_or(email),
-                    email: email,
+                existing
+            } else if superadmin(&email) {
+                create!(User {
+                    name: profile.name.as_deref().unwrap_or(&email),
+                    email: &email,
                     email_verified_at: laravel::now(),
                     provider: &profile.provider,
                     provider_id: &profile.id,
                 })
-                .await?;
-                Some(user)
+                .await?
+            } else {
+                return Ok(Redirect::to("/masuk?galat=akses"));
             }
         }
     };
 
-    let Some(user) = user else {
-        return Ok(Redirect::to("/masuk?galat=akses"));
-    };
-
-    // Akun ditangguhkan ditolak; email bootstrap superadmin dari env
-    // selalu boleh masuk agar pemilik lama tidak terkunci keluar.
     if tenant::akun_ditangguhkan(&user) {
         return Ok(Redirect::to("/masuk?galat=akses"));
     }
-    let _ = tenant::pastikan_bootstrap_superadmin(&user).await;
 
     auth.login(&user).remember(true).await?;
 
     let target = session
-        .get::<String>("ultiwa_redirect")
+        .get::<String>("wabot_redirect")
         .and_then(|v| redirect_aman(&v))
         .unwrap_or_else(|| "/".to_owned());
 
@@ -181,43 +228,20 @@ pub async fn saya(auth: Auth<User>) -> Response {
     match auth.user().await {
         Ok(Some(user)) => {
             if tenant::akun_ditangguhkan(&user) {
-                return balasan::galat(403, "Akun ditangguhkan");
+                return balasan::galat(403, "Akun dinonaktifkan");
             }
-            let _ = tenant::pastikan_bootstrap_superadmin(&user).await;
-            let platform = tenant::adalah_superadmin_platform(&user);
-            let anggota = tenant::membership(&user).await.unwrap_or_default();
-            let mut membership = Vec::new();
-            for a in &anggota {
-                if let Ok(Some(u)) = Usaha::find(a.usaha_id).await {
-                    membership.push(json!({
-                        "usaha_id": u.id,
-                        "nama_usaha": u.nama,
-                        "peran": a.peran,
-                        "status_tenant": u.status_tenant,
-                    }));
-                }
-            }
-            let peran_legacy = if platform {
-                "superadmin".to_owned()
-            } else {
-                anggota
-                    .first()
-                    .map(|a| a.peran.clone())
-                    .unwrap_or_else(|| "pengguna".to_owned())
-            };
             balasan::ok(json!({
                 "id": user.id.to_string(),
                 "created_at": user.created_at.to_string(),
                 "updated_at": user.updated_at.to_string(),
                 "nama": user.name,
                 "email": user.email,
-                "peran": peran_legacy,
-                "peran_platform": if platform { "superadmin" } else { "pengguna" },
-                "superadmin_platform": platform,
-                "tos_disetujui": user.tos_disetujui_pada.is_some(),
+                "peran": "superadmin",
+                "peran_platform": "superadmin",
+                "superadmin_platform": true,
+                "punya_sandi": user.password.is_some(),
                 "status": user.status,
-                "aktif": user.status == "aktif" || platform,
-                "membership": membership,
+                "aktif": true,
             }))
             .into_response()
         }

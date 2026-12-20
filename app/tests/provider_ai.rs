@@ -6,7 +6,7 @@ use app::models::{ProviderAi, User};
 
 #[laravel::test]
 async fn crud_dan_masking(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     app.post("/api/provider-ai")
         .acting_as(&user)
         .json(serde_json::json!({
@@ -58,7 +58,7 @@ struct BarisMentah {
 
 #[laravel::test]
 async fn deteksi_dan_tes_api_key(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let p = create!(ProviderAi {
         nama: "Uji",
         metode_auth: "api_key",
@@ -106,7 +106,7 @@ async fn deteksi_dan_tes_api_key(app: Application) {
 
 #[laravel::test]
 async fn oauth_mulai_redirect_dan_belum_konfigurasi(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let pc = create!(ProviderAi {
         nama: "Claude Langganan",
         metode_auth: "oauth",
@@ -155,7 +155,7 @@ async fn oauth_mulai_redirect_dan_belum_konfigurasi(app: Application) {
 
 #[laravel::test]
 async fn oauth_mulai_preset_asli_codex_dan_grok(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     // Codex memakai bawaan terverifikasi (tanpa override env di test):
     // client_id Codex CLI asli + redirect localhost:1455 + PKCE.
     let codex = create!(ProviderAi {
@@ -213,7 +213,7 @@ async fn oauth_mulai_preset_asli_codex_dan_grok(app: Application) {
 
 #[laravel::test]
 async fn oauth_kode_manual_claude_format_kode_state(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let p = create!(ProviderAi {
         nama: "Claude Langganan",
         metode_auth: "oauth",
@@ -274,7 +274,7 @@ struct BarisMentahOauth {
 
 #[laravel::test]
 async fn oauth_kode_manual_codex_dari_url_callback(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let p = create!(ProviderAi {
         nama: "ChatGPT Langganan",
         metode_auth: "oauth",
@@ -315,7 +315,7 @@ async fn oauth_kode_manual_codex_dari_url_callback(app: Application) {
 
 #[laravel::test]
 async fn oauth_callback_simpan_token_terenkripsi(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let mut p = create!(ProviderAi {
         nama: "Claude Langganan",
         metode_auth: "oauth",
@@ -384,7 +384,7 @@ async fn provider_oauth_terhubung(jenis: &str) -> ProviderAi {
 
 #[laravel::test]
 async fn deteksi_model_oauth_kurasi_claude(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let p = provider_oauth_terhubung("claude").await;
     // Claude tidak punya endpoint model untuk token langganan → kurasi.
     app.post(&format!("/api/provider-ai/{}/deteksi-model", p.id))
@@ -405,7 +405,7 @@ async fn deteksi_model_oauth_kurasi_claude(app: Application) {
 
 #[laravel::test]
 async fn deteksi_model_oauth_live_grok(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let p = provider_oauth_terhubung("grok").await;
     let _http = client::fake().with(
         "cli-chat-proxy.grok.com/v1/models",
@@ -422,7 +422,7 @@ async fn deteksi_model_oauth_live_grok(app: Application) {
 
 #[laravel::test]
 async fn cek_akun_claude_dari_profil(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let p = provider_oauth_terhubung("claude").await;
     let _http = client::fake().with(
         "api.anthropic.com/api/oauth/profile",
@@ -469,7 +469,7 @@ fn b64url(data: &[u8]) -> String {
 
 #[laravel::test]
 async fn cek_akun_codex_dari_id_token(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let jwt = format!(
         "{}.{}.sig",
         b64url(b"{\"alg\":\"none\"}"),
@@ -493,7 +493,7 @@ async fn cek_akun_codex_dari_id_token(app: Application) {
 
 #[laravel::test]
 async fn cek_akun_gagal_menandai_gagal(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let p = provider_oauth_terhubung("claude").await;
     let _http = client::fake().with(
         "api.anthropic.com/api/oauth/profile",
@@ -516,7 +516,7 @@ async fn cek_akun_gagal_menandai_gagal(app: Application) {
 
 #[laravel::test]
 async fn refresh_akun_paksa_sukses_dan_gagal(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     // Sukses: token endpoint (override env uji claude) membalas token baru.
     let p = provider_oauth_terhubung("claude").await;
     let sebelum = p.oauth_kedaluwarsa_pada.map(|t| t.as_second());
@@ -564,7 +564,7 @@ async fn refresh_akun_paksa_sukses_dan_gagal(app: Application) {
 
 #[laravel::test]
 async fn fungsi_ai_put_validasi_dan_oauth(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let p = create!(ProviderAi {
         nama: "Claude Langganan",
         metode_auth: "oauth",
@@ -602,7 +602,7 @@ async fn fungsi_ai_put_validasi_dan_oauth(app: Application) {
 
 #[laravel::test]
 async fn patch_aktif_toggle_token_utuh(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let p = provider_oauth_terhubung("claude").await;
 
     app.patch(&format!("/api/provider-ai/{}", p.id))
@@ -632,7 +632,7 @@ async fn patch_aktif_toggle_token_utuh(app: Application) {
 
 #[laravel::test]
 async fn delete_provider_hapus_permanen(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let p = provider_oauth_terhubung("claude").await;
 
     app.delete(&format!("/api/provider-ai/{}", p.id))

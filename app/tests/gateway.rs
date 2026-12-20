@@ -135,7 +135,7 @@ async fn nomor_bekas_danwa_boleh_ditautkan(app: Application) {
     // Keputusan pemilik 2026-12-05: nomor yang juga dipakai DANWA boleh
     // ditautkan ke ULTIWA sebagai linked device terpisah — tidak ada
     // blokir nomor tertentu lagi. Alur harus sampai ke gateway (QR).
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let _http = client::fake().with(
         "127.0.0.1:13716/nomor",
         client::response().json(
@@ -160,7 +160,7 @@ async fn nomor_bekas_danwa_boleh_ditautkan(app: Application) {
 
 #[laravel::test]
 async fn mulai_tautan_meneruskan_qr_gateway(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let _http = client::fake().with(
         "127.0.0.1:13716/nomor",
         client::response().json(
@@ -182,7 +182,7 @@ async fn mulai_tautan_meneruskan_qr_gateway(app: Application) {
 
 #[laravel::test]
 async fn mulai_saat_connected_422(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     create!(Nomor {
         nomor: NOMOR_UJI,
         jalur: "unofficial",
@@ -205,7 +205,7 @@ async fn mulai_saat_connected_422(app: Application) {
 
 #[laravel::test]
 async fn status_api_memproxy_dan_menyimpan(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let n = nomor_unofficial().await;
     let _ = n;
     let _http = client::fake().with(
@@ -223,7 +223,7 @@ async fn status_api_memproxy_dan_menyimpan(app: Application) {
 
 #[laravel::test]
 async fn hapus_unofficial_memanggil_gateway_dan_menghapus_baris(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let _ = nomor_unofficial().await;
     let http = client::fake().with(
         &format!("127.0.0.1:13716/nomor/{NOMOR_UJI}"),
@@ -243,7 +243,7 @@ async fn hapus_unofficial_gateway_rusak_baris_tanpa_percakapan_tetap_terhapus(ap
     // Sesi mati di gateway (diwakili balasan 500) tidak boleh memveto
     // penghapusan lokal — dulu panggilan gateway yang gagal membatalkan
     // seluruh DELETE (kasus needs-manual pemilik 2026-12-05).
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let _ = nomor_unofficial().await;
     let _http = client::fake().with(
         &format!("127.0.0.1:13716/nomor/{NOMOR_UJI}"),
@@ -264,7 +264,7 @@ async fn hapus_unofficial_gateway_rusak_baris_tanpa_percakapan_tetap_terhapus(ap
 
 #[laravel::test]
 async fn hapus_unofficial_gateway_rusak_baris_dengan_percakapan_jadi_terputus(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let n = nomor_unofficial().await;
     create!(Percakapan {
         nomor_id: n.id,
@@ -299,7 +299,7 @@ async fn hapus_unofficial_gateway_rusak_baris_dengan_percakapan_jadi_terputus(ap
 
 #[laravel::test]
 async fn putus_unofficial_menandai_terputus_dan_memanggil_gateway(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     create!(Nomor {
         nomor: NOMOR_UJI,
         jalur: "unofficial",
@@ -331,7 +331,7 @@ async fn putus_unofficial_menandai_terputus_dan_memanggil_gateway(app: Applicati
 async fn putus_unofficial_gateway_rusak_tetap_terputus(app: Application) {
     // Prinsip yang sama dengan hapus (commit 01008f9): gateway yang
     // gagal tidak memveto hasil lokal; kegagalan tercatat di Log Error.
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let n = create!(Nomor {
         nomor: NOMOR_UJI,
         jalur: "unofficial",
@@ -363,7 +363,7 @@ async fn putus_unofficial_gateway_rusak_tetap_terputus(app: Application) {
 async fn sambung_ulang_dari_terputus_masuk_alur_mulai(app: Application) {
     // Sambungkan ulang memakai alur mulai yang sama: baris terputus
     // harus tembus ke gateway (QR tampil bila kredensial tak berlaku).
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     create!(Nomor {
         nomor: NOMOR_UJI,
         jalur: "unofficial",
@@ -393,7 +393,7 @@ async fn sambung_ulang_dari_terputus_masuk_alur_mulai(app: Application) {
 async fn hapus_setelah_putus_tetap_bisa_dihapus(app: Application) {
     // Setelah Putuskan (tak ada sesi hidup di gateway), Hapus tetap
     // harus tuntas: panggilan DELETE ke gateway + baris hilang.
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     create!(Nomor {
         nomor: NOMOR_UJI,
         jalur: "unofficial",
@@ -437,7 +437,7 @@ async fn hapus_setelah_putus_tetap_bisa_dihapus(app: Application) {
 async fn daftar_nomor_mengekspos_punya_percakapan(app: Application) {
     // Panel memakai field ini untuk dialog Hapus: berriwayat -> ditandai
     // terputus & riwayat dipertahankan; tanpa riwayat -> hilang permanen.
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let n = nomor_unofficial().await;
     app.get("/api/nomor")
         .acting_as(&user)
@@ -477,7 +477,7 @@ async fn nomor_official(nomor: &str) -> Nomor {
 async fn official_ada_unofficial_tetap_bisa_ditautkan(app: Application) {
     // Keputusan pemilik 2026-12-05: baris official untuk nomor yang sama
     // TIDAK menghalangi penautan unofficial — dua baris hidup berdampingan.
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let off = nomor_official(NOMOR_UJI).await;
     let _http = client::fake().with(
         "127.0.0.1:13716/nomor",

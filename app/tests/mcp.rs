@@ -39,7 +39,7 @@ async fn tanpa_token_401(app: Application) {
 
 #[laravel::test]
 async fn initialize_dan_daftar_alat(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let (_, token) = buat_token(&app, &user, "baca").await;
 
     rpc(
@@ -73,7 +73,7 @@ async fn initialize_dan_daftar_alat(app: Application) {
 
 #[laravel::test]
 async fn panggil_ringkasan(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let (_, token) = buat_token(&app, &user, "baca").await;
 
     let response = rpc(
@@ -96,7 +96,7 @@ async fn panggil_ringkasan(app: Application) {
 
 #[laravel::test]
 async fn token_dicabut_401(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let (id, token) = buat_token(&app, &user, "baca").await;
 
     app.delete(&format!("/api/mcp/token/{id}"))
@@ -122,7 +122,7 @@ async fn cakupan_baca_tidak_boleh_ubah(app: Application) {
         panggil: |_arg| Box::pin(async { Ok(json!({ "ok": true })) }),
     });
 
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let (_, token) = buat_token(&app, &user, "baca").await;
 
     let response = rpc(
@@ -139,7 +139,7 @@ async fn cakupan_baca_tidak_boleh_ubah(app: Application) {
 
 #[laravel::test]
 async fn token_statis_punya_kedaluwarsa_bawaan_90_hari(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let response = app
         .post("/api/mcp/token")
         .acting_as(&user)
@@ -180,7 +180,7 @@ async fn token_statis_punya_kedaluwarsa_bawaan_90_hari(app: Application) {
 #[laravel::test]
 async fn token_statis_kedaluwarsa_ditolak(app: Application) {
     use laravel::model::update;
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let (id, token) = buat_token(&app, &user, "baca").await;
 
     // Token segar bekerja.
@@ -225,7 +225,7 @@ async fn get_mcp_405_dengan_allow_post(app: Application) {
 
 #[laravel::test]
 async fn jejak_menyamarkan_rahasia_bersarang(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let (_, token) = buat_token(&app, &user, "baca").await;
 
     let response = rpc(
@@ -265,7 +265,7 @@ async fn jejak_menyamarkan_rahasia_bersarang(app: Application) {
 
 #[laravel::test]
 async fn token_hanya_tampil_sekali(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let (_, token) = buat_token(&app, &user, "baca").await;
 
     let response = app.get("/api/mcp/token").acting_as(&user).await;

@@ -170,9 +170,6 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<SimpanProvider>) -> Res
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(d) = crate::kuota::pastikan_aktif_opt(usaha_id).await {
-        return balasan::galat(402, &d.0);
-    }
     let api_key = input.api_key.as_deref().filter(|s| !s.is_empty());
     match create!(ProviderAi {
         usaha_id: usaha_id,

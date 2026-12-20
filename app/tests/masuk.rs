@@ -32,29 +32,41 @@ async fn superadmin_bisa_masuk(app: Application) {
 }
 
 #[laravel::test]
-async fn email_lain_bisa_masuk_sebagai_pengguna(app: Application) {
+async fn email_tidak_terdaftar_ditolak_lewat_google(app: Application) {
     let _social = social::fake().with(
         Provider::GOOGLE,
         social::User::fake("google-2").verified_email("orang@lain.id"),
     );
 
+    app.get("/auth/google/callback")
+        .await
+        .assert_redirect_to("/masuk?galat=akses");
+
+    assert_eq!(User::query().count().await.unwrap(), 0);
+}
+
+#[laravel::test]
+async fn akun_yang_sudah_ada_bisa_masuk_lewat_google(app: Application) {
+    let mut user = User::factory().create().await.unwrap();
+    update!(user { email: "staf@usaha.id" }).await.unwrap();
+    let _social = social::fake().with(
+        Provider::GOOGLE,
+        social::User::fake("google-staf").verified_email("staf@usaha.id"),
+    );
+
     let response = app.get("/auth/google/callback").await;
     response.assert_redirect_to("/");
-
-    assert_eq!(User::query().count().await.unwrap(), 1);
     app.get("/api/auth/saya")
         .with_cookies_from(&response)
         .await
         .assert_ok()
-        .assert_json_path("data.email", "orang@lain.id")
-        .assert_json_path("data.peran_platform", "pengguna")
-        .assert_json_path("data.superadmin_platform", false);
+        .assert_json_path("data.email", "staf@usaha.id");
 }
 
 #[laravel::test]
 async fn akun_ditangguhkan_ditolak(app: Application) {
     let mut user = User::factory().create().await.unwrap();
-    update!(user { email: "tangguh@contoh.id", status: "ditangguhkan" })
+    update!(user { email: "tangguh@contoh.id", status: "nonaktif" })
         .await
         .unwrap();
     let _social = social::fake().with(
@@ -89,12 +101,12 @@ async fn redirect_google_memakai_redirect_uri_dari_konfigurasi() {
     // adanya, bukan dibangun dari skema request asal (http di balik tunnel).
     let app = app::testing::configure()
         .with_envs([
-            ("APP_URL", "https://chat.ozolab.id"),
+            ("APP_URL", "https://wabot.example.com"),
             ("GOOGLE_CLIENT_ID", "client-id-uji"),
             ("GOOGLE_CLIENT_SECRET", "client-secret-uji"),
             (
                 "GOOGLE_REDIRECT_URI",
-                "https://chat.ozolab.id/auth/google/callback",
+                "https://wabot.example.com/auth/google/callback",
             ),
         ])
         .create();
@@ -103,7 +115,7 @@ async fn redirect_google_memakai_redirect_uri_dari_konfigurasi() {
     response.assert_redirect();
     response.assert_header_contains(
         "location",
-        "redirect_uri=https%3A%2F%2Fchat.ozolab.id%2Fauth%2Fgoogle%2Fcallback",
+        "redirect_uri=https%3A%2F%2Fwabot.example.com%2Fauth%2Fgoogle%2Fcallback",
     );
     let lokasi = response.header("location").unwrap_or_default();
     assert!(
@@ -169,12 +181,72 @@ async fn superadmin_kedua_dari_daftar_env_dapat_akses_penuh(app: Application) {
         .assert_json_path("data.peran", "superadmin")
         .assert_json_path("data.peran_platform", "superadmin")
         .assert_json_path("data.superadmin_platform", true);
-    app.get("/api/platform/pengguna")
-        .with_cookies_from(&response)
-        .await
-        .assert_ok();
     app.get("/api/pengaturan")
         .with_cookies_from(&response)
         .await
         .assert_ok();
+}
+
+#[laravel::test]
+async fn masuk_dengan_sandi(app: Application) {
+    let mut user = User::factory().create().await.unwrap();
+    update!(user { email: "admin@usaha.id", password: "rahasia-panjang" }).await.unwrap();
+
+    let response = app
+        .post("/api/auth/masuk")
+        .json(serde_json::json!({ "email": "Admin@Usaha.id", "password": "rahasia-panjang" }))
+        .await;
+    response.assert_ok().assert_json_path("data.email", "admin@usaha.id");
+
+    app.get("/api/auth/saya")
+        .with_cookies_from(&response)
+        .await
+        .assert_ok()
+        .assert_json_path("data.peran", "superadmin")
+        .assert_json_path("data.punya_sandi", true);
+}
+
+#[laravel::test]
+async fn sandi_salah_ditolak(app: Application) {
+    let mut user = User::factory().create().await.unwrap();
+    update!(user { email: "admin@usaha.id", password: "rahasia-panjang" }).await.unwrap();
+
+    app.post("/api/auth/masuk")
+        .json(serde_json::json!({ "email": "admin@usaha.id", "password": "salah-sekali" }))
+        .await
+        .assert_status(422)
+        .assert_json_path("success", false);
+    app.get("/api/auth/saya").await.assert_status(401);
+}
+
+#[laravel::test]
+async fn akun_nonaktif_tidak_bisa_masuk_dengan_sandi(app: Application) {
+    let mut user = User::factory().create().await.unwrap();
+    update!(user { email: "lama@usaha.id", password: "rahasia-panjang", status: "nonaktif" })
+        .await
+        .unwrap();
+
+    app.post("/api/auth/masuk")
+        .json(serde_json::json!({ "email": "lama@usaha.id", "password": "rahasia-panjang" }))
+        .await
+        .assert_status(403);
+}
+
+#[laravel::test]
+async fn opsi_login_tanpa_google() {
+    let app = app::testing::configure().with_env("GOOGLE_CLIENT_ID", "").create();
+    app.get("/api/auth/opsi")
+        .await
+        .assert_ok()
+        .assert_json_path("data.sandi", true)
+        .assert_json_path("data.google", false);
+}
+
+#[laravel::test]
+async fn opsi_login_dengan_google() {
+    let app = app::testing::configure().with_env("GOOGLE_CLIENT_ID", "client-uji").create();
+    app.get("/api/auth/opsi")
+        .await
+        .assert_ok()
+        .assert_json_path("data.google", true);
 }

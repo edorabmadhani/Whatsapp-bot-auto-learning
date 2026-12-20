@@ -56,9 +56,6 @@ pub async fn ekstrak_sumber(auth: Auth<User>, Params(id): Params<u64>, Valid(inp
         Ok(_) => return balasan::galat(404, "Dokumen tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Dokumen tidak bisa dibaca"),
     };
-    if let Err(k) = crate::kuota::pastikan_aktif(dokumen.usaha_id).await {
-        return balasan::galat(402, &k.0);
-    }
     let (maks, jendela) = crate::batas::bawaan::AI;
     if !crate::batas::izinkan(&format!("ai_ekstrak:{}", dokumen.usaha_id), maks, jendela) {
         return balasan::galat(429, "Terlalu banyak permintaan AI — coba lagi sebentar lagi");

@@ -130,11 +130,6 @@ pub async fn sinkron(auth: Auth<User>, Valid(input): Valid<SinkronGrup>) -> Resp
                 }
             }
             Ok(None) => {
-                if let Some(uid) = nomor.usaha_id {
-                    if let Err(d) = crate::kuota::cek_grup(uid).await {
-                        return balasan::galat(402, &d.0);
-                    }
-                }
                 if create!(Grup {
                     nomor_id: nomor.id,
                     usaha_id: nomor.usaha_id,

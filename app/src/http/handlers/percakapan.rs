@@ -156,11 +156,6 @@ async fn muat_percakapan_dan_nomor(akses: &Akses, id: u64) -> Result<(Percakapan
         Ok(_) => return Err(balasan::galat(404, "Percakapan tidak ditemukan")),
         Err(_) => return Err(balasan::galat(500, "Percakapan tidak bisa dibaca")),
     };
-    if let Some(uid) = p.usaha_id {
-        if let Err(d) = crate::kuota::pastikan_aktif(uid).await {
-            return Err(balasan::galat(402, &d.0));
-        }
-    }
     if !crate::batas::izinkan(
         &format!("kirim:{}", p.nomor_id),
         crate::batas::bawaan::KIRIM_NOMOR.0,
@@ -191,14 +186,7 @@ pub async fn balas(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Vali
         Ok(x) => x,
         Err(r) => return r,
     };
-    // Tenant yang belum diverifikasi admin: ambang blast lebih ketat.
-    let ambang_blast = match p.usaha_id {
-        Some(uid) => match crate::models::Usaha::find(uid).await {
-            Ok(Some(u)) if u.wa_terverifikasi_pada.is_none() => 3,
-            _ => 8,
-        },
-        None => 8,
-    };
+    let ambang_blast = 8;
     if crate::batas::pola_blast_maks(&format!("nomor:{}", n.id), &p.kontak, input.isi.trim(), ambang_blast) {
         crate::audit::catat(&akses, "kirim.blast_ditahan", p.usaha_id, Some(("nomor", n.id)), None).await;
         return balasan::galat(429, "Pesan identik ke terlalu banyak kontak ditahan (anti-spam)");

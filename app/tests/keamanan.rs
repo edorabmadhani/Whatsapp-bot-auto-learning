@@ -9,11 +9,11 @@ use app::log_error;
 use app::models::{DokumenPengetahuan, LogError, SumberData, Usaha, User};
 
 async fn tenant(app: &Application, nama: &str) -> (User, Usaha) {
-    app::models::Pengaturan::simpan("pendaftaran", "terbuka").await.unwrap();
+    app::models::Pengaturan::simpan("mode_usaha", "multi").await.unwrap();
     let user = User::factory().create().await.unwrap();
-    app.post("/api/onboarding/usaha")
+    app.post("/api/usaha")
         .acting_as(&user)
-        .json(json!({ "nama": nama, "setuju_tos": true }))
+        .json(json!({ "nama": nama }))
         .await
         .assert_created();
     let usaha = Usaha::first_where(Usaha::slug.eq(nama.to_lowercase().as_str()))
@@ -47,47 +47,14 @@ async fn login_dibatasi_per_ip(app: Application) {
 }
 
 #[laravel::test]
-async fn sumber_data_tenant_tidak_boleh_menembak_alamat_internal(app: Application) {
+async fn admin_boleh_memakai_sumber_data_internal(app: Application) {
     let (owner, usaha) = tenant(&app, "Alfa").await;
-
-    for url in [
-        "http://localhost:8080/x",
-        "http://127.0.0.1:3000/internal",
-        "http://169.254.169.254/latest/meta-data/",
-        "http://10.0.0.5/",
-        "http://gateway:3000/",
-        "file:///etc/passwd",
-    ] {
-        app.post("/api/sumber-data")
-            .acting_as(&owner)
-            .json(json!({ "usaha_id": usaha.id, "nama": "Jahat", "jenis": "http", "url": url }))
-            .await
-            .assert_status(422);
-    }
-    assert_eq!(SumberData::query().count().await.unwrap(), 0);
-
-    // URL publik lolos; mengubahnya ke alamat internal ditolak dan tidak tersimpan.
-    let dibuat = app
-        .post("/api/sumber-data")
+    app.post("/api/sumber-data")
         .acting_as(&owner)
-        .json(json!({ "usaha_id": usaha.id, "nama": "Stok", "jenis": "http", "url": "https://api.contoh.com/stok" }))
+        .json(json!({ "usaha_id": usaha.id, "nama": "Stok lokal", "jenis": "http", "url": "http://127.0.0.1:3000/stok" }))
         .await
-        .assert_created()
-        .json();
-    let id = dibuat["data"]["id"].as_u64().unwrap();
-    app.patch(&format!("/api/sumber-data/{id}"))
-        .acting_as(&owner)
-        .json(json!({ "url": "http://127.0.0.1/" }))
-        .await
-        .assert_status(422);
-    let baris = SumberData::find(id).await.unwrap().unwrap();
-    assert_eq!(baris.url, "https://api.contoh.com/stok");
-
-    // Baris lama yang sudah berisi alamat internal tidak dipanggil saat runtime.
-    let mut lama = baris;
-    laravel::model::update!(lama { url: "http://127.0.0.1:3000/rahasia" }).await.unwrap();
-    let hasil = app::sumber::ambil_nilai(&lama, "stok").await;
-    assert_eq!(hasil, Err("alamat sumber tidak diizinkan".to_string()));
+        .assert_created();
+    assert_eq!(SumberData::query().count().await.unwrap(), 1);
 }
 
 #[laravel::test]

@@ -577,7 +577,7 @@ async fn semua_provider_tidak_mampu_galat_eksplisit(app: Application) {
 
 #[laravel::test]
 async fn fungsi_ai_tolak_provider_tanpa_transport_dan_tampilkan_peringatan(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let anti = create!(ProviderAi {
         nama: "Antigravity Langganan",
         metode_auth: "oauth",

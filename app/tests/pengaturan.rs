@@ -4,7 +4,7 @@ use app::models::User;
 
 #[laravel::test]
 async fn bawaan(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     app.get("/api/pengaturan")
         .acting_as(&user)
         .await
@@ -16,7 +16,7 @@ async fn bawaan(app: Application) {
 
 #[laravel::test]
 async fn ubah(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     app.patch("/api/pengaturan")
         .acting_as(&user)
         .json(serde_json::json!({ "mode_jalur": "cloud", "nomor_pemilik": "6281234567890" }))
@@ -33,7 +33,7 @@ async fn ubah(app: Application) {
 
 #[laravel::test]
 async fn nilai_salah_ditolak(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     app.patch("/api/pengaturan")
         .acting_as(&user)
         .json(serde_json::json!({ "mode_jalur": "sms" }))

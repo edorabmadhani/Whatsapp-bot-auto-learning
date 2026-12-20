@@ -19,10 +19,6 @@ pub struct User {
     pub provider_id: Option<String>,
     #[default]
     pub status: String,
-    #[default]
-    pub superadmin_platform: bool,
-    pub tos_disetujui_pada: Option<Timestamp>,
-    pub tos_versi: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -38,11 +34,6 @@ impl UserFactory {
             email_verified_at: laravel::now(),
             password: "password",
         })
-    }
-
-    /// Superadmin platform (tanpa email khusus, jadi bisa lebih dari satu).
-    pub fn superadmin(self) -> Self {
-        self.state(|user, _| user.superadmin_platform(true))
     }
 
     pub fn unverified(self) -> Self {

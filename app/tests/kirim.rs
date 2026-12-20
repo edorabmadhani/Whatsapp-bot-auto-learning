@@ -9,7 +9,7 @@ fn profil() -> serde_json::Value {
 
 #[laravel::test]
 async fn key_benar_disimpan(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let http = client::fake().with("api.kirim.ozolab.id/v1/me", client::response().json(profil()));
 
     let response = app
@@ -33,7 +33,7 @@ async fn key_benar_disimpan(app: Application) {
 
 #[laravel::test]
 async fn key_ditolak_tidak_disimpan(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let _http = client::fake().with("api.kirim.ozolab.id/v1/me", 401);
 
     app.post("/api/kirim")
@@ -48,7 +48,7 @@ async fn key_ditolak_tidak_disimpan(app: Application) {
 
 #[laravel::test]
 async fn kirim_mati(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let http = client::fake().with("api.kirim.ozolab.id/v1/me", client::failed_connection());
 
     app.post("/api/kirim")
@@ -64,7 +64,7 @@ async fn kirim_mati(app: Application) {
 
 #[laravel::test]
 async fn gangguan_transport_sesaat_dicoba_ulang(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let http = client::fake().with(
         "api.kirim.ozolab.id/v1/me",
         client::sequence()
@@ -85,7 +85,7 @@ async fn gangguan_transport_sesaat_dicoba_ulang(app: Application) {
 
 #[laravel::test]
 async fn key_ditolak_tidak_dicoba_ulang(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let http = client::fake().with("api.kirim.ozolab.id/v1/me", 401);
 
     app.post("/api/kirim")
@@ -99,7 +99,7 @@ async fn key_ditolak_tidak_dicoba_ulang(app: Application) {
 
 #[laravel::test]
 async fn status_upstream_galat_ditampilkan_tanpa_key(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let http = client::fake().with(
         "api.kirim.ozolab.id/v1/me",
         client::response()
@@ -123,7 +123,7 @@ async fn status_upstream_galat_ditampilkan_tanpa_key(app: Application) {
 
 #[laravel::test]
 async fn status_upstream_tanpa_message_tetap_format_lama(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let _http = client::fake().with("api.kirim.ozolab.id/v1/me", 503);
 
     app.post("/api/kirim")
@@ -136,7 +136,7 @@ async fn status_upstream_tanpa_message_tetap_format_lama(app: Application) {
 
 #[laravel::test]
 async fn nomor_sama_diperbarui(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let _http = client::fake().with("api.kirim.ozolab.id/v1/me", client::response().json(profil()));
 
     app.post("/api/kirim")
@@ -156,7 +156,7 @@ async fn nomor_sama_diperbarui(app: Application) {
 
 #[laravel::test]
 async fn json_tidak_pernah_bocor(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let _http = client::fake().with("api.kirim.ozolab.id/v1/me", client::response().json(profil()));
 
     app.post("/api/kirim")
@@ -186,7 +186,7 @@ async fn satu_key_dua_nomor_official(app: Application) {
     use app::models::{Nomor, Usaha};
     use laravel::model::{create, update};
 
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let usaha = Usaha::utama().await.unwrap();
     // Baris official lama (nomor utama) sudah ditempel & diberi label.
     let mut lama = create!(Nomor {
@@ -250,7 +250,7 @@ async fn satu_key_dua_nomor_official(app: Application) {
 async fn nomor_hilang_dari_profil_ditandai_terputus(app: Application) {
     use app::models::Nomor;
 
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     {
         let _http = client::fake().with("api.kirim.ozolab.id/v1/me", client::response().json(profil_dua_nomor()));
         app.post("/api/kirim")

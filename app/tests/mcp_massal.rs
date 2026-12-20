@@ -39,7 +39,7 @@ const ALASAN: &str = "uji impor massal";
 
 #[laravel::test]
 async fn bank_massal_sukses_sebagian_dan_batas(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let token = buat_token(&app, &user, "baca+ubah").await;
     let u = Usaha::utama().await.unwrap();
 
@@ -94,7 +94,7 @@ async fn bank_massal_sukses_sebagian_dan_batas(app: Application) {
 
 #[laravel::test]
 async fn sinonim_dan_fakta_massal(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let token = buat_token(&app, &user, "baca+ubah").await;
     let u = Usaha::utama().await.unwrap();
 
@@ -147,7 +147,7 @@ async fn sinonim_dan_fakta_massal(app: Application) {
 
 #[laravel::test]
 async fn impor_latihan_idempoten_dan_rujukan(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let token = buat_token(&app, &user, "baca+ubah").await;
     let u = Usaha::utama().await.unwrap();
 
@@ -270,7 +270,7 @@ async fn impor_latihan_idempoten_dan_rujukan(app: Application) {
 
 #[laravel::test]
 async fn token_baca_ditolak_dan_tanpa_alasan_ditolak(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let u = Usaha::utama().await.unwrap();
 
     let token_baca = buat_token(&app, &user, "baca").await;
@@ -299,7 +299,7 @@ async fn token_baca_ditolak_dan_tanpa_alasan_ditolak(app: Application) {
 
 #[laravel::test]
 async fn daftar_tool_memuat_tool_massal(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let token = buat_token(&app, &user, "baca").await;
     let resp = app
         .post("/mcp")

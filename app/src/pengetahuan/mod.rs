@@ -752,7 +752,6 @@ pub fn parse_kandidat_ai(teks: &str, kata_asal: &str) -> Vec<String> {
 /// tidak mengulang yang sudah ada di kamus.
 pub async fn kandidat_ai(usaha_id: u64, kata: &str) -> Result<Vec<String>, String> {
     let (provider, model) = fungsi_provider("sinonim", usaha_id).await?;
-    crate::kuota::pakai_ai(usaha_id, &provider).await?;
     let usaha = Usaha::find(usaha_id).await.ok().flatten();
     let nama_usaha = usaha.as_ref().map(|u| u.nama.clone()).unwrap_or_default();
     let gaya = usaha
@@ -814,7 +813,6 @@ pub async fn kandidat_ai(usaha_id: u64, kata: &str) -> Result<Vec<String>, Strin
 /// `ai_sapu`) — tidak pernah langsung jadi kamus.
 pub async fn usulan_ai_sapu(usaha_id: u64) -> Result<usize, String> {
     let (provider, model) = fungsi_provider("sinonim", usaha_id).await?;
-    crate::kuota::pakai_ai(usaha_id, &provider).await?;
     let usaha = Usaha::find(usaha_id)
         .await
         .ok()

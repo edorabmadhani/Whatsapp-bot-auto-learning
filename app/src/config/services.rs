@@ -8,14 +8,18 @@ pub struct Sentry {
 
 #[derive(Debug, Clone, Section)]
 pub struct Ultiwa {
-    #[env("ULTIWA_SUPERADMIN_EMAIL")]
+    /// Email administrator utama (penerima tautan darurat `masuk:tautan`).
+    #[env("WABOT_ADMIN_EMAIL")]
     pub superadmin_email: Option<String>,
-    /// Superadmin tambahan, daftar email dipisah koma/titik koma/baris baru.
-    /// Digabung dengan `ULTIWA_SUPERADMIN_EMAIL` tunggal (kompatibel lama).
-    #[env("ULTIWA_SUPERADMIN_EMAILS")]
+    /// Email administrator tambahan yang boleh masuk lewat Google, dipisah
+    /// koma/titik koma/baris baru. Digabung dengan `WABOT_ADMIN_EMAIL`.
+    #[env("WABOT_ADMIN_EMAILS")]
     pub superadmin_emails: Option<String>,
+    /// Login Google opsional: tombol Google hanya tampil bila diisi.
+    #[env("GOOGLE_CLIENT_ID")]
+    pub google_client_id: Option<String>,
     /// URL publik aplikasi — issuer OAuth MCP + dasar URL discovery.
-    #[env("APP_URL", default = "https://chat.ozolab.id")]
+    #[env("APP_URL", default = "http://localhost:8000")]
     pub app_url: String,
     #[env("KIRIM_API_URL", default = "https://api.kirim.ozolab.id/v1")]
     pub kirim_api_url: String,
@@ -114,6 +118,6 @@ pub struct OAuth {
     pub grok_redirect_uri: Option<String>,
     #[env("ULTIWA_OAUTH_GROK_PROFIL_URL")]
     pub grok_profil_url: Option<String>,
-    #[env("APP_URL", default = "https://chat.ozolab.id")]
+    #[env("APP_URL", default = "http://localhost:8000")]
     pub app_url: String,
 }

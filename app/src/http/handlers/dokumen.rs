@@ -198,9 +198,6 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<UnggahDokumen>) -> Resp
         Ok(None) => return balasan::galat(422, "usaha_id tidak ditemukan"),
         Err(_) => return balasan::galat(500, "Dokumen tidak bisa disimpan"),
     }
-    if let Err(k) = crate::kuota::cek_dokumen(input.usaha_id).await {
-        return balasan::galat(402, &k.0);
-    }
     let (maks, jendela) = crate::batas::bawaan::UPLOAD;
     if !crate::batas::izinkan(&format!("upload:{}", input.usaha_id), maks, jendela) {
         return balasan::galat(429, "Terlalu banyak unggahan — coba lagi beberapa menit lagi");

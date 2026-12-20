@@ -80,12 +80,12 @@ async fn tautan_kedaluwarsa(app: Application) {
 #[laravel::test]
 async fn tanpa_env_superadmin_gagal() {
     let app = app::testing::configure()
-        .with_env("ULTIWA_SUPERADMIN_EMAIL", "")
-        .with_env("ULTIWA_SUPERADMIN_EMAILS", "")
+        .with_env("WABOT_ADMIN_EMAIL", "")
+        .with_env("WABOT_ADMIN_EMAILS", "")
         .create();
 
     app.command("masuk:tautan")
         .await
         .assert_failed()
-        .assert_error_output_contains("ULTIWA_SUPERADMIN_EMAIL");
+        .assert_error_output_contains("WABOT_ADMIN_EMAIL");
 }

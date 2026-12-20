@@ -144,7 +144,7 @@ async fn kejadian_test_dan_status_dijawab_200_tanpa_simpan(app: Application) {
 
 #[laravel::test]
 async fn rahasia_webhook_ditempel_lewat_panel(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let k = koneksi("acak-buatan-ultiwa").await;
     let _http = client::fake();
 
@@ -172,7 +172,7 @@ async fn rahasia_webhook_ditempel_lewat_panel(app: Application) {
 
 #[laravel::test]
 async fn rahasia_webhook_kosong_ditolak(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let k = koneksi(RAHASIA_KIRIM).await;
     app.patch(format!("/api/kirim/{}", k.id))
         .acting_as(&user)

@@ -47,7 +47,7 @@ async fn catat_menulis_baris_dan_menyamarkan_rahasia(app: Application) {
 async fn api_tanpa_login_401_dan_filter_paginasi(app: Application) {
     app.get("/api/log-error").await.assert_status(401);
 
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     catat_contoh("error", "ai", "AI gagal total").await;
     catat_contoh("error", "gateway", "Gateway tidak terjangkau").await;
     catat_contoh("peringatan", "ai", "AI lambat merespons").await;
@@ -75,7 +75,7 @@ async fn api_tanpa_login_401_dan_filter_paginasi(app: Application) {
 
 #[laravel::test]
 async fn tandai_dibaca_massal_dan_ringkasan(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     catat_contoh("error", "ai", "satu").await;
     catat_contoh("peringatan", "mcp", "dua").await;
     catat_contoh("error", "api", "tiga").await;
@@ -116,7 +116,7 @@ async fn tandai_dibaca_massal_dan_ringkasan(app: Application) {
 
 #[laravel::test]
 async fn hapus_satu_dan_bersihkan(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     // Satu baris tua (40 hari) + satu segar, ditulis langsung ke model.
     let lama = laravel::time::Timestamp::from_second(laravel::now().timestamp().as_second() - 40 * 24 * 3600).unwrap();
     create!(LogError {
@@ -236,7 +236,7 @@ async fn kegagalan_ai_tercatat(app: Application) {
 
 #[laravel::test]
 async fn dokumen_gagal_proses_tercatat(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     let usaha = Usaha::utama().await.unwrap();
     // PDF sah tanpa lapisan teks (setara hasil scan) → proses gagal jujur.
     let pdf_kosong = {
@@ -292,7 +292,7 @@ async fn dokumen_gagal_proses_tercatat(app: Application) {
 
 #[laravel::test]
 async fn respons_5xx_api_tercatat_oleh_middleware(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     // Paksa 500: jatuhkan tabel provider_ai agar GET /api/provider-ai
     // gagal di query dan handler membalas 500.
     laravel::db::default_connection()
@@ -322,7 +322,7 @@ async fn respons_5xx_api_tercatat_oleh_middleware(app: Application) {
 
 #[laravel::test]
 async fn tool_mcp_log_error(app: Application) {
-    let user = User::factory().superadmin().create().await.unwrap();
+    let user = User::factory().create().await.unwrap();
     catat_contoh("error", "gateway", "Gateway putus total").await;
 
     let resp = app

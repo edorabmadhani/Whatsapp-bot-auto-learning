@@ -9,13 +9,7 @@ pub struct Usaha {
     #[default]
     pub aktif: bool,
     pub gaya_bahasa: Option<String>,
-    #[default]
-    pub status_tenant: String,
-    pub paket_id: Option<u64>,
-    pub trial_berakhir_pada: Option<Timestamp>,
-    pub langganan_berakhir_pada: Option<Timestamp>,
     pub risiko_unofficial_disetujui_pada: Option<Timestamp>,
-    pub wa_terverifikasi_pada: Option<Timestamp>,
     pub dibuat_pada: Timestamp,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
@@ -46,7 +40,6 @@ impl Usaha {
         create!(Usaha {
             nama: "Utama",
             slug: "utama",
-            status_tenant: "aktif",
             dibuat_pada: laravel::now(),
         })
         .await

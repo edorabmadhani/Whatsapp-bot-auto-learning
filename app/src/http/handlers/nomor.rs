@@ -293,11 +293,6 @@ pub async fn mulai_unofficial(auth: Auth<User>, Valid(input): Valid<MulaiUnoffic
             n
         }
         None => {
-            if let Some(uid) = usaha_tujuan {
-                if let Err(d) = crate::kuota::cek_nomor(uid).await {
-                    return balasan::galat(402, &d.0);
-                }
-            }
             match create!(Nomor {
                 nomor: nomor.as_str(),
                 jalur: "unofficial",
