@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build binary ULTIWA statis x86_64-unknown-linux-musl + tarball dist/.
+# Build binary WaBotLearning statis x86_64-unknown-linux-musl + tarball dist/.
 # Dua jalur:
 #  - Bila Docker tersedia: build di container rust:alpine (jalur utama VPS/Mac).
 #  - Bila tidak (VM MUSE tanpa Docker): build lokal dengan rustup + zig cc
@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 TARGET=x86_64-unknown-linux-musl
 
-if command -v docker >/dev/null 2>&1 && [ "${ULTIWA_BUILD_LOCAL:-}" != "1" ]; then
+if command -v docker >/dev/null 2>&1 && [ "${WABOT_BUILD_LOCAL:-}" != "1" ]; then
   docker run --rm -v "$ROOT":/src -w /src/app rust:alpine sh -c '
     apk add --no-cache musl-dev perl make zig 2>/dev/null || apk add --no-cache musl-dev perl make
     cargo build --release --target x86_64-unknown-linux-musl'
@@ -36,12 +36,12 @@ else
   (cd app && cargo build --release --target "$TARGET")
 fi
 
-BIN=$(find "$HOME/.cargo/build/laravel-rust" app/target -path "*$TARGET/release/ultiwa" -type f 2>/dev/null | head -1)
+BIN=$(find "$HOME/.cargo/build/laravel-rust" app/target -path "*$TARGET/release/wabotlearning" -type f 2>/dev/null | head -1)
 if [ -z "$BIN" ]; then echo "binary tidak ditemukan" >&2; exit 1; fi
 file "$BIN" | grep -Eq "statically linked|static-pie linked" || { echo "binary TIDAK statis" >&2; file "$BIN"; exit 1; }
 
 rm -rf dist/stage && mkdir -p dist/stage
-cp "$BIN" dist/stage/ultiwa
+cp "$BIN" dist/stage/wabotlearning
 cp -r app/public dist/stage/public
 cp -r app/resources dist/stage/resources 2>/dev/null || mkdir -p dist/stage/resources
 mkdir -p dist/stage/storage/app dist/stage/storage/logs
@@ -54,5 +54,5 @@ mkdir -p dist/stage/deploy
 cp -r deploy/muse dist/stage/deploy/muse
 cp -r deploy/vps dist/stage/deploy/vps
 cp deploy/Dockerfile dist/stage/deploy/Dockerfile
-tar -czf dist/ultiwa-linux-x86_64.tar.gz -C dist/stage .
-echo "OK: dist/ultiwa-linux-x86_64.tar.gz"
+tar -czf dist/wabotlearning-linux-x86_64.tar.gz -C dist/stage .
+echo "OK: dist/wabotlearning-linux-x86_64.tar.gz"

@@ -1,4 +1,4 @@
-/** Helper API ULTIWA bersama: fetch origin sama + XSRF + envelope {success,data,message}. */
+/** Helper API WaBotLearning bersama: fetch origin sama + XSRF + envelope {success,data,message}. */
 import { GalatApi, galatDariStatus } from '@/lib/tipe'
 
 export interface Daftar<T> {
@@ -8,7 +8,7 @@ export interface Daftar<T> {
   per_halaman: number
 }
 
-export interface SetelanUltiwa {
+export interface SetelanWabot {
   mode_jalur: 'cloud' | 'baileys' | 'campuran'
   mode_usaha: 'satu' | 'multi'
   nomor_pemilik: string | null

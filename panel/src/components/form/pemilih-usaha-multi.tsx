@@ -1,7 +1,7 @@
 import { ChevronDown, Star } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { KotakCentang } from '@/components/ui/kendali'
-import type { TempelanUsaha, Usaha } from '@/lib/ultiwa-api'
+import type { TempelanUsaha, Usaha } from '@/lib/wabot-api'
 import { cn } from '@/lib/utils'
 
 /**

@@ -5,7 +5,7 @@ use laravel::time::Timestamp;
 pub struct UsulanBank {
     pub id: u64,
     pub sesi_id: u64,
-    /// ID di sistem sumber (impor MCP); NULL untuk usulan buatan ULTIWA.
+    /// ID di sistem sumber (impor MCP); NULL untuk usulan buatan WaBotLearning.
     pub id_sumber: Option<String>,
     pub pemicu: String,
     pub jawaban: String,

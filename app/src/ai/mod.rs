@@ -1,5 +1,4 @@
-//! Provider AI: konfigurasi preset OAuth (bawaan publik terverifikasi per
-//! vendor — docs/OAUTH-PRESETS.md — dengan override env), pemanggil chat
+//! Provider AI: konfigurasi preset OAuth (seluruhnya dari env), pemanggil chat
 //! completion, dan alur OAuth.
 
 pub mod oauth;
@@ -9,7 +8,7 @@ use laravel::model::update;
 
 use crate::models::ProviderAi;
 
-/// Preset OAuth yang dikenal ULTIWA (sama dengan preset OSC pemilik).
+/// Preset OAuth yang dikenal WaBotLearning (sama dengan preset OSC pemilik).
 pub const PRESET_OAUTH: [&str; 4] = ["claude", "codex", "antigravity", "grok"];
 
 /// Label tampil per preset di panel.
@@ -73,7 +72,7 @@ pub struct PresetOAuth {
     /// Redirect URI yang terdaftar untuk client publik vendor. Bila terisi,
     /// alurnya varian KODE MANUAL: vendor hanya menerima redirect ini
     /// (halaman tampil-kode Anthropic / localhost CLI), jadi pemilik
-    /// menempel kode ke panel. Kosong = callback server ULTIWA.
+    /// menempel kode ke panel. Kosong = callback server WaBotLearning.
     pub redirect_uri: Option<String>,
     /// Secret client — HANYA dari env deploy, tidak pernah bawaan kode.
     pub client_secret: Option<String>,
@@ -139,96 +138,19 @@ fn bersih(v: &Option<String>) -> Option<String> {
     v.clone().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
 }
 
-/// Bawaan publik per preset, diverifikasi dari perilaku CLI resmi vendor
-/// dan sumber publik tepercaya — rincian + sitasi: docs/OAUTH-PRESETS.md.
-/// TIDAK ada secret di sini: client_id di bawah adalah client PUBLIK
-/// (PKCE, tanpa secret) milik aplikasi CLI masing-masing vendor.
-fn bawaan(jenis: &str) -> PresetOAuth {
-    let mut p = PresetOAuth {
+/// Tidak ada bawaan vendor di kode: semua parameter OAuth (client_id,
+/// endpoint, scope, redirect) diisi pemilik instalasi lewat slot env
+/// `WABOT_OAUTH_<PRESET>_*`, sesuai aplikasi OAuth yang memang ia daftarkan
+/// sendiri pada penyedia AI. Tanpa env, preset dianggap belum dikonfigurasi.
+fn bawaan(_jenis: &str) -> PresetOAuth {
+    PresetOAuth {
         pkce: true,
         ..Default::default()
-    };
-    match jenis {
-        // Claude Code: halaman console menampilkan kode `code#state`
-        // untuk ditempel (varian manual resmi Anthropic).
-        "claude" => {
-            p.client_id = Some("9d1c250a-e61b-44d9-88ed-5944d1962f5e".into());
-            p.authorize_url = Some("https://claude.ai/oauth/authorize".into());
-            p.token_url = Some("https://console.anthropic.com/v1/oauth/token".into());
-            p.scopes = Some("user:profile user:inference".into());
-            p.redirect_uri = Some("https://console.anthropic.com/oauth/code/callback".into());
-            // Transport chat native: Messages API Anthropic dengan token
-            // langganan (jalur yang sama dengan Claude Code / konektor
-            // A2A pemilik — Gelombang 1 audit Juri OAuth).
-            p.messages_url = Some("https://api.anthropic.com/v1/messages".into());
-            // Endpoint profil OAuth Anthropic (dipakai Claude Code untuk
-            // menampilkan akun; scope user:profile).
-            p.profil_url = Some("https://api.anthropic.com/api/oauth/profile".into());
-            p.token_json = true;
-            p.param_tambahan = vec![("code".into(), "true".into())];
-        }
-        // Codex CLI (ChatGPT): client hanya menerima redirect localhost:1455;
-        // pemilik menyalin kode dari bilah alamat (varian manual).
-        "codex" => {
-            p.client_id = Some("app_EMoamEEZ73f0CkXaXp7hrann".into());
-            p.authorize_url = Some("https://auth.openai.com/oauth/authorize".into());
-            p.token_url = Some("https://auth.openai.com/oauth/token".into());
-            p.scopes = Some("openid profile email offline_access".into());
-            p.redirect_uri = Some("http://localhost:1455/auth/callback".into());
-            p.param_tambahan = vec![
-                ("id_token_add_organizations".into(), "true".into()),
-                ("codex_cli_simplified_flow".into(), "true".into()),
-                ("originator".into(), "ultiwa".into()),
-            ];
-        }
-        // Antigravity (Google): client desktop Google yang sama dengan
-        // Gemini CLI/Code Assist; token endpoint Google MEWAJIBKAN
-        // client_secret → hanya dari env deploy, tidak ada di kode.
-        "antigravity" => {
-            p.client_id = Some("1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com".into());
-            p.authorize_url = Some("https://accounts.google.com/o/oauth2/v2/auth".into());
-            p.token_url = Some("https://oauth2.googleapis.com/token".into());
-            p.scopes = Some(
-                "openid email profile https://www.googleapis.com/auth/cloud-platform \
-                 https://www.googleapis.com/auth/userinfo.email \
-                 https://www.googleapis.com/auth/userinfo.profile \
-                 https://www.googleapis.com/auth/cclog \
-                 https://www.googleapis.com/auth/experimentsandconfigs"
-                    .split_whitespace()
-                    .collect::<Vec<_>>()
-                    .join(" "),
-            );
-            p.redirect_uri = Some("http://localhost:51121/callback".into());
-            // Userinfo OIDC Google. Memakai www.googleapis.com/oauth2/v3:
-            // host openidconnect.googleapis.com terbukti timeout lewat
-            // egress proxy VM MUSE (uji live Audit #3, 2026-12-04).
-            p.profil_url = Some("https://www.googleapis.com/oauth2/v3/userinfo".into());
-            p.butuh_secret = true;
-            p.param_tambahan = vec![
-                ("access_type".into(), "offline".into()),
-                ("prompt".into(), "consent".into()),
-            ];
-        }
-        // Grok CLI (xAI): endpoint dari dokumen discovery resmi auth.x.ai;
-        // client hanya menerima redirect 127.0.0.1:56121 (varian manual).
-        // Chat lewat proxy CLI resmi yang OpenAI-compatible.
-        "grok" => {
-            p.client_id = Some("b1a00492-073a-47ea-816f-4c329264a828".into());
-            p.authorize_url = Some("https://auth.x.ai/oauth2/authorize".into());
-            p.token_url = Some("https://auth.x.ai/oauth2/token".into());
-            p.chat_url = Some("https://cli-chat-proxy.grok.com/v1/chat/completions".into());
-            p.scopes = Some("openid profile email offline_access grok-cli:access api:access".into());
-            // Userinfo dari dokumen discovery resmi auth.x.ai.
-            p.profil_url = Some("https://auth.x.ai/oauth2/userinfo".into());
-            p.redirect_uri = Some("http://127.0.0.1:56121/callback".into());
-        }
-        _ => {}
     }
-    p
 }
 
 /// Konfigurasi preset efektif: bawaan terverifikasi, ditimpa slot env
-/// `ULTIWA_OAUTH_<PRESET>_*` bila pemilik mengisinya di `.env` deploy.
+/// `WABOT_OAUTH_<PRESET>_*` bila pemilik mengisinya di `.env` deploy.
 pub fn preset(jenis: &str) -> PresetOAuth {
     if !PRESET_OAUTH.contains(&jenis) {
         return PresetOAuth::default();
@@ -325,9 +247,7 @@ pub fn preset(jenis: &str) -> PresetOAuth {
 /// RESMI tiap vendor (ID persis dari tabel resmi; yang sudah retired
 /// di platform vendor TIDAK dimasukkan). Daftar ini MENU, bukan
 /// jaminan: model yang tidak tercakup tier langganan pemilik akan
-/// gagal saat Tes/pemakaian dengan galat vendor apa adanya. Sumber +
-/// tanggal cek per preset: docs/OAUTH-PRESETS.md §"Daftar model
-/// kurasi". Grok: proxy CLI xAI punya endpoint model live (dipakai
+/// gagal saat Tes/pemakaian dengan galat vendor apa adanya. Grok: proxy CLI xAI punya endpoint model live (dipakai
 /// lebih dulu, daftar ini hanya cadangannya bila endpoint live gagal).
 pub fn model_kurasi(jenis: &str) -> Vec<String> {
     let daftar: &[&str] = match jenis {
@@ -458,62 +378,15 @@ pub async fn tandai_status(provider_id: u64, status: &str) {
 mod tests {
     use super::bawaan;
 
-    /// Kunci parameter bawaan terverifikasi (docs/OAUTH-PRESETS.md) agar
-    /// tidak berubah diam-diam. Client_id di sini PUBLIK (PKCE).
+    /// Tanpa env, tidak ada preset yang dianggap terkonfigurasi: kode tidak
+    /// membawa kredensial atau endpoint vendor mana pun.
     #[test]
-    fn bawaan_preset_terverifikasi() {
-        let c = bawaan("claude");
-        assert_eq!(c.client_id.as_deref(), Some("9d1c250a-e61b-44d9-88ed-5944d1962f5e"));
-        assert_eq!(c.authorize_url.as_deref(), Some("https://claude.ai/oauth/authorize"));
-        assert_eq!(
-            c.token_url.as_deref(),
-            Some("https://console.anthropic.com/v1/oauth/token")
-        );
-        assert_eq!(
-            c.redirect_uri.as_deref(),
-            Some("https://console.anthropic.com/oauth/code/callback")
-        );
-        assert!(c.terkonfigurasi() && c.varian_manual() && c.token_json);
-        // Transport native Claude (Gelombang 1): Messages API Anthropic.
-        assert_eq!(c.messages_url.as_deref(), Some("https://api.anthropic.com/v1/messages"));
-        assert_eq!(c.transport_untuk("claude"), super::TransportChat::Anthropic);
-        assert!(c.transport_untuk("claude").terimplementasi());
-
-        let x = bawaan("codex");
-        assert_eq!(x.client_id.as_deref(), Some("app_EMoamEEZ73f0CkXaXp7hrann"));
-        assert_eq!(
-            x.authorize_url.as_deref(),
-            Some("https://auth.openai.com/oauth/authorize")
-        );
-        assert_eq!(x.token_url.as_deref(), Some("https://auth.openai.com/oauth/token"));
-        assert_eq!(x.redirect_uri.as_deref(), Some("http://localhost:1455/auth/callback"));
-        assert!(x.terkonfigurasi() && x.varian_manual());
-        // Codex terdaftar sebagai Responses API tapi adapternya
-        // Gelombang 2 — kapabilitas harus jujur belum terimplementasi.
-        assert_eq!(x.transport_untuk("codex"), super::TransportChat::CodexResponses);
-        assert!(!x.transport_untuk("codex").terimplementasi());
-
-        let g = bawaan("grok");
-        assert_eq!(g.client_id.as_deref(), Some("b1a00492-073a-47ea-816f-4c329264a828"));
-        assert_eq!(g.authorize_url.as_deref(), Some("https://auth.x.ai/oauth2/authorize"));
-        assert_eq!(g.token_url.as_deref(), Some("https://auth.x.ai/oauth2/token"));
-        assert_eq!(g.redirect_uri.as_deref(), Some("http://127.0.0.1:56121/callback"));
-        assert_eq!(
-            g.chat_url.as_deref(),
-            Some("https://cli-chat-proxy.grok.com/v1/chat/completions")
-        );
-        assert!(g.terkonfigurasi() && g.varian_manual());
-        assert_eq!(g.transport_untuk("grok"), super::TransportChat::OpenAiCompat);
-
-        let a = bawaan("antigravity");
-        assert_eq!(
-            a.client_id.as_deref(),
-            Some("1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com")
-        );
-        assert_eq!(a.token_url.as_deref(), Some("https://oauth2.googleapis.com/token"));
-        assert!(a.butuh_secret);
-        // Tanpa secret env: belum terkonfigurasi (alasan jujur di UI).
-        assert!(!a.terkonfigurasi());
-        assert!(a.alasan_belum().unwrap().contains("kredensial client dari pemilik"));
+    fn bawaan_tanpa_kredensial_vendor() {
+        for jenis in ["claude", "codex", "grok", "antigravity"] {
+            let p = bawaan(jenis);
+            assert!(p.client_id.is_none(), "{jenis}");
+            assert!(p.authorize_url.is_none(), "{jenis}");
+            assert!(!p.terkonfigurasi(), "{jenis}");
+        }
     }
 }

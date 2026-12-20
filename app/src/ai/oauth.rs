@@ -1,7 +1,7 @@
 //! Alur OAuth preset langganan: mulai (authorize URL + PKCE), callback
 //! server, penukaran KODE MANUAL (varian resmi vendor yang client-nya
 //! hanya menerima redirect halaman-tampil-kode/localhost), dan refresh
-//! sebelum panggilan AI. Parameter per preset: docs/OAUTH-PRESETS.md.
+//! sebelum panggilan AI. Parameter per preset: slot env `WABOT_OAUTH_<PRESET>_*`.
 
 use laravel::http::client;
 use laravel::model::update;
@@ -71,7 +71,7 @@ fn url_decode(s: &str) -> String {
 }
 
 /// Redirect efektif preset: URI terdaftar vendor (varian manual) atau
-/// callback server ULTIWA.
+/// callback server WaBotLearning.
 pub fn redirect_efektif(cfg: &super::PresetOAuth, jenis: &str) -> String {
     cfg.redirect_uri
         .clone()

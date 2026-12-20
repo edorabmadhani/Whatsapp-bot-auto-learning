@@ -78,7 +78,7 @@ export class GalatApi extends Error {
 const PESAN_STATUS: Record<number, string> = {
   400: 'Data yang dikirim tidak valid. Periksa kembali isian Anda.',
   401: 'Sesi Anda sudah berakhir. Silakan masuk kembali.',
-  402: 'Batas paket atau masa langganan usaha ini tercapai. Buka Paket & Pemakaian, atau hubungi admin ULTIWA untuk upgrade/perpanjangan.',
+  402: 'Batas paket atau masa langganan usaha ini tercapai. Buka Paket & Pemakaian, atau hubungi admin WaBotLearning untuk upgrade/perpanjangan.',
   403: 'Anda tidak punya akses ke tindakan ini (atau pendaftaran usaha baru masih ditutup untuk akun Anda).',
   404: 'Data yang dicari tidak ditemukan.',
   409: 'Data sudah ada atau sedang dipakai.',

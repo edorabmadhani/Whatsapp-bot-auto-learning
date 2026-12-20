@@ -49,7 +49,7 @@ async fn initialize_dan_daftar_alat(app: Application) {
     )
     .await
     .assert_ok()
-    .assert_json_path("result.serverInfo.name", "ultiwa");
+    .assert_json_path("result.serverInfo.name", "wabotlearning");
 
     let response = rpc(
         &app,

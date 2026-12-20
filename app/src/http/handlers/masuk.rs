@@ -5,7 +5,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 
-use crate::config::services::Ultiwa;
+use crate::config::services::Wabot;
 use crate::http::balasan;
 use serde_json::json;
 
@@ -30,7 +30,7 @@ fn parse_daftar_superadmin(tunggal: Option<&str>, daftar: Option<&str>) -> Vec<S
 
 pub fn daftar_superadmin() -> Vec<String> {
     let binding = laravel::config();
-    let config = binding.section::<Ultiwa>();
+    let config = binding.section::<Wabot>();
     parse_daftar_superadmin(
         config.superadmin_email.as_deref(),
         config.superadmin_emails.as_deref(),
@@ -112,7 +112,7 @@ async fn login_dibatasi(request: &Request) -> bool {
 /// Metode login yang tersedia, untuk halaman masuk panel.
 pub async fn opsi() -> Response {
     let binding = laravel::config();
-    let config = binding.section::<Ultiwa>();
+    let config = binding.section::<Wabot>();
     let google = config
         .google_client_id
         .as_deref()

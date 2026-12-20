@@ -8,7 +8,7 @@ import { Dialog, IsiDialog, KakiDialog, TutupDialog } from '@/components/ui/lapi
 import { Lencana } from '@/components/ui/lencana'
 import { Masukan } from '@/components/ui/masukan'
 import { Tombol } from '@/components/ui/tombol'
-import { type Daftar, type FaktaSumberData, type UsulanSumberData, minta } from '@/lib/ultiwa-api'
+import { type Daftar, type FaktaSumberData, type UsulanSumberData, minta } from '@/lib/wabot-api'
 
 /**
  * Usulan Ekstrak + Fakta dari Dokumen: antrean persetujuan fakta hasil

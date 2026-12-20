@@ -42,7 +42,7 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<BuatToken>) -> Response
         return balasan::galat(422, &format!("masa_berlaku_hari harus 1–{MASA_BERLAKU_MAKS_HARI} hari"));
     }
     let kedaluwarsa = dari_epoch(laravel::now().timestamp().as_second() + hari * 86400);
-    let token = format!("ultiwa_mcp_{}", laravel::str::random(40));
+    let token = format!("wabotlearning_mcp_{}", laravel::str::random(40));
     let hasil = create!(TokenMcp {
         nama: input.nama.as_str(),
         user_id: Some(akses.user.id),

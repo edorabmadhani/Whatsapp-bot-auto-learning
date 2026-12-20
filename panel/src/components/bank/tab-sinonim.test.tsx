@@ -4,7 +4,7 @@ import { TabSinonim } from './tab-sinonim'
 
 const mintaMock = vi.fn()
 
-vi.mock('@/lib/ultiwa-api', () => ({
+vi.mock('@/lib/wabot-api', () => ({
   minta: (...args: unknown[]) => mintaMock(...args),
   formatWaktu: (v: number | null) => (v ? String(v) : '—'),
 }))

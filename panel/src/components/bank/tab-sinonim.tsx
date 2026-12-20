@@ -18,7 +18,7 @@ import {
   type UsulanSinonim,
   formatWaktu,
   minta,
-} from '@/lib/ultiwa-api'
+} from '@/lib/wabot-api'
 
 /** Textarea satu kata per baris (koma juga diterima) → daftar kata bersih. */
 function teksKeDaftar(teks: string): string[] {

@@ -1,8 +1,8 @@
 FROM debian:bookworm-slim
-RUN groupadd -r ultiwa && useradd -r -g ultiwa -d /srv/ultiwa ultiwa
-WORKDIR /srv/ultiwa
-COPY dist/ultiwa-linux-x86_64.tar.gz /tmp/ultiwa.tar.gz
-RUN tar -xzf /tmp/ultiwa.tar.gz -C /srv/ultiwa && rm /tmp/ultiwa.tar.gz && chown -R ultiwa:ultiwa /srv/ultiwa
-USER ultiwa
+RUN groupadd -r wabotlearning && useradd -r -g wabotlearning -d /srv/wabotlearning wabotlearning
+WORKDIR /srv/wabotlearning
+COPY dist/wabotlearning-linux-x86_64.tar.gz /tmp/wabotlearning.tar.gz
+RUN tar -xzf /tmp/wabotlearning.tar.gz -C /srv/wabotlearning && rm /tmp/wabotlearning.tar.gz && chown -R wabotlearning:wabotlearning /srv/wabotlearning
+USER wabotlearning
 EXPOSE 8000
-CMD ["./ultiwa"]
+CMD ["./wabotlearning"]

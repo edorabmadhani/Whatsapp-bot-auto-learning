@@ -11,7 +11,7 @@ import { DeskripsiKartu, IsiKartu, JudulKartu, Kartu, KepalaKartu } from '@/comp
 import { DaftarTab, IsiTab, PemicuTab, Tab } from '@/components/ui/lapisan'
 import { Masukan } from '@/components/ui/masukan'
 import { Tombol } from '@/components/ui/tombol'
-import { type BankJawaban, type Daftar, type SumberData, type Usaha, minta } from '@/lib/ultiwa-api'
+import { type BankJawaban, type Daftar, type SumberData, type Usaha, minta } from '@/lib/wabot-api'
 
 export const Route = createFileRoute('/_app/bank')({
   component: HalamanBank,

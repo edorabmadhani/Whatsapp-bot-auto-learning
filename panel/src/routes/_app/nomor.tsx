@@ -14,11 +14,11 @@ import { Tombol } from '@/components/ui/tombol'
 import {
   type Daftar,
   type Nomor,
-  type SetelanUltiwa,
+  type SetelanWabot,
   type StatusUnofficial,
   type Usaha,
   minta,
-} from '@/lib/ultiwa-api'
+} from '@/lib/wabot-api'
 
 function svgQr(teks: string): string {
   const qr = qrcode(0, 'M')
@@ -401,7 +401,7 @@ function BarisNomor({
 }
 
 function HalamanNomor() {
-  const [setelan, setSetelan] = useState<SetelanUltiwa | null>(null)
+  const [setelan, setSetelan] = useState<SetelanWabot | null>(null)
   const [daftar, setDaftar] = useState<Nomor[]>([])
   const [usaha, setUsaha] = useState<Usaha[]>([])
   const [sibuk, setSibuk] = useState(false)
@@ -410,7 +410,7 @@ function HalamanNomor() {
   const muat = useCallback(async () => {
     try {
       const [s, n, u] = await Promise.all([
-        minta<SetelanUltiwa>('/api/pengaturan'),
+        minta<SetelanWabot>('/api/pengaturan'),
         minta<Daftar<Nomor>>('/api/nomor?per_halaman=100'),
         minta<Daftar<Usaha>>('/api/usaha?per_halaman=100'),
       ])
@@ -525,7 +525,7 @@ function HalamanNomor() {
           {official.length === 0 ? (
             <KeadaanKosong
               judul="Belum ada nomor official"
-              deskripsi="Tambahkan API key Kirim di Pengaturan ULTIWA — nomornya akan muncul di sini."
+              deskripsi="Tambahkan API key Kirim di Pengaturan WaBotLearning — nomornya akan muncul di sini."
               ikon={Phone}
             />
           ) : (
@@ -543,7 +543,7 @@ function HalamanNomor() {
           <KepalaKartu>
             <div>
               <JudulKartu>Nomor unofficial (Baileys)</JudulKartu>
-              <DeskripsiKartu>Ditautkan lewat QR atau kode pairing dari gateway ULTIWA.</DeskripsiKartu>
+              <DeskripsiKartu>Ditautkan lewat QR atau kode pairing dari gateway WaBotLearning.</DeskripsiKartu>
             </div>
           </KepalaKartu>
           <IsiKartu>

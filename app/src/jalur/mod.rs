@@ -138,7 +138,7 @@ async fn kirim_pesan_inti(
     idempotensi: &str,
 ) -> Result<String, GalatKirimPesan> {
     if !nomor.official() {
-        // Jalur unofficial: kirim lewat gateway Baileys milik ULTIWA.
+        // Jalur unofficial: kirim lewat gateway Baileys milik WaBotLearning.
         let klien = crate::gateway::KlienGateway::baru();
         return Ok(klien.kirim(&nomor.nomor, tujuan, isi, idempotensi).await?);
     }

@@ -6,7 +6,7 @@ import { z } from 'zod'
  * supaya salah ketik nama variabel ketahuan saat aplikasi start, bukan saat runtime.
  */
 const skemaEnv = z.object({
-  VITE_APP_NAME: z.string().default('BotWA by TERRATAI - Komunitas AI Indonesia'),
+  VITE_APP_NAME: z.string().default('WaBotLearning'),
   VITE_DATA_DRIVER: z.enum(['mock', 'supabase', 'rest']).default('mock'),
   VITE_SUPABASE_URL: z.string().url().optional().or(z.literal('')),
   VITE_SUPABASE_ANON_KEY: z.string().optional().or(z.literal('')),

@@ -4,7 +4,7 @@ import { Route } from './usaha'
 
 const mintaMock = vi.fn()
 
-vi.mock('@/lib/ultiwa-api', () => ({
+vi.mock('@/lib/wabot-api', () => ({
   minta: (...args: unknown[]) => mintaMock(...args),
 }))
 

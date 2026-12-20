@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { IsiKonfirmasi, KeadaanKosong, Konfirmasi, PemicuKonfirmasi } from '@/components/ui/keadaan'
 import { DeskripsiKartu, IsiKartu, JudulKartu, Kartu, KepalaKartu } from '@/components/ui/kartu'
 import { Tombol } from '@/components/ui/tombol'
-import { type Daftar, type Grup, type ReportGrup, type StatusReport, formatWaktu, minta } from '@/lib/ultiwa-api'
+import { type Daftar, type Grup, type ReportGrup, type StatusReport, formatWaktu, minta } from '@/lib/wabot-api'
 
 export const Route = createFileRoute('/_app/report')({
   component: HalamanReport,

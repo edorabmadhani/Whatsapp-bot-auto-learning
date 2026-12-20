@@ -185,7 +185,7 @@ pub async fn update(auth: Auth<User>, Params(id): Params<u64>, Valid(input): Val
         }
     }
     if let Some(v) = input.auto_reply {
-        // Anti-goal PRD §6: nomor yang masih dipakai sistem lama tidak boleh auto-reply di ULTIWA.
+        // Anti-goal PRD §6: nomor yang masih dipakai sistem lama tidak boleh auto-reply di WaBotLearning.
         if v && n.dipakai_sistem_lama {
             return balasan::galat(
                 422,

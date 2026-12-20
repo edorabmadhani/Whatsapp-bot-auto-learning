@@ -21,7 +21,7 @@ import { Masukan } from '@/components/ui/masukan'
 import { Tombol } from '@/components/ui/tombol'
 import { formatUkuranBerkas } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { type Daftar, type Dokumen, type PotonganDokumen, minta } from '@/lib/ultiwa-api'
+import { type Daftar, type Dokumen, type PotonganDokumen, minta } from '@/lib/wabot-api'
 
 const MAKS_BERKAS = 10 * 1024 * 1024
 const TERIMA = '.pdf,.docx,.txt,.md,.csv'

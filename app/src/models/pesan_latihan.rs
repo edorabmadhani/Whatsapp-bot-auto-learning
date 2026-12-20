@@ -5,7 +5,7 @@ use laravel::time::Timestamp;
 pub struct PesanLatihan {
     pub id: u64,
     pub sesi_id: u64,
-    /// ID di sistem sumber (impor MCP); NULL untuk pesan buatan ULTIWA.
+    /// ID di sistem sumber (impor MCP); NULL untuk pesan buatan WaBotLearning.
     pub id_sumber: Option<String>,
     pub peran: String,
     pub isi: String,

@@ -1,7 +1,7 @@
 import { createFileRoute, Navigate } from '@tanstack/react-router'
 
-function KeUltiwa() {
-  return <Navigate to="/pengaturan/ultiwa" />
+function KeBot() {
+  return <Navigate to="/pengaturan/bot" />
 }
 
-export const Route = createFileRoute('/_app/pengaturan/')({ component: KeUltiwa })
+export const Route = createFileRoute('/_app/pengaturan/')({ component: KeBot })

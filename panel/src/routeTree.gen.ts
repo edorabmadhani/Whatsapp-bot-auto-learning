@@ -38,7 +38,7 @@ import { Route as AuthMasukRouteImport } from './routes/_auth/masuk'
 import { Route as AuthPerawatanRouteImport } from './routes/_auth/perawatan'
 import { Route as AuthSegeraRouteImport } from './routes/_auth/segera'
 import { Route as AppPengaturanIndexRouteImport } from './routes/_app/pengaturan/index'
-import { Route as AppPengaturanUltiwaRouteImport } from './routes/_app/pengaturan/ultiwa'
+import { Route as AppPengaturanBotRouteImport } from './routes/_app/pengaturan/bot'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -183,9 +183,9 @@ const AppPengaturanIndexRoute = AppPengaturanIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppPengaturanRoute,
 } as any)
-const AppPengaturanUltiwaRoute = AppPengaturanUltiwaRouteImport.update({
-  id: '/ultiwa',
-  path: '/ultiwa',
+const AppPengaturanBotRoute = AppPengaturanBotRouteImport.update({
+  id: '/bot',
+  path: '/bot',
   getParentRoute: () => AppPengaturanRoute,
 } as any)
 
@@ -216,7 +216,7 @@ export interface FileRoutesByFullPath {
   '/masuk': typeof AuthMasukRoute
   '/perawatan': typeof AuthPerawatanRoute
   '/segera': typeof AuthSegeraRoute
-  '/pengaturan/ultiwa': typeof AppPengaturanUltiwaRoute
+  '/pengaturan/bot': typeof AppPengaturanBotRoute
   '/pengaturan/': typeof AppPengaturanIndexRoute
 }
 export interface FileRoutesByTo {
@@ -245,7 +245,7 @@ export interface FileRoutesByTo {
   '/masuk': typeof AuthMasukRoute
   '/perawatan': typeof AuthPerawatanRoute
   '/segera': typeof AuthSegeraRoute
-  '/pengaturan/ultiwa': typeof AppPengaturanUltiwaRoute
+  '/pengaturan/bot': typeof AppPengaturanBotRoute
   '/pengaturan': typeof AppPengaturanIndexRoute
 }
 export interface FileRoutesById {
@@ -278,7 +278,7 @@ export interface FileRoutesById {
   '/_auth/perawatan': typeof AuthPerawatanRoute
   '/_auth/segera': typeof AuthSegeraRoute
   '/_app/': typeof AppIndexRoute
-  '/_app/pengaturan/ultiwa': typeof AppPengaturanUltiwaRoute
+  '/_app/pengaturan/bot': typeof AppPengaturanBotRoute
   '/_app/pengaturan/': typeof AppPengaturanIndexRoute
 }
 export interface FileRouteTypes {
@@ -310,7 +310,7 @@ export interface FileRouteTypes {
     | '/masuk'
     | '/perawatan'
     | '/segera'
-    | '/pengaturan/ultiwa'
+    | '/pengaturan/bot'
     | '/pengaturan/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -339,7 +339,7 @@ export interface FileRouteTypes {
     | '/masuk'
     | '/perawatan'
     | '/segera'
-    | '/pengaturan/ultiwa'
+    | '/pengaturan/bot'
     | '/pengaturan'
   id:
     | '__root__'
@@ -371,7 +371,7 @@ export interface FileRouteTypes {
     | '/_auth/perawatan'
     | '/_auth/segera'
     | '/_app/'
-    | '/_app/pengaturan/ultiwa'
+    | '/_app/pengaturan/bot'
     | '/_app/pengaturan/'
   fileRoutesById: FileRoutesById
 }
@@ -586,23 +586,23 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPengaturanIndexRouteImport
       parentRoute: typeof AppPengaturanRoute
     }
-    '/_app/pengaturan/ultiwa': {
-      id: '/_app/pengaturan/ultiwa'
-      path: '/ultiwa'
-      fullPath: '/pengaturan/ultiwa'
-      preLoaderRoute: typeof AppPengaturanUltiwaRouteImport
+    '/_app/pengaturan/bot': {
+      id: '/_app/pengaturan/bot'
+      path: '/bot'
+      fullPath: '/pengaturan/bot'
+      preLoaderRoute: typeof AppPengaturanBotRouteImport
       parentRoute: typeof AppPengaturanRoute
     }
   }
 }
 
 interface AppPengaturanRouteChildren {
-  AppPengaturanUltiwaRoute: typeof AppPengaturanUltiwaRoute
+  AppPengaturanBotRoute: typeof AppPengaturanBotRoute
   AppPengaturanIndexRoute: typeof AppPengaturanIndexRoute
 }
 
 const AppPengaturanRouteChildren: AppPengaturanRouteChildren = {
-  AppPengaturanUltiwaRoute: AppPengaturanUltiwaRoute,
+  AppPengaturanBotRoute: AppPengaturanBotRoute,
   AppPengaturanIndexRoute: AppPengaturanIndexRoute,
 }
 

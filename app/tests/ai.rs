@@ -126,19 +126,18 @@ async fn oauth_refresh_gagal_status_gagal(app: Application) {
 #[laravel::test]
 async fn preset_belum_dikonfigurasi(app: Application) {
     let _ = &app;
-    // Antigravity: client_id bawaan ada, tetapi client_secret wajib hanya
-    // dari env deploy (kosong di testing) → belum terkonfigurasi.
-    assert!(!app::ai::preset("antigravity").terkonfigurasi());
+    // Tanpa env preset: belum terkonfigurasi, dengan alasan jujur.
+    for jenis in ["antigravity", "codex", "grok"] {
+        assert!(!app::ai::preset(jenis).terkonfigurasi(), "{jenis}");
+    }
     assert!(
         app::ai::preset("antigravity")
             .alasan_belum()
             .unwrap()
-            .contains("kredensial client dari pemilik")
+            .contains("menunggu pemilik mengisi kredensial client")
     );
-    // Preset lain kini punya bawaan publik terverifikasi.
+    // Claude dikonfigurasi lewat env di `testing.rs`.
     assert!(app::ai::preset("claude").terkonfigurasi());
-    assert!(app::ai::preset("codex").terkonfigurasi());
-    assert!(app::ai::preset("grok").terkonfigurasi());
     let mut p = provider_oauth(3600, "refresh-abc-7777").await;
     update!(p {
         jenis_preset: Some("antigravity")
@@ -146,7 +145,7 @@ async fn preset_belum_dikonfigurasi(app: Application) {
     .await
     .unwrap();
     let mulai = app::ai::oauth::url_mulai(&mut p).await;
-    assert!(mulai.unwrap_err().pesan.contains("kredensial client dari pemilik"));
+    assert!(mulai.unwrap_err().pesan.contains("menunggu pemilik mengisi kredensial client"));
 }
 
 // ---------- Fallback model otomatis (panggil_fungsi) ----------
@@ -334,7 +333,7 @@ fn balasan_anthropic(blok: serde_json::Value, stop: &str) -> serde_json::Value {
 fn anthropic_builder_snapshot_dan_parser_fixture() {
     let body = app::ai::pemanggil::bangun_body_anthropic("claude-x", "prompt-sistem", "halo");
     // Blok system pertama = prefix identitas Claude Code (immutable),
-    // prompt ULTIWA blok kedua; messages tanpa role system.
+    // prompt WaBotLearning blok kedua; messages tanpa role system.
     assert_eq!(
         body["system"][0]["text"],
         "You are Claude Code, Anthropic's official CLI for Claude."

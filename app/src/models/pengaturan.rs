@@ -52,7 +52,7 @@ impl ModeUsaha {
 }
 
 #[derive(Debug, Clone, Serialize)]
-pub struct SetelanUltiwa {
+pub struct SetelanWabot {
     pub mode_jalur: ModeJalur,
     pub mode_usaha: ModeUsaha,
     pub nomor_pemilik: Option<String>,
@@ -67,12 +67,12 @@ struct Baris {
 pub struct Pengaturan;
 
 impl Pengaturan {
-    pub async fn ambil() -> laravel::Result<SetelanUltiwa> {
+    pub async fn ambil() -> laravel::Result<SetelanWabot> {
         let rows: Vec<Baris> = db::table("pengaturan").get().await?;
         let peta: HashMap<String, String> =
             rows.into_iter().map(|b| (b.kunci, b.nilai)).collect();
 
-        Ok(SetelanUltiwa {
+        Ok(SetelanWabot {
             mode_jalur: peta
                 .get("mode_jalur")
                 .and_then(|v| ModeJalur::parse(v))

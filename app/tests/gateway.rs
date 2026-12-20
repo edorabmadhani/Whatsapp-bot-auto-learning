@@ -133,7 +133,7 @@ async fn internal_status_memperbarui_nomor(app: Application) {
 #[laravel::test]
 async fn nomor_bekas_danwa_boleh_ditautkan(app: Application) {
     // Keputusan pemilik 2026-12-05: nomor yang juga dipakai DANWA boleh
-    // ditautkan ke ULTIWA sebagai linked device terpisah — tidak ada
+    // ditautkan ke WaBotLearning sebagai linked device terpisah — tidak ada
     // blokir nomor tertentu lagi. Alur harus sampai ke gateway (QR).
     let user = User::factory().create().await.unwrap();
     let _http = client::fake().with(

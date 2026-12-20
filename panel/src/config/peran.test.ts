@@ -42,7 +42,7 @@ describe('bisaAksesModul', () => {
 })
 
 describe('adalahSuperadminBawaan', () => {
-  it('daftar bawaan kosong di ULTIWA — backend yang memutuskan superadmin', () => {
+  it('daftar bawaan kosong di WaBotLearning — backend yang memutuskan superadmin', () => {
     expect(adalahSuperadminBawaan(' Edo.Rabmadhani@Gmail.com ')).toBe(false)
     expect(adalahSuperadminBawaan('ozolab.official@gmail.com')).toBe(false)
   })

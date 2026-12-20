@@ -244,7 +244,7 @@ async fn beritahu_pemilik(grup: &Grup, report: &ReportGrup) -> Option<String> {
         _ => return Some("nomor grup tidak ditemukan".to_owned()),
     };
     let teks = format!(
-        "DRAF REPORT GRUP — belum diposting\nGrup: {}\nPeriode: {} s.d. {}\n\n{}\n\nSetujui atau tolak draf ini di panel ULTIWA (menu Report) — report TIDAK akan terposting sebelum disetujui.",
+        "DRAF REPORT GRUP — belum diposting\nGrup: {}\nPeriode: {} s.d. {}\n\n{}\n\nSetujui atau tolak draf ini di panel WaBotLearning (menu Report) — report TIDAK akan terposting sebelum disetujui.",
         grup.nama,
         jadwal::tanggal_wib(report.periode_mulai.as_second()),
         jadwal::tanggal_wib(report.periode_selesai.as_second()),

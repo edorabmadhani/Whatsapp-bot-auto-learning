@@ -1,4 +1,4 @@
-# Desain: Pengetahuan Dokumen + Mesin Sinonim (ULTIWA)
+# Desain: Pengetahuan Dokumen + Mesin Sinonim (WaBotLearning)
 
 Status: FASE 1 TERIMPLEMENTASI PENUH (2026-12-04, live di chat.ozolab.id) —
 migrasi 0023, modul `pengetahuan`, tab Dokumen + Sinonim di Bank, 5 tool MCP

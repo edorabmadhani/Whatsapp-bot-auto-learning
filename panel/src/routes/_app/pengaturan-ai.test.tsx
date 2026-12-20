@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ProviderAi } from '@/lib/ultiwa-api'
+import type { ProviderAi } from '@/lib/wabot-api'
 import { Route } from './pengaturan-ai'
 
 const mintaMock = vi.fn()
 
-vi.mock('@/lib/ultiwa-api', () => ({
+vi.mock('@/lib/wabot-api', () => ({
   minta: (...args: unknown[]) => mintaMock(...args),
   formatWaktu: (v: number | null) => (v ? String(v) : '—'),
 }))

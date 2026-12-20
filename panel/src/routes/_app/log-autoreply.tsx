@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { KeadaanKosong } from '@/components/ui/keadaan'
 import { DeskripsiKartu, IsiKartu, JudulKartu, Kartu, KepalaKartu } from '@/components/ui/kartu'
-import { type Daftar, type LogAutoreply, formatWaktu, minta } from '@/lib/ultiwa-api'
+import { type Daftar, type LogAutoreply, formatWaktu, minta } from '@/lib/wabot-api'
 
 export const Route = createFileRoute('/_app/log-autoreply')({
   component: HalamanLogAutoreply,

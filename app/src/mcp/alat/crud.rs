@@ -1776,7 +1776,7 @@ pub fn daftar() -> Vec<AlatDef> {
         ),
         alat!(
             "hapus_nomor",
-            "Lepas nomor unofficial dari gateway & ULTIWA",
+            "Lepas nomor unofficial dari gateway & WaBotLearning",
             Hapus,
             hapus_nomor
         ),
@@ -2019,7 +2019,7 @@ pub fn daftar() -> Vec<AlatDef> {
             tolak_usulan_bank
         ),
         // Pengaturan
-        alat!("baca_pengaturan", "Baca pengaturan ULTIWA", Baca, baca_pengaturan),
+        alat!("baca_pengaturan", "Baca pengaturan WaBotLearning", Baca, baca_pengaturan),
         alat!(
             "ubah_pengaturan",
             "Ubah pengaturan (mode jalur/usaha, nomor pemilik, kata handoff, jeda auto-reply)",

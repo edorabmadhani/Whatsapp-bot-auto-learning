@@ -102,7 +102,7 @@ pub struct KlienKirim {
 impl KlienKirim {
     pub fn baru(api_key: &str) -> Self {
         let base = laravel::config()
-            .section::<crate::config::services::Ultiwa>()
+            .section::<crate::config::services::Wabot>()
             .kirim_api_url
             .trim_end_matches('/')
             .to_owned();

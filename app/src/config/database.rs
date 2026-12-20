@@ -8,7 +8,7 @@ fn database(env: &Env) -> Database {
     database
         .add_connection(
             "sqlite",
-            ConnectionConfig::new("sqlite://storage/app/ultiwa.sqlite?mode=rwc"),
+            ConnectionConfig::new("sqlite://storage/app/wabotlearning.sqlite?mode=rwc"),
         )
         .apply_env(env);
 

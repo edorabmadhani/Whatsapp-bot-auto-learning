@@ -8,7 +8,7 @@ import { DeskripsiKartu, IsiKartu, JudulKartu, Kartu, KepalaKartu } from '@/comp
 import { Lencana } from '@/components/ui/lencana'
 import { AreaTeks, Masukan } from '@/components/ui/masukan'
 import { Tombol } from '@/components/ui/tombol'
-import { type Daftar, type Persona, type SetelanUltiwa, type Usaha, minta } from '@/lib/ultiwa-api'
+import { type Daftar, type Persona, type SetelanWabot, type Usaha, minta } from '@/lib/wabot-api'
 
 export const Route = createFileRoute('/_app/usaha')({
   component: HalamanUsaha,
@@ -267,7 +267,7 @@ function BagianPersona({ daftar }: { daftar: Usaha[] }) {
 }
 
 function HalamanUsaha() {
-  const [setelan, setSetelan] = useState<SetelanUltiwa | null>(null)
+  const [setelan, setSetelan] = useState<SetelanWabot | null>(null)
   const [daftar, setDaftar] = useState<Usaha[]>([])
   const [namaBaru, setNamaBaru] = useState('')
   const [setujuTos, setSetujuTos] = useState(false)
@@ -279,7 +279,7 @@ function HalamanUsaha() {
   const muat = useCallback(async () => {
     try {
       const [s, u] = await Promise.all([
-        minta<SetelanUltiwa>('/api/pengaturan'),
+        minta<SetelanWabot>('/api/pengaturan'),
         minta<Daftar<Usaha>>('/api/usaha?per_halaman=100&termasuk_nonaktif=1'),
       ])
       setSetelan(s)
@@ -376,7 +376,7 @@ function HalamanUsaha() {
               <JudulKartu>Mode satu usaha</JudulKartu>
               <DeskripsiKartu>
                 Semua nomor, template, dan percakapan masuk ke usaha bawaan “Utama”. Pemilih dan manajemen usaha
-                disembunyikan. Ganti ke mode multi di Pengaturan ULTIWA untuk mengelola banyak usaha.
+                disembunyikan. Ganti ke mode multi di Pengaturan WaBotLearning untuk mengelola banyak usaha.
               </DeskripsiKartu>
             </div>
           </KepalaKartu>

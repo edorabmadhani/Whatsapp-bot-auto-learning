@@ -7,7 +7,7 @@ import { DeskripsiKartu, IsiKartu, JudulKartu, Kartu, KepalaKartu } from '@/comp
 import { Sakelar } from '@/components/ui/kendali'
 import { AreaTeks, Masukan } from '@/components/ui/masukan'
 import { Tombol } from '@/components/ui/tombol'
-import { type Daftar, type Grup, type Nomor, type PesanGrup, type Usaha, formatWaktu, minta } from '@/lib/ultiwa-api'
+import { type Daftar, type Grup, type Nomor, type PesanGrup, type Usaha, formatWaktu, minta } from '@/lib/wabot-api'
 
 export const Route = createFileRoute('/_app/grup')({
   component: HalamanGrup,

@@ -1,6 +1,6 @@
-# MCP ULTIWA — OAuth 2.1 + Tool Lengkap (Read / Edit / Delete)
+# MCP WaBotLearning — OAuth 2.1 + Tool Lengkap (Read / Edit / Delete)
 
-Server MCP ULTIWA melayani klien MCP (Claude, ChatGPT, MCP Inspector, dsb.) di:
+Server MCP WaBotLearning melayani klien MCP (Claude, ChatGPT, MCP Inspector, dsb.) di:
 
 ```
 https://chat.ozolab.id/mcp
@@ -8,7 +8,7 @@ https://chat.ozolab.id/mcp
 
 Login utamanya **OAuth 2.1** (sesuai spesifikasi otorisasi MCP): klien menemukan
 endpoint lewat discovery, mendaftar sendiri (Dynamic Client Registration), pemilik
-menyetujui cakupan akses di halaman persetujuan ULTIWA, lalu klien menerima token
+menyetujui cakupan akses di halaman persetujuan WaBotLearning, lalu klien menerima token
 akses berumur pendek + refresh token yang berotasi. Token statis lama tetap bekerja
 (lihat bagian bawah).
 
@@ -19,7 +19,7 @@ akses berumur pendek + refresh token yang berotasi. Token statis lama tetap beke
 ## Cara menghubungkan klien MCP (untuk pemilik)
 
 1. Di klien MCP Anda, tambahkan server kustom dengan URL `https://chat.ozolab.id/mcp`.
-2. Klien akan membuka halaman login ULTIWA — masuk dengan akun Google superadmin.
+2. Klien akan membuka halaman login WaBotLearning — masuk dengan akun Google superadmin.
 3. Muncul halaman **persetujuan**: nama aplikasi, client ID, alamat kembali, dan
    cakupan yang diminta. Klik **Hubungkan** (atau **Batal** untuk menolak).
 4. Klien langsung bisa memakai tool sesuai cakupannya. Selesai — tidak ada token
@@ -225,7 +225,7 @@ migrasi.
 
 ### Impor latihan dari sistem lama (maks 200 item/panggilan)
 
-Empat tool impor memetakan data sistem lama (OSC) ke skema latihan ULTIWA:
+Empat tool impor memetakan data sistem lama (OSC) ke skema latihan WaBotLearning:
 skenario → `sesi_latihan`, riwayat → `pesan_latihan`, nilai ujian → skor
 pada sesi, koreksi → `usulan_bank` (status dipertahankan; koreksi berstatus
 `disetujui` TIDAK otomatis membuat entri bank — setujui lewat tool/panel

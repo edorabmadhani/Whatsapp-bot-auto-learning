@@ -61,7 +61,7 @@ pub fn daftar_alat() -> Vec<AlatDef> {
     let mut semua = vec![
         alat!(
             "ringkasan",
-            "Ringkasan ULTIWA hari ini (WIB), status nomor, report menunggu",
+            "Ringkasan WaBotLearning hari ini (WIB), status nomor, report menunggu",
             Tingkat::Baca,
             ringkasan::panggil
         ),
@@ -92,7 +92,7 @@ pub fn daftar_alat() -> Vec<AlatDef> {
         ),
         alat!(
             "daftar_grup",
-            "Daftar grup yang dikenal ULTIWA",
+            "Daftar grup yang dikenal WaBotLearning",
             Tingkat::Baca,
             lengkap::daftar_grup
         ),

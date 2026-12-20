@@ -19,7 +19,7 @@ import {
   formatJam,
   formatWaktu,
   minta,
-} from '@/lib/ultiwa-api'
+} from '@/lib/wabot-api'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_app/percakapan')({

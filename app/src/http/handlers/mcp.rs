@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 use serde_json::{Value, json};
 
-use crate::config::services::Ultiwa;
+use crate::config::services::Wabot;
 use crate::mcp;
 use crate::mcp::Tingkat;
 use crate::mcp::alat::ringkasan::samarkan_nomor;
@@ -119,7 +119,7 @@ async fn otentikasi(mentah: &str) -> Result<Aktor, &'static str> {
 }
 
 fn tak_sah(pesan: &str) -> Response {
-    let dasar = laravel::config().section::<Ultiwa>().app_url.clone();
+    let dasar = laravel::config().section::<Wabot>().app_url.clone();
     let dasar = dasar.trim_end_matches('/');
     (
         StatusCode::UNAUTHORIZED,
@@ -315,7 +315,7 @@ pub async fn tangani(rpc: ValidRequest<PanggilanRpc>) -> Response {
             json!({
                 "protocolVersion": "2025-06-18",
                 "capabilities": { "tools": {} },
-                "serverInfo": { "name": "ultiwa", "version": env!("CARGO_PKG_VERSION") },
+                "serverInfo": { "name": "wabotlearning", "version": env!("CARGO_PKG_VERSION") },
             }),
         ),
         "notifications/initialized" => StatusCode::ACCEPTED.into_response(),

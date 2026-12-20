@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { KepalaHalaman } from '@/components/layout/kepala-halaman'
 import { DeskripsiKartu, IsiKartu, JudulKartu, Kartu, KepalaKartu } from '@/components/ui/kartu'
 import { Lencana } from '@/components/ui/lencana'
-import { type RingkasanData, formatWaktu, minta } from '@/lib/ultiwa-api'
+import { type RingkasanData, formatWaktu, minta } from '@/lib/wabot-api'
 import { useAuth } from '@/lib/auth'
 
 export const Route = createFileRoute('/_app/')({
@@ -64,7 +64,7 @@ function Ringkasan() {
           <KepalaKartu>
             <div>
               <JudulKartu>Status Nomor</JudulKartu>
-              <DeskripsiKartu>Semua nomor WhatsApp di ULTIWA</DeskripsiKartu>
+              <DeskripsiKartu>Semua nomor WhatsApp di WaBotLearning</DeskripsiKartu>
             </div>
           </KepalaKartu>
           <IsiKartu className="space-y-2">

@@ -39,7 +39,7 @@ export function bacaMerek(): Merek {
     if (!mentah) return MEREK_BAWAAN
     const tersimpan = { ...MEREK_BAWAAN, ...(JSON.parse(mentah) as Partial<Merek>) }
     // Nama situs lama yang tersimpan sebelum rebrand mengikuti nama baru.
-    if (tersimpan.nama === 'ULTIWA' || tersimpan.nama === 'Ozora Panel') tersimpan.nama = APP.nama
+    if (tersimpan.nama === 'WaBotLearning' || tersimpan.nama === 'Ozora Panel') tersimpan.nama = APP.nama
     return tersimpan
   } catch {
     return MEREK_BAWAAN

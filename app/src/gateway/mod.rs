@@ -1,4 +1,4 @@
-//! Klien HTTP ke gateway unofficial ULTIWA (Node + Baileys, 127.0.0.1:13716).
+//! Klien HTTP ke gateway unofficial WaBotLearning (Node + Baileys, 127.0.0.1:13716).
 //! Semua panggilan membawa header `x-gateway-token` (token bersama dari env
 //! deploy, tidak pernah masuk repo/log). POST tidak di-retry otomatis.
 
@@ -42,7 +42,7 @@ pub struct KlienGateway {
 impl KlienGateway {
     pub fn baru() -> Self {
         let ikatan = laravel::config();
-        let cfg = ikatan.section::<crate::config::services::Ultiwa>();
+        let cfg = ikatan.section::<crate::config::services::Wabot>();
         Self {
             base: cfg.gateway_url.trim_end_matches('/').to_owned(),
             token: cfg.gateway_token.clone().unwrap_or_default(),
@@ -53,7 +53,7 @@ impl KlienGateway {
     pub fn token_dari_env() -> String {
         let ikatan = laravel::config();
         ikatan
-            .section::<crate::config::services::Ultiwa>()
+            .section::<crate::config::services::Wabot>()
             .gateway_token
             .clone()
             .unwrap_or_default()

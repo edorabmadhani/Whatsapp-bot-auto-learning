@@ -1,4 +1,4 @@
-// Gateway unofficial ULTIWA — titik masuk.
+// Gateway unofficial WaBotLearning — titik masuk.
 // Mendengar HANYA di 127.0.0.1 (tidak pernah publik), diautentikasi
 // GATEWAY_TOKEN bersama dengan panel. Sesi Baileys per nomor hidup di
 // WA_CRED_DIR (di luar repo); status per nomor di WA_STATUS_DIR.
@@ -51,7 +51,7 @@ const manager = new NomorManager({
 
 const server = buatServer({ manager, token });
 server.listen(port, '127.0.0.1', async () => {
-  console.log(`[gateway] ULTIWA mendengar di 127.0.0.1:${port}`);
+  console.log(`[gateway] WaBotLearning mendengar di 127.0.0.1:${port}`);
   // Pulihkan nomor yang sesinya sudah ada (PRD §4 no.4: tersambung lagi
   // sendiri setelah restart).
   for (const entri of fs.readdirSync(dirSesi, { withFileTypes: true })) {

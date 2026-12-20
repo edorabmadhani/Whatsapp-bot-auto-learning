@@ -5,7 +5,7 @@ use laravel::db::AnyTransaction;
 /// yang sudah dihapus (soft-delete) tidak pernah bisa dipakai ulang —
 /// handler membalas 422/500 selamanya. Ubah menjadi indeks unik PARSIAL
 /// yang hanya berlaku untuk baris aktif (SQLite mendukung indeks parsial;
-/// ULTIWA hanya memakai SQLite per PRD §7).
+/// WaBotLearning hanya memakai SQLite per PRD §7).
 pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .alter("template_pesan", |table| {

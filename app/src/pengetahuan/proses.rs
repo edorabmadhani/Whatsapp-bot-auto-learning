@@ -26,7 +26,7 @@ fn ekstensi(tipe: &str) -> &str {
 
 /// Direktori dasar penyimpanan berkas pengetahuan (relatif ke cwd app).
 pub fn direktori_dasar() -> String {
-    std::env::var("ULTIWA_PENGETAHUAN_DIR").unwrap_or_else(|_| "storage/app/pengetahuan".to_owned())
+    std::env::var("WABOT_PENGETAHUAN_DIR").unwrap_or_else(|_| "storage/app/pengetahuan".to_owned())
 }
 
 pub fn jalur_berkas(usaha_id: u64, dokumen_id: u64, tipe: &str) -> String {

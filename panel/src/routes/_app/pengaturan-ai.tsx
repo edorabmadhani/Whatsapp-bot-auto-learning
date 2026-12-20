@@ -31,7 +31,7 @@ import { Lencana, type WarnaLencana } from '@/components/ui/lencana'
 import { Masukan } from '@/components/ui/masukan'
 import { Tombol } from '@/components/ui/tombol'
 import { cn } from '@/lib/utils'
-import { type Daftar, type FungsiAi, type ProviderAi, formatWaktu, minta } from '@/lib/ultiwa-api'
+import { type Daftar, type FungsiAi, type ProviderAi, formatWaktu, minta } from '@/lib/wabot-api'
 
 export const Route = createFileRoute('/_app/pengaturan-ai')({
   component: HalamanPengaturanAi,

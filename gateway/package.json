@@ -4,12 +4,12 @@
     "https-proxy-agent": "^5.0.1",
     "pino": "^9.0.0"
   },
-  "description": "Gateway WhatsApp unofficial ULTIWA (Node + Baileys), internal 127.0.0.1 saja.",
+  "description": "Gateway WhatsApp unofficial WaBotLearning (Node + Baileys), internal 127.0.0.1 saja.",
   "engines": {
     "node": ">=20"
   },
   "main": "server.js",
-  "name": "ultiwa-gateway",
+  "name": "wabotlearning-gateway",
   "private": true,
   "scripts": {
     "start": "node server.js",

@@ -34,7 +34,7 @@ function pabrikPalsu() {
 }
 
 before(async () => {
-  const dirStatus = fs.mkdtempSync(path.join(os.tmpdir(), 'ultiwa-http-'));
+  const dirStatus = fs.mkdtempSync(path.join(os.tmpdir(), 'wabotlearning-http-'));
   const manager = new NomorManager({
     buatSocket: pabrikPalsu(),
     panel: { async kirimPesan() {}, async laporStatus() {} },

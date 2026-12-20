@@ -1,6 +1,6 @@
 //! OAuth 2.1 untuk server MCP (spesifikasi otorisasi MCP): discovery
 //! RFC 9728 + RFC 8414, registrasi klien dinamis RFC 7591, authorization
-//! code + PKCE S256, refresh token berotasi. ULTIWA adalah authorization
+//! code + PKCE S256, refresh token berotasi. WaBotLearning adalah authorization
 //! server-nya sendiri; hanya superadmin (sesi Google panel) yang boleh
 //! menyetujui koneksi, lewat halaman persetujuan di panel.
 
@@ -11,7 +11,7 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::config::services::Ultiwa;
+use crate::config::services::Wabot;
 use crate::http::balasan;
 use crate::http::handlers::masuk::superadmin;
 use crate::http::handlers::usaha::wajib_login;
@@ -25,7 +25,7 @@ const TTL_REFRESH_DETIK: i64 = 30 * 86400;
 
 fn dasar() -> String {
     laravel::config()
-        .section::<Ultiwa>()
+        .section::<Wabot>()
         .app_url
         .trim_end_matches('/')
         .to_owned()
@@ -102,11 +102,11 @@ fn escape_html(s: &str) -> String {
 
 fn halaman_galat(status: u16, judul: &str, pesan: &str) -> Response {
     let html = format!(
-        "<!doctype html><html lang=\"id\"><head><meta charset=\"utf-8\"><title>{} — ULTIWA</title></head>\
+        "<!doctype html><html lang=\"id\"><head><meta charset=\"utf-8\"><title>{} — WaBotLearning</title></head>\
          <body style=\"font-family:system-ui,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0\">\
          <main style=\"max-width:32rem;padding:2rem;background:#11161d;border:1px solid #26303c;border-radius:12px\">\
          <h1 style=\"font-size:1.25rem;margin:0 0 .5rem\">{}</h1><p style=\"color:#9fb0c0;line-height:1.5\">{}</p>\
-         <p><a href=\"/\" style=\"color:#58a6ff\">Kembali ke panel ULTIWA</a></p></main></body></html>",
+         <p><a href=\"/\" style=\"color:#58a6ff\">Kembali ke panel WaBotLearning</a></p></main></body></html>",
         escape_html(judul),
         escape_html(judul),
         escape_html(pesan),
@@ -298,7 +298,7 @@ pub async fn daftar(request: Request) -> Response {
         }
         None => SEMUA_CAKUPAN.join(" "),
     };
-    let client_id = format!("ultiwa_klien_{}", laravel::str::random(24));
+    let client_id = format!("wabotlearning_klien_{}", laravel::str::random(24));
     let uris = serde_json::to_string(&redirect_uris).unwrap_or_else(|_| "[]".to_owned());
     let dibuat = create!(OauthKlien {
         client_id: client_id.as_str(),
@@ -434,7 +434,7 @@ pub async fn otorisasi(auth: Auth<User>, session: Session, request: Request) -> 
         return halaman_galat(
             403,
             "Bukan superadmin",
-            "Hanya superadmin ULTIWA yang boleh menyetujui koneksi MCP.",
+            "Hanya superadmin WaBotLearning yang boleh menyetujui koneksi MCP.",
         );
     }
     let pending = json!({
@@ -576,8 +576,8 @@ fn tantangan_s256(verifier: &str) -> String {
 }
 
 async fn terbitkan(klien_id: u64, user_id: u64, cakupan: &str, keluarga: &str) -> Result<Value, Response> {
-    let akses = format!("ultiwa_oat_{}", laravel::str::random(48));
-    let refresh = format!("ultiwa_ort_{}", laravel::str::random(48));
+    let akses = format!("wabotlearning_oat_{}", laravel::str::random(48));
+    let refresh = format!("wabotlearning_ort_{}", laravel::str::random(48));
     let dibuat = create!(OauthToken {
         klien_id: klien_id,
         user_id: user_id,

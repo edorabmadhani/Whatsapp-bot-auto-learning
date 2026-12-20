@@ -59,7 +59,7 @@ pub use oauth_mcp::{
     CAKUPAN_ADMIN, CAKUPAN_BACA, CAKUPAN_HAPUS, CAKUPAN_TULIS, OauthKlien, OauthKode, OauthToken, SEMUA_CAKUPAN,
     punya_admin, punya_cakupan, saring_cakupan, tingkat_cakupan,
 };
-pub use pengaturan::{ModeJalur, ModeUsaha, Pengaturan, SetelanUltiwa, nomor_valid};
+pub use pengaturan::{ModeJalur, ModeUsaha, Pengaturan, SetelanWabot, nomor_valid};
 pub use percakapan::Percakapan;
 pub use persona::Persona;
 pub use pertanyaan_tak_terjawab::PertanyaanTakTerjawab;

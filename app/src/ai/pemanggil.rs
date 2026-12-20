@@ -183,7 +183,7 @@ const BETA_ANTHROPIC: &str = "oauth-2025-04-20,claude-code-20250219";
 
 /// Bangun badan permintaan Messages API Anthropic: system = array blok
 /// (blok pertama prefix identitas Claude Code, blok kedua prompt sistem
-/// ULTIWA); messages TIDAK memuat role system.
+/// WaBotLearning); messages TIDAK memuat role system.
 pub fn bangun_body_anthropic(model: &str, sistem: &str, user: &str) -> serde_json::Value {
     serde_json::json!({
         "model": model,

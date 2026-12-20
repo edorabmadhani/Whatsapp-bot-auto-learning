@@ -1,4 +1,4 @@
-# ULTIWA
+# WaBotLearning
 
 Satu panel WhatsApp untuk usaha-usaha milik pemilik — menggantikan OSC (official via Kirim) dan DANWA (unofficial via Baileys) dalam satu login, satu panel, satu binary.
 
@@ -26,4 +26,4 @@ Satu panel WhatsApp untuk usaha-usaha milik pemilik — menggantikan OSC (offici
 - Backend: `cd app && cargo test`
 - Panel: `cd panel && pnpm test && pnpm build` (hasil build ke `app/public/`)
 - Gateway: `cd gateway && npm test`
-- Paket rilis Linux (musl statis): `scripts/build-linux.sh` → `dist/ultiwa-linux-x86_64.tar.gz` (binary + public + gateway source + deploy scripts)
+- Paket rilis Linux (musl statis): `scripts/build-linux.sh` → `dist/wabotlearning-linux-x86_64.tar.gz` (binary + public + gateway source + deploy scripts)

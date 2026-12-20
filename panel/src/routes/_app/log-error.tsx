@@ -9,7 +9,7 @@ import { Lencana, type WarnaLencana } from '@/components/ui/lencana'
 import { Masukan } from '@/components/ui/masukan'
 import { Tombol } from '@/components/ui/tombol'
 import { formatWaktuRelatif } from '@/lib/format'
-import { type Daftar, type LogError, formatWaktu, minta } from '@/lib/ultiwa-api'
+import { type Daftar, type LogError, formatWaktu, minta } from '@/lib/wabot-api'
 
 export const Route = createFileRoute('/_app/log-error')({
   component: HalamanLogError,

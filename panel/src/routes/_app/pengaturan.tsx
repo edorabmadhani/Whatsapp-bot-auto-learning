@@ -7,7 +7,7 @@ import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 
 const MENU = [
-  { href: '/pengaturan/ultiwa', label: 'ULTIWA', ket: 'Mode jalur, mode usaha, Kirim, token MCP', ikon: MessageCircle },
+  { href: '/pengaturan/bot', label: 'WaBotLearning', ket: 'Mode jalur, mode usaha, Kirim, token MCP', ikon: MessageCircle },
 ] as const
 
 function TataLetakPengaturan() {
@@ -22,7 +22,7 @@ function TataLetakPengaturan() {
     <>
       <KepalaHalaman
         judul="Pengaturan"
-        deskripsi={aktifSekarang?.ket ?? 'Pengaturan ULTIWA.'}
+        deskripsi={aktifSekarang?.ket ?? 'Pengaturan WaBotLearning.'}
         remah={[{ label: 'Halaman' }, { label: 'Pengaturan' }, ...(aktifSekarang ? [{ label: aktifSekarang.label }] : [])]}
       />
 

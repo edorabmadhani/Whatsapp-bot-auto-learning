@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FaktaSumberData, UsulanSumberData } from '@/lib/ultiwa-api'
+import type { FaktaSumberData, UsulanSumberData } from '@/lib/wabot-api'
 import { TabSumberEkstrak } from './tab-sumber-ekstrak'
 
 const mintaMock = vi.fn()
 
-vi.mock('@/lib/ultiwa-api', () => ({
+vi.mock('@/lib/wabot-api', () => ({
   minta: (...args: unknown[]) => mintaMock(...args),
 }))
 

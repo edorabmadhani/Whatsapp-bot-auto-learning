@@ -289,7 +289,7 @@ pub fn susun_prompt_persona(p: &Persona) -> String {
     s
 }
 
-/// Inti keputusan penjawab ULTIWA: bank (≥80% + unit, placeholder dirender)
+/// Inti keputusan penjawab WaBotLearning: bank (≥80% + unit, placeholder dirender)
 /// → dokumen pengetahuan sebagai rujukan AI → AI fungsi `balas`. MURNI
 /// keputusan — tidak mengirim pesan, tidak mencatat log, tidak menyentuh
 /// percakapan/jalur. Dipakai auto-reply (sesudah guard + handoff) dan

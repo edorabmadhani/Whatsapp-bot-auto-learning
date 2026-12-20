@@ -3,29 +3,29 @@ services:
     build:
       context: ../..
       dockerfile: deploy/Dockerfile
-    image: ultiwa:lokal
-    command: ["./ultiwa"]
+    image: wabotlearning:lokal
+    command: ["./wabotlearning"]
     ports:
       - "127.0.0.1:9010:8000"
     volumes:
-      - ./data:/srv/ultiwa/storage
-      - ./.env:/srv/ultiwa/.env:ro
+      - ./data:/srv/wabotlearning/storage
+      - ./.env:/srv/wabotlearning/.env:ro
     restart: unless-stopped
   worker:
-    image: ultiwa:lokal
-    command: ["./ultiwa", "queue:work"]
+    image: wabotlearning:lokal
+    command: ["./wabotlearning", "queue:work"]
     volumes:
-      - ./data:/srv/ultiwa/storage
-      - ./.env:/srv/ultiwa/.env:ro
+      - ./data:/srv/wabotlearning/storage
+      - ./.env:/srv/wabotlearning/.env:ro
     restart: unless-stopped
     depends_on:
       - web
   scheduler:
-    image: ultiwa:lokal
-    command: ["./ultiwa", "schedule:work"]
+    image: wabotlearning:lokal
+    command: ["./wabotlearning", "schedule:work"]
     volumes:
-      - ./data:/srv/ultiwa/storage
-      - ./.env:/srv/ultiwa/.env:ro
+      - ./data:/srv/wabotlearning/storage
+      - ./.env:/srv/wabotlearning/.env:ro
     restart: unless-stopped
     depends_on:
       - web

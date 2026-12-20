@@ -10,7 +10,7 @@ import { Lencana } from '@/components/ui/lencana'
 import { IsiKonfirmasi, Konfirmasi, PemicuKonfirmasi } from '@/components/ui/keadaan'
 import { HalamanTanpaAkses } from '@/components/layout/halaman-galat'
 import { useAuth } from '@/lib/auth'
-import { formatWaktu, minta, type KlienOauth, type TokenMcp } from '@/lib/ultiwa-api'
+import { formatWaktu, minta, type KlienOauth, type TokenMcp } from '@/lib/wabot-api'
 
 export const Route = createFileRoute('/_app/kunci-api')({
   component: HalamanKunciApi,
@@ -150,7 +150,7 @@ function HalamanKunciApi() {
     <>
       <KepalaHalaman
         judul="Kunci API — MCP"
-        deskripsi="Server MCP ULTIWA mendukung login OAuth 2.1 (disarankan) dan token statis lama. Semua panggilan tool tercatat di jejak audit."
+        deskripsi="Server MCP WaBotLearning mendukung login OAuth 2.1 (disarankan) dan token statis lama. Semua panggilan tool tercatat di jejak audit."
         remah={[{ label: 'Halaman' }, { label: 'Kunci API' }]}
       />
 

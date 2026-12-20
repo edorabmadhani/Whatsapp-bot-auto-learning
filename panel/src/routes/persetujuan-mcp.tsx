@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { DeskripsiKartu, IsiKartu, JudulKartu, Kartu, KepalaKartu } from '@/components/ui/kartu'
 import { Tombol } from '@/components/ui/tombol'
 import { Lencana } from '@/components/ui/lencana'
-import { minta, type PermintaanOauth } from '@/lib/ultiwa-api'
+import { minta, type PermintaanOauth } from '@/lib/wabot-api'
 
 export const Route = createFileRoute('/persetujuan-mcp')({
   component: HalamanPersetujuanMcp,
@@ -53,7 +53,7 @@ function HalamanPersetujuanMcp() {
               <ShieldCheck className="size-5" /> Hubungkan Klien MCP
             </JudulKartu>
             <DeskripsiKartu>
-              Sebuah aplikasi MCP meminta akses ke ULTIWA Anda. Periksa baik-baik sebelum menyetujui —
+              Sebuah aplikasi MCP meminta akses ke WaBotLearning Anda. Periksa baik-baik sebelum menyetujui —
               akses berlaku sampai Anda mencabutnya di halaman Kunci API.
             </DeskripsiKartu>
           </div>

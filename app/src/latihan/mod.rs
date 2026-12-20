@@ -1,5 +1,5 @@
 //! Latihan & ujian (PRD §4 no.8): bot siswa (fungsi AI `siswa`) berlatih
-//! melawan inti penjawab ULTIWA sendiri (`autoreply::putuskan_jawaban` —
+//! melawan inti penjawab WaBotLearning sendiri (`autoreply::putuskan_jawaban` —
 //! bank ≥80% + unit, selain itu AI fungsi `balas`), lalu bot juri (fungsi
 //! AI `juri`) menilai sesi dan mengusulkan koreksi bank (`usulan_bank`).
 //!
@@ -190,7 +190,7 @@ pub async fn jalankan_sesi(sesi_id: u64) {
             return;
         }
 
-        // --- CS yang dilatih: inti penjawab ULTIWA, tanpa kirim ---
+        // --- CS yang dilatih: inti penjawab WaBotLearning, tanpa kirim ---
         let riwayat = PesanLatihan::query()
             .filter(PesanLatihan::sesi_id.eq(sesi_id))
             .order_by(PesanLatihan::id.asc())

@@ -1,4 +1,4 @@
-// Klien panel ULTIWA: gateway mendorong pesan masuk + laporan status ke
+// Klien panel WaBotLearning: gateway mendorong pesan masuk + laporan status ke
 // endpoint internal binary di 127.0.0.1 (PRD §7: tidak pernah URL publik).
 // Kegagalan lapor TIDAK pernah melempar — gateway harus tetap hidup walau
 // panel sedang restart.

@@ -15,8 +15,8 @@ import { IsiKonfirmasi, Konfirmasi, PemicuKonfirmasi } from '@/components/ui/kea
 import { Masukan } from '@/components/ui/masukan'
 import { Tombol } from '@/components/ui/tombol'
 
-export const Route = createFileRoute('/_app/pengaturan/ultiwa')({
-  component: PengaturanUltiwa,
+export const Route = createFileRoute('/_app/pengaturan/bot')({
+  component: PengaturanBot,
 })
 
 type ModeJalur = 'cloud' | 'baileys' | 'campuran'
@@ -75,7 +75,7 @@ const OPSI_USAHA: { nilai: ModeUsaha; label: string }[] = [
   { nilai: 'multi', label: 'Multi usaha' },
 ]
 
-function PengaturanUltiwa() {
+function PengaturanBot() {
   const [setelan, setSetelan] = useState<Setelan | null>(null)
   const [koneksi, setKoneksi] = useState<KoneksiKirim[]>([])
   const [kunciBaru, setKunciBaru] = useState('')
@@ -107,7 +107,7 @@ function PengaturanUltiwa() {
         body: JSON.stringify(patch),
       })
       setSetelan(hasil)
-      toast.success('Pengaturan ULTIWA tersimpan.')
+      toast.success('Pengaturan WaBotLearning tersimpan.')
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Gagal menyimpan')
     } finally {
@@ -173,7 +173,7 @@ function PengaturanUltiwa() {
         <KepalaKartu>
           <div>
             <JudulKartu>Mode jalur</JudulKartu>
-            <DeskripsiKartu>Cara ULTIWA tersambung ke WhatsApp</DeskripsiKartu>
+            <DeskripsiKartu>Cara WaBotLearning tersambung ke WhatsApp</DeskripsiKartu>
           </div>
         </KepalaKartu>
         <IsiKartu className="space-y-2">
@@ -224,9 +224,9 @@ function PengaturanUltiwa() {
               void simpan({ nomor_pemilik: String(nilai ?? '') })
             }}
           >
-            <KolomForm id="ultiwa-nomor" label="Nomor WA pemilik (format 62…)">
+            <KolomForm id="wabotlearning-nomor" label="Nomor WA pemilik (format 62…)">
               <Masukan
-                id="ultiwa-nomor"
+                id="wabotlearning-nomor"
                 name="nomor_pemilik"
                 inputMode="tel"
                 placeholder="6281234567890"
@@ -252,14 +252,14 @@ function PengaturanUltiwa() {
               })
             }}
           >
-            <KolomForm id="ultiwa-1" label="Kata handoff / sensitif (pisahkan koma)">
+            <KolomForm id="wabotlearning-1" label="Kata handoff / sensitif (pisahkan koma)">
               <Masukan
                 name="autoreply_kata_handoff"
                 defaultValue={(setelan.autoreply_kata_handoff ?? []).join(', ')}
                 placeholder="admin, manusia, cs, orang, diskon, nego"
               />
             </KolomForm>
-            <KolomForm id="ultiwa-2" label="Jeda auto-reply per chat (detik)">
+            <KolomForm id="wabotlearning-2" label="Jeda auto-reply per chat (detik)">
               <Masukan name="autoreply_jeda_detik" type="number" min={0} defaultValue={setelan.autoreply_jeda_detik ?? 20} />
             </KolomForm>
             <Tombol type="submit" disabled={sibuk}>
@@ -309,9 +309,9 @@ function PengaturanUltiwa() {
                           void simpanRahasiaWebhook(k.id)
                         }}
                       >
-                        <KolomForm id={`ultiwa-kirim-webhook-${k.id}`} label="Rahasia webhook dari Kirim">
+                        <KolomForm id={`wabotlearning-kirim-webhook-${k.id}`} label="Rahasia webhook dari Kirim">
                           <Masukan
-                            id={`ultiwa-kirim-webhook-${k.id}`}
+                            id={`wabotlearning-kirim-webhook-${k.id}`}
                             type="password"
                             autoComplete="off"
                             placeholder="Tempel rahasia yang tampil sekali di Kirim"
@@ -348,9 +348,9 @@ function PengaturanUltiwa() {
                 void tambahKirim()
               }}
             >
-              <KolomForm id="ultiwa-kirim-key" label="API key Kirim baru">
+              <KolomForm id="wabotlearning-kirim-key" label="API key Kirim baru">
                 <Masukan
-                  id="ultiwa-kirim-key"
+                  id="wabotlearning-kirim-key"
                   type="password"
                   autoComplete="off"
                   placeholder="Tempel API key dari kirim.ozolab.id"

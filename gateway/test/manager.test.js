@@ -48,7 +48,7 @@ function pabrikPalsu() {
 function manajerUji(extra = {}) {
   const panel = panelPalsu();
   const pabrik = pabrikPalsu();
-  const dirStatus = fs.mkdtempSync(path.join(os.tmpdir(), 'ultiwa-status-'));
+  const dirStatus = fs.mkdtempSync(path.join(os.tmpdir(), 'wabotlearning-status-'));
   const m = new NomorManager({
     buatSocket: pabrik.buat,
     panel,
@@ -217,7 +217,7 @@ test('berhenti hapusSesi TANPA entri hidup: status + kredensial sisa tetap terha
   // Kasus Hapus diklik setelah Putuskan: tidak ada entri di manager,
   // tapi berkas status + direktori kredensial sisa tidak boleh tertinggal
   // (kalau tidak, nomor bangkit lagi saat gateway restart).
-  const dirSesi = fs.mkdtempSync(path.join(os.tmpdir(), 'ultiwa-sesi-'));
+  const dirSesi = fs.mkdtempSync(path.join(os.tmpdir(), 'wabotlearning-sesi-'));
   const { m, dirStatus } = manajerUji({ dirSesi });
   const nomor = '628111000999';
   fs.mkdirSync(path.join(dirSesi, nomor), { recursive: true });
@@ -230,7 +230,7 @@ test('berhenti hapusSesi TANPA entri hidup: status + kredensial sisa tetap terha
 });
 
 test('berhenti TANPA hapusSesi (putuskan): entri berhenti, kredensial DIPERTAHANKAN', async () => {
-  const dirSesi = fs.mkdtempSync(path.join(os.tmpdir(), 'ultiwa-sesi-'));
+  const dirSesi = fs.mkdtempSync(path.join(os.tmpdir(), 'wabotlearning-sesi-'));
   const { m, pabrik } = manajerUji({ dirSesi });
   const nomor = '628111000111';
   fs.mkdirSync(path.join(dirSesi, nomor), { recursive: true });
@@ -251,7 +251,7 @@ test('berhenti TANPA hapusSesi (putuskan): entri berhenti, kredensial DIPERTAHAN
 });
 
 test('berhenti hapusSesi: logout menggantung dibatasi waktu, status + kredensial terhapus', async () => {
-  const dirSesi = fs.mkdtempSync(path.join(os.tmpdir(), 'ultiwa-sesi-'));
+  const dirSesi = fs.mkdtempSync(path.join(os.tmpdir(), 'wabotlearning-sesi-'));
   const buatSocketGantung = async (nomor, handlers) => ({
     nomor,
     handlers,

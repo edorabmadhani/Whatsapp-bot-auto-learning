@@ -7,7 +7,7 @@ import { IsiKonfirmasi, KeadaanKosong, Konfirmasi, PemicuKonfirmasi } from '@/co
 import { DeskripsiKartu, IsiKartu, JudulKartu, Kartu, KepalaKartu } from '@/components/ui/kartu'
 import { Masukan } from '@/components/ui/masukan'
 import { Tombol } from '@/components/ui/tombol'
-import { type Daftar, type TemplatePesan, type Usaha, minta } from '@/lib/ultiwa-api'
+import { type Daftar, type TemplatePesan, type Usaha, minta } from '@/lib/wabot-api'
 
 export const Route = createFileRoute('/_app/template')({
   component: HalamanTemplate,

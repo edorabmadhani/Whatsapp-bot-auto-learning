@@ -15,7 +15,7 @@ import {
   type Usaha,
   formatWaktu,
   minta,
-} from '@/lib/ultiwa-api'
+} from '@/lib/wabot-api'
 
 export const Route = createFileRoute('/_app/latihan')({
   component: HalamanLatihan,
@@ -114,7 +114,7 @@ function HalamanLatihan() {
             <GraduationCap className="mr-2 inline h-5 w-5" /> Latihan &amp; Ujian
           </JudulKartu>
           <DeskripsiKartu>
-            Bot siswa berlatih melawan CS ULTIWA (bank jawaban + AI), bot juri menilai dan mengusulkan koreksi bank.
+            Bot siswa berlatih melawan CS WaBotLearning (bank jawaban + AI), bot juri menilai dan mengusulkan koreksi bank.
             Semua berjalan internal — tidak ada pesan WhatsApp yang dikirim.
           </DeskripsiKartu>
         </KepalaKartu>

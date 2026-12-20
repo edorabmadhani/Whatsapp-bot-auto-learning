@@ -27,7 +27,7 @@ pub fn configure() -> ApplicationBuilder {
             // tangan yang ditandatangani terhadap APP_URL (https publik)
             // tetap valid saat request tiba lewat tunnel/proxy lokal.
             let proxies = config
-                .section::<crate::config::services::Ultiwa>()
+                .section::<crate::config::services::Wabot>()
                 .trusted_proxies
                 .clone();
             let proxies = if proxies.trim().is_empty() {
