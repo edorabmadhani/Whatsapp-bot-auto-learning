@@ -1,5 +1,5 @@
 //! Rate limit sederhana berjendela-geser di memori (Fase 4). Cukup untuk
-//! satu proses web WaBotLearning di VM Muse; state hilang saat restart (aman:
+//! satu proses web WaBotLearning; state hilang saat restart (aman:
 //! hanya melonggarkan sesaat). Kunci disusun pemanggil, mis.
 //! `login:<ip>`, `kirim:<nomor_id>`, `ai:<usaha_id>`, `upload:<usaha_id>`.
 

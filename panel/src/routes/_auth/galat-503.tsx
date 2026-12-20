@@ -33,8 +33,8 @@ function Halaman503() {
 
       <p className="mt-6 text-xs text-muted-foreground">
         Pantau status layanan di{' '}
-        <a href="https://status.ozora.id" className="font-semibold text-primary-kuat hover:underline">
-          status.ozora.id
+        <a href="https://status.example.com" className="font-semibold text-primary-kuat hover:underline">
+          status.example.com
         </a>
       </p>
     </div>

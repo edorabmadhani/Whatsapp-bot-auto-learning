@@ -19,10 +19,10 @@ const SEKARANG = new Date().toISOString()
 export const PENGGUNA_CONTOH: Pengguna[] = [
   {
     id: 'id-00001',
-    nama: 'Edo Rabmadhani',
-    email: 'edo.rabmadhani@gmail.com',
+    nama: 'Andi Pratama',
+    email: 'andi@contoh.id',
     peran: 'superadmin',
-    avatar_url: avatarDari('Edo Rabmadhani'),
+    avatar_url: avatarDari('Andi Pratama'),
     telepon: null,
     jabatan: 'Pemilik',
     aktif: true,

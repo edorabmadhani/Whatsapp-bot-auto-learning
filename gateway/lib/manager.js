@@ -2,7 +2,7 @@
 // Socket WA dibuat lewat factory yang disuntik (`buatSocket`) supaya test
 // bisa memakai socket palsu (PRD §11) dan produksi memakai Baileys asli.
 //
-// Aturan koneksi (pelajaran DANWA, PRD §6/§7):
+// Aturan koneksi:
 // - 440 (connectionReplaced): berhenti total — nomor lain memegang sesi ini.
 // - 428 (connectionClosed): putus jaringan biasa, reconnect seperti kode lain.
 // - 401/403/405/411/515 berulang (>= maksKodeManual): needs-manual.

@@ -297,7 +297,7 @@ function HalamanBank() {
           ))}
           <div className="grid gap-3 md:grid-cols-4">
             <KolomForm id="bank-4" label="Nama">
-              <Masukan value={namaSumber} onChange={(e) => setNamaSumber(e.target.value)} placeholder="Mawis" />
+              <Masukan value={namaSumber} onChange={(e) => setNamaSumber(e.target.value)} placeholder="Laundry" />
             </KolomForm>
             <KolomForm id="bank-5" label="Jenis">
               <select

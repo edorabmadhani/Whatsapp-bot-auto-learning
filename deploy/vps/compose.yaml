@@ -31,7 +31,7 @@ services:
       - web
   # Gateway unofficial (Rencana 3): Node + Baileys dari folder gateway/ repo.
   # Tanpa ports — hanya web (binary) yang memanggilnya lewat jaringan compose
-  # di port 13716; di VM MUSE gateway bind 127.0.0.1 langsung.
+  # di port 13716; tanpa Docker gateway bind 127.0.0.1 langsung.
   gateway:
     image: node:22-alpine
     working_dir: /srv/gateway

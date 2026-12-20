@@ -152,7 +152,7 @@ describe('Tab Dokumen', () => {
   it('dialog Ekstrak: judul pendek tetap; nama berkas panjang jadi baris terpotong bertitle penuh', async () => {
     // Nama tanpa jeda seperti berkas asli pemilik (2026-12-05) — judul
     // dialog TIDAK boleh menyisipkannya (dulu meluber keluar dialog).
-    const namaPanjang = 'Struktur_Pengurus_dan_Rundown_Kopdar_Komunitas_AI_Purwokerto.pdf'
+    const namaPanjang = 'Struktur_Pengurus_dan_Rundown_Kopdar.pdf'
     daftarSaatIni = [dokumen({ nama: namaPanjang, nama_file: 'struktur.pdf' })]
     pasangMinta()
     await act(async () => {

@@ -1,5 +1,5 @@
 // Factory socket Baileys asli untuk NomorManager.
-// Tambalan produksi dari DANWA (baca-saja sebagai acuan) yang dibawa ke sini:
+// Tambalan produksi yang dibawa ke sini:
 //  (a) HttpsProxyAgent v5 sebagai DEFAULT import (named import merusak ESM
 //      loader), diteruskan sebagai agent + fetchAgent — tanpa ini TLS ke
 //      WhatsApp diintersep egress dan mati "wrong version number".

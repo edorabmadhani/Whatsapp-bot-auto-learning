@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use app::models::{FaktaSumberData, FungsiAi, ProviderAi, Usaha, User, UsulanSumberData};
 
-const ISI_RUNDOWN: &str = "Rundown Kopdar Komunitas\n\nAcara kopdar pertama pengurus digelar pada Sabtu, 5 Desember 2026 di Arrah Pulang Coffee, Berkoh. Acara dimulai pukul 16.00 WIB sampai selesai. Kuota peserta kopdar adalah 20 orang. Pendaftaran dibuka untuk anggota komunitas yang sudah terdaftar di situs resmi komunitas Purwokerto.";
+const ISI_RUNDOWN: &str = "Rundown Kopdar Komunitas\n\nAcara kopdar pertama pengurus digelar pada Sabtu, 5 Desember 2026 di Kedai Kopi Contoh, Jakarta. Acara dimulai pukul 16.00 WIB sampai selesai. Kuota peserta kopdar adalah 20 orang. Pendaftaran dibuka untuk anggota komunitas yang sudah terdaftar di situs resmi komunitas Purwokerto.";
 
 const ISI_RUNDOWN_BARU: &str = "Rundown Kopdar Komunitas Edisi Berikutnya\n\nAcara kopdar berikutnya digelar pada Sabtu, 12 Desember 2026 di tempat yang akan diumumkan kemudian. Acara dimulai pukul 19.00 WIB sampai selesai. Pendaftaran dibuka untuk seluruh anggota komunitas yang sudah terdaftar di situs resmi komunitas Purwokerto dan sekitarnya.";
 
@@ -18,7 +18,7 @@ fn chat(teks: &str) -> Value {
 /// satu duplikat kunci (harus ter-dedupe).
 const BALASAN_AI: &str = r#"[
   {"kunci": "kuota_peserta", "label": "Kuota Peserta", "nilai": "20 orang", "kutipan_sumber": "Kuota peserta kopdar adalah 20 orang."},
-  {"kunci": "lokasi_kopdar", "label": "Lokasi Kopdar", "nilai": "Arrah Pulang Coffee, Berkoh", "kutipan_sumber": "Acara kopdar pertama pengurus digelar pada Sabtu, 5 Desember 2026 di Arrah Pulang Coffee, Berkoh."},
+  {"kunci": "lokasi_kopdar", "label": "Lokasi Kopdar", "nilai": "Kedai Kopi Contoh, Jakarta", "kutipan_sumber": "Acara kopdar pertama pengurus digelar pada Sabtu, 5 Desember 2026 di Kedai Kopi Contoh, Jakarta."},
   {"kunci": "hadiah_utama", "label": "Hadiah Utama", "nilai": "satu unit laptop", "kutipan_sumber": "Hadiah utama berupa satu unit laptop gaming terbaru."},
   {"kunci": "kuota_peserta", "label": "Kuota Duplikat", "nilai": "99 orang", "kutipan_sumber": "Kuota peserta kopdar adalah 20 orang."}
 ]"#;
@@ -395,9 +395,9 @@ async fn isolasi_ekstrak_antar_usaha(app: Application) {
 const BALASAN_AI_TERPUTONG: &str = r#"[
   {"kunci": "biaya_pendaftaran", "label": "Biaya Pendaftaran", "nilai": "Rp25.000 per orang", "kutipan_sumber": "Biaya pendaftaran Rp 25.000 per orang."},
   {"kunci": "kuota_acara", "label": "Kuota Acara", "nilai": "tidak disebutkan", "kutipan_sumber": "Kuota peserta kopdar adalah 20 orang."},
-  {"kunci": "lokasi_kopdar", "label": "Lokasi Kopdar", "nilai": "Arrah Pulang Coffee, Berkoh", "kutipan_sumber": "di Arrah Pulang Co"#;
+  {"kunci": "lokasi_kopdar", "label": "Lokasi Kopdar", "nilai": "Kedai Kopi Contoh, Jakarta", "kutipan_sumber": "di Kedai Kopi Co"#;
 
-const ISI_DENGAN_HARGA: &str = "Pengumuman Kopdar Komunitas\n\nBiaya pendaftaran Rp25.000 per orang. Kuota peserta kopdar adalah 20 orang. Acara digelar di Arrah Pulang Coffee, Berkoh untuk seluruh anggota komunitas yang sudah terdaftar resmi di situs komunitas Purwokerto dan sekitarnya.";
+const ISI_DENGAN_HARGA: &str = "Pengumuman Kopdar Komunitas\n\nBiaya pendaftaran Rp25.000 per orang. Kuota peserta kopdar adalah 20 orang. Acara digelar di Kedai Kopi Contoh, Jakarta untuk seluruh anggota komunitas yang sudah terdaftar resmi di situs komunitas Purwokerto dan sekitarnya.";
 
 #[laravel::test]
 async fn ekstrak_selamatkan_terpotong_dan_perbaiki_kutipan(app: Application) {

@@ -1,6 +1,6 @@
 # Desain: Pengetahuan Dokumen + Mesin Sinonim (WaBotLearning)
 
-Status: FASE 1 TERIMPLEMENTASI PENUH (2026-12-04, live di chat.ozolab.id) —
+Status: FASE 1 TERIMPLEMENTASI PENUH (2026-12-04, live di wabot.example.com) —
 migrasi 0023, modul `pengetahuan`, tab Dokumen + Sinonim di Bank, 5 tool MCP
 baru (23 total), tes desain §11 semua hijau (cargo + panel + gateway).
 Tanggal: 2026-12-04. Konteks: lanjutan Rencana 4 (Bank + Sumber Data) dan

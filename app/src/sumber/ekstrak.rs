@@ -529,9 +529,9 @@ mod tests {
 
     #[test]
     fn perbaiki_kutipan_nyaris_verbatim() {
-        let dok = normalisasi_spasi("Kopdar pukul 19.00– 21. 00 WIB di Arrah Pulang Coffee, Berkoh. Acara gratis.");
+        let dok = normalisasi_spasi("Kopdar pukul 19.00– 21. 00 WIB di Kedai Kopi Contoh, Jakarta. Acara gratis.");
         // Kutipan model: tanda hubung rapat + tanpa "21. 00" terpisah.
-        let hasil = perbaiki_kutipan("pukul 19.00–21.00 WIB di Arrah Pulang Coffee, Berkoh.", &dok);
+        let hasil = perbaiki_kutipan("pukul 19.00–21.00 WIB di Kedai Kopi Contoh, Jakarta.", &dok);
         assert!(hasil.is_some(), "kutipan nyaris harus bisa diperbaiki");
         let hasil = hasil.unwrap();
         assert!(dok.contains(&hasil), "hasil harus potongan persis dokumen: {hasil}");

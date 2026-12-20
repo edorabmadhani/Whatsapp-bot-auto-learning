@@ -267,7 +267,7 @@ describe('Nomor unofficial — tiga aksi terpisah sadar-status', () => {
 
 const SETELAN_MULTI = { ...SETELAN, mode_usaha: 'multi' }
 const USAHA_MULTI = [
-  { id: 1, nama: 'Mawis' },
+  { id: 1, nama: 'Laundry' },
   { id: 2, nama: 'Barbershop' },
   { id: 3, nama: 'Ozolab' },
 ]
@@ -354,26 +354,26 @@ describe('Nomor — tempelan multi-usaha', () => {
     pasangMintaMulti()
     await renderHalamanMulti()
 
-    expect(screen.getAllByText('Mawis +1 lainnya')).toHaveLength(2)
+    expect(screen.getAllByText('Laundry +1 lainnya')).toHaveLength(2)
   })
 
   it('Pilih semua menempelkan semua usaha, utama dipertahankan', async () => {
     pasangMintaMulti()
     await renderHalamanMulti()
 
-    fireEvent.click(screen.getAllByText('Mawis +1 lainnya')[0]!)
+    fireEvent.click(screen.getAllByText('Laundry +1 lainnya')[0]!)
     fireEvent.click(await screen.findByRole('button', { name: 'Pilih semua' }))
 
     await waitFor(() => expect(panggilanPatch()).toHaveLength(1))
     expect(badanPatchTerakhir()).toEqual({ usaha_ids: [1, 2, 3], usaha_utama_id: 1 })
-    await waitFor(() => expect(screen.getAllByText('Mawis +2 lainnya')).toHaveLength(2))
+    await waitFor(() => expect(screen.getAllByText('Laundry +2 lainnya')).toHaveLength(2))
   })
 
   it('bintang menandai usaha utama baru tanpa mengubah himpunan', async () => {
     pasangMintaMulti()
     await renderHalamanMulti()
 
-    fireEvent.click(screen.getAllByText('Mawis +1 lainnya')[0]!)
+    fireEvent.click(screen.getAllByText('Laundry +1 lainnya')[0]!)
     fireEvent.click(await screen.findByRole('button', { name: 'Jadikan Barbershop usaha utama' }))
 
     await waitFor(() => expect(panggilanPatch()).toHaveLength(1))
@@ -385,7 +385,7 @@ describe('Nomor — tempelan multi-usaha', () => {
     pasangMintaMulti()
     await renderHalamanMulti()
 
-    fireEvent.click(screen.getAllByText('Mawis +1 lainnya')[0]!)
+    fireEvent.click(screen.getAllByText('Laundry +1 lainnya')[0]!)
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Tempelkan ke Barbershop' }))
 
     await waitFor(() => expect(panggilanPatch()).toHaveLength(1))

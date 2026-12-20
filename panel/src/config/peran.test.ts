@@ -43,8 +43,8 @@ describe('bisaAksesModul', () => {
 
 describe('adalahSuperadminBawaan', () => {
   it('daftar bawaan kosong di WaBotLearning — backend yang memutuskan superadmin', () => {
-    expect(adalahSuperadminBawaan(' Edo.Rabmadhani@Gmail.com ')).toBe(false)
-    expect(adalahSuperadminBawaan('ozolab.official@gmail.com')).toBe(false)
+    expect(adalahSuperadminBawaan(' Andi@Contoh.id ')).toBe(false)
+    expect(adalahSuperadminBawaan('admin@contoh.id')).toBe(false)
   })
   it('menolak surel lain dan nilai kosong', () => {
     expect(adalahSuperadminBawaan('orang@lain.com')).toBe(false)

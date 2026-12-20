@@ -131,15 +131,15 @@ async fn internal_status_memperbarui_nomor(app: Application) {
 // ---------- API panel unofficial ----------
 
 #[laravel::test]
-async fn nomor_bekas_danwa_boleh_ditautkan(app: Application) {
-    // Keputusan pemilik 2026-12-05: nomor yang juga dipakai DANWA boleh
+async fn nomor_dari_gateway_lain_boleh_ditautkan(app: Application) {
+    // Nomor yang juga dipakai gateway lain boleh
     // ditautkan ke WaBotLearning sebagai linked device terpisah — tidak ada
     // blokir nomor tertentu lagi. Alur harus sampai ke gateway (QR).
     let user = User::factory().create().await.unwrap();
     let _http = client::fake().with(
         "127.0.0.1:13716/nomor",
         client::response().json(
-            serde_json::json!({"success":true,"data":{"status":"qr","qr":"QR-DANWA","pairing_code":null},"message":null}),
+            serde_json::json!({"success":true,"data":{"status":"qr","qr":"QR-LAIN","pairing_code":null},"message":null}),
         ),
     );
     app.post("/api/nomor/unofficial")
@@ -149,7 +149,7 @@ async fn nomor_bekas_danwa_boleh_ditautkan(app: Application) {
         .assert_ok()
         .assert_json_path("data.nomor", "6285110504778")
         .assert_json_path("data.status", "qr")
-        .assert_json_path("data.qr", "QR-DANWA");
+        .assert_json_path("data.qr", "QR-LAIN");
     let n = Nomor::first_where(Nomor::nomor.eq("6285110504778"))
         .await
         .unwrap()

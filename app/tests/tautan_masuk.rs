@@ -38,14 +38,14 @@ async fn tautan_sekali_pakai(app: Application) {
 #[laravel::test]
 async fn tautan_valid_lewat_proxy_loopback() {
     let app = app::testing::configure()
-        .with_env("APP_URL", "https://chat.ozolab.id")
+        .with_env("APP_URL", "https://wabot.example.com")
         .create();
 
     app.command("masuk:tautan").await.assert_successful();
 
     let url = app.scope(async || tautan_terbaru().await).await;
-    assert!(url.starts_with("https://chat.ozolab.id/masuk/tautan/"), "url tak terduga: {url}");
-    let potong = url.split("chat.ozolab.id").nth(1).unwrap().to_owned();
+    assert!(url.starts_with("https://wabot.example.com/masuk/tautan/"), "url tak terduga: {url}");
+    let potong = url.split("wabot.example.com").nth(1).unwrap().to_owned();
 
     // Request tiba di binary sebagai http lokal (origin-form seperti
     // server asli): tanpa header forward, tanda tangan https publik
@@ -59,7 +59,7 @@ async fn tautan_valid_lewat_proxy_loopback() {
     let response = app
         .get(&lokal)
         .header("x-forwarded-proto", "https")
-        .header("x-forwarded-host", "chat.ozolab.id")
+        .header("x-forwarded-host", "wabot.example.com")
         .await;
     response.assert_redirect_to("/");
 

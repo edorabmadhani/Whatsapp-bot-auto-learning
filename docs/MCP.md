@@ -3,7 +3,7 @@
 Server MCP WaBotLearning melayani klien MCP (Claude, ChatGPT, MCP Inspector, dsb.) di:
 
 ```
-https://chat.ozolab.id/mcp
+https://wabot.example.com/mcp
 ```
 
 Login utamanya **OAuth 2.1** (sesuai spesifikasi otorisasi MCP): klien menemukan
@@ -18,7 +18,7 @@ akses berumur pendek + refresh token yang berotasi. Token statis lama tetap beke
 
 ## Cara menghubungkan klien MCP (untuk pemilik)
 
-1. Di klien MCP Anda, tambahkan server kustom dengan URL `https://chat.ozolab.id/mcp`.
+1. Di klien MCP Anda, tambahkan server kustom dengan URL `https://wabot.example.com/mcp`.
 2. Klien akan membuka halaman login WaBotLearning — masuk dengan akun Google superadmin.
 3. Muncul halaman **persetujuan**: nama aplikasi, client ID, alamat kembali, dan
    cakupan yang diminta. Klik **Hubungkan** (atau **Batal** untuk menolak).
@@ -49,7 +49,7 @@ Registrasi klien (`POST /oauth/register`) selalu menjawab **JSON**:
 
 Endpoint `/mcp` bersifat **POST-only**: metode lain dijawab **405** dengan
 header `Allow: POST`. Panggilan tanpa/dengan token tidak sah dijawab **401**
-dengan header `WWW-Authenticate: Bearer resource_metadata="https://chat.ozolab.id/.well-known/oauth-protected-resource", scope="…"`.
+dengan header `WWW-Authenticate: Bearer resource_metadata="https://wabot.example.com/.well-known/oauth-protected-resource", scope="…"`.
 
 Aturan keamanan:
 

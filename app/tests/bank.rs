@@ -29,7 +29,7 @@ async fn crud_bank_dan_sumber(app: Application) {
     app.post("/api/sumber-data")
         .acting_as(&user)
         .json(serde_json::json!({
-            "usaha_id": u.id, "nama": "Mawis HTTP", "jenis": "http",
+            "usaha_id": u.id, "nama": "Laundry HTTP", "jenis": "http",
             "url": "https://data.contoh.id/harga", "token": "token-sumber-rahasia-9876"
         }))
         .await
@@ -62,7 +62,7 @@ async fn render_mcp_tools_call(app: Application) {
     let _ = &app;
     let u = usaha().await;
     create!(SumberData {
-        usaha_id: u.id, nama: "MCP Mawis", jenis: "mcp",
+        usaha_id: u.id, nama: "MCP Laundry", jenis: "mcp",
         url: "https://data.contoh.id/mcp", token: Some("token-mcp-1"),
         dibuat_pada: laravel::now(),
     })
