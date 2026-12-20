@@ -159,6 +159,16 @@ const authSupabase: SumberAuth = {
     return profilDari(u.id, u.email, u.user_metadata ?? {})
   },
 
+  async opsiMasuk() {
+    return { sandi: true, google: true }
+  },
+
+  async masukSandi(email, sandi) {
+    const { data, error } = await db().auth.signInWithPassword({ email, password: sandi })
+    if (error || !data.user?.email) lempar(error ?? { message: 'Email atau sandi salah' }, 422)
+    return profilDari(data.user!.id, data.user!.email!, data.user!.user_metadata ?? {})
+  },
+
   async masukGoogle(redirectKe = '/') {
     const { error } = await db().auth.signInWithOAuth({
       provider: 'google',

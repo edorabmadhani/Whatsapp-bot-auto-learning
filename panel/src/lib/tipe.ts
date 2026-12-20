@@ -17,18 +17,9 @@ export type Pengguna = Entitas & {
   jabatan?: string | null
   aktif: boolean
   terakhir_masuk?: string | null
-  /** Hanya diisi backend ULTIWA (/api/auth/saya). */
+  /** Diisi backend (/api/auth/saya). */
   superadmin_platform?: boolean
-  tos_disetujui?: boolean
-  membership?: Keanggotaan[]
-}
-
-/** Satu keanggotaan pengguna pada sebuah usaha (tenant). */
-export type Keanggotaan = {
-  usaha_id: number
-  nama_usaha: string
-  peran: 'owner' | 'admin' | 'staf'
-  status_tenant: 'trial' | 'aktif' | 'tunggakan' | 'ditangguhkan' | string
+  punya_sandi?: boolean
 }
 
 /** Satu baris jejak audit. Halaman /audit tetap ada setelah `pnpm demo:strip`,

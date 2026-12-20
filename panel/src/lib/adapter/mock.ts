@@ -152,6 +152,18 @@ const authMock: SumberAuth = {
     return bacaSesi()
   },
 
+  async opsiMasuk() {
+    return { sandi: true, google: true }
+  },
+
+  async masukSandi(email) {
+    await tunggu(JEDA_MS)
+    const bawaan = PENGGUNA_CONTOH.find((p) => p.email === email) ?? PENGGUNA_CONTOH[0]!
+    const p = { ...bawaan, terakhir_masuk: new Date().toISOString() }
+    simpanSesi(p)
+    return p
+  },
+
   async masukGoogle() {
     // Driver mock tidak memanggil Google. Pakai akun superadmin bawaan
     // supaya alur "masuk lalu diarahkan ke dasbor" tetap bisa dicoba.

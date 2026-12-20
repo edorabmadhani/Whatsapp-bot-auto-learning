@@ -1,4 +1,4 @@
-import type { AdapterData, SumberAuth, SumberKoleksi } from './kontrak'
+import type { AdapterData, OpsiMasuk, SumberAuth, SumberKoleksi } from './kontrak'
 import type { BalasanApi, Halaman, KueriDaftar, Pengguna } from '@/lib/tipe'
 import { GalatApi, galatDariStatus } from '@/lib/tipe'
 import { APP } from '@/config/app'
@@ -100,6 +100,24 @@ const authRest: SumberAuth = {
       if (e instanceof GalatApi && e.kode === 401) return null
       throw e
     }
+  },
+
+  async opsiMasuk() {
+    try {
+      return await minta<OpsiMasuk>('/api/auth/opsi')
+    } catch {
+      return { sandi: true, google: false }
+    }
+  },
+
+  async masukSandi(email, sandi, ingat) {
+    await minta<unknown>('/api/auth/masuk', {
+      method: 'POST',
+      body: JSON.stringify({ email, password: sandi, ingat }),
+    })
+    const p = await minta<Pengguna>('/api/auth/saya')
+    for (const cb of pendengar) cb(p)
+    return p
   },
 
   async masukGoogle(redirectKe = '/') {

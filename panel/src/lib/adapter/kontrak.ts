@@ -16,10 +16,19 @@ export interface SumberKoleksi<T> {
   pulihkan(id: string): Promise<T>
 }
 
+export interface OpsiMasuk {
+  sandi: boolean
+  google: boolean
+}
+
 export interface SumberAuth {
   /** Pengguna yang sedang masuk, atau null. */
   sesiSaatIni(): Promise<Pengguna | null>
-  /** Satu-satunya jalur masuk produksi (lihat .claude/rules/auth.md). */
+  /** Metode masuk yang diaktifkan server. */
+  opsiMasuk(): Promise<OpsiMasuk>
+  /** Masuk dengan email + sandi (akun dibuat lewat CLI `pengguna:buat`). */
+  masukSandi(email: string, sandi: string, ingat: boolean): Promise<Pengguna>
+  /** Masuk Google (opsional, hanya bila server mengaktifkannya). */
   masukGoogle(redirectKe?: string): Promise<void>
   keluar(): Promise<void>
   /** Berlangganan perubahan sesi; kembalikan fungsi untuk berhenti berlangganan. */

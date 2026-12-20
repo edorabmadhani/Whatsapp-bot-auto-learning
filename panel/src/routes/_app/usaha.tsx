@@ -299,7 +299,7 @@ function HalamanUsaha() {
     try {
       await minta('/api/usaha', {
         method: 'POST',
-        body: JSON.stringify({ nama: namaBaru.trim(), setuju_tos: true }),
+        body: JSON.stringify({ nama: namaBaru.trim() }),
       })
       setNamaBaru('')
       setSetujuTos(false)

@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { AlertTriangle, BookOpenText, Bot, FileText, Gauge, GraduationCap, Building2, Handshake, KeyRound, LayoutDashboard, MessagesSquare, MessageSquareText, Phone, ScrollText, Settings, ShieldCheck, UserCircle, UserPlus, Users } from 'lucide-react'
+import { AlertTriangle, BookOpenText, Bot, FileText, GraduationCap, Building2, Handshake, KeyRound, LayoutDashboard, MessagesSquare, MessageSquareText, Phone, ScrollText, Settings, UserCircle, Users } from 'lucide-react'
 import type { Izin } from './peran'
 
 export type ItemMenu = {
@@ -36,7 +36,7 @@ export const MENU: GrupMenu[] = [
     ],
   },
   {
-    judul: 'BotWA',
+    judul: 'Bot WhatsApp',
     item: [
       { judul: 'Percakapan', href: '/percakapan', icon: MessagesSquare, izin: 'dasbor.lihat' },
       { judul: 'Nomor', href: '/nomor', icon: Phone, izin: 'dasbor.lihat' },
@@ -52,13 +52,6 @@ export const MENU: GrupMenu[] = [
     ],
   },
   {
-    judul: 'Langganan',
-    item: [
-      { judul: 'Paket & Pemakaian', href: '/paket', icon: Gauge, izin: 'paket.lihat' },
-      { judul: 'Anggota Tim', href: '/anggota', icon: UserPlus, izin: 'anggota.lihat' },
-    ],
-  },
-  {
     judul: 'Halaman',
     item: [
       { judul: 'Profil Saya', href: '/profil', icon: UserCircle, izin: 'profil.lihat' },
@@ -66,10 +59,6 @@ export const MENU: GrupMenu[] = [
       { judul: 'Kunci API', href: '/kunci-api', icon: KeyRound, izin: 'platform.kelola' },
       { judul: 'Log Error', href: '/log-error', icon: AlertTriangle, izin: 'log.lihat' },
     ],
-  },
-  {
-    judul: 'Platform',
-    item: [{ judul: 'Tenant & Langganan', href: '/platform', icon: ShieldCheck, izin: 'platform.kelola' }],
   },
 ]
 

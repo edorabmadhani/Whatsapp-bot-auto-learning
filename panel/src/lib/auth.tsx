@@ -10,6 +10,7 @@ type NilaiAuth = {
   peran: Peran | null
   /** Cek satu izin, mis. `boleh('pengguna.hapus')`. */
   boleh: (izin: Izin) => boolean
+  masukSandi: (email: string, sandi: string, ingat: boolean) => Promise<void>
   masukGoogle: (redirectKe?: string) => Promise<void>
   masukPeraga: ((peran: Peran) => Promise<void>) | null
   keluar: () => Promise<void>
@@ -48,6 +49,9 @@ export function PenyediaAuth({ children }: { children: ReactNode }) {
       sudahMasuk: Boolean(pengguna),
       peran: pengguna?.peran ?? null,
       boleh: (izin) => punyaIzin(pengguna?.peran ?? null, izin),
+      masukSandi: async (email, sandi, ingat) => {
+        setPengguna(await data.auth.masukSandi(email, sandi, ingat))
+      },
       masukGoogle: (redirectKe) => data.auth.masukGoogle(redirectKe),
       masukPeraga: data.auth.masukPeraga
         ? async (peran: Peran) => {
