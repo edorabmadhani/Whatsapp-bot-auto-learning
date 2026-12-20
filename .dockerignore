@@ -1,0 +1,14 @@
+.git
+**/node_modules
+**/target
+**/.env
+**/.env.*
+!**/.env.example
+!panel/.env.production
+app/storage/app/*.sqlite*
+app/public/assets
+app/public/index.html
+panel/dist
+panel/.tanstack
+deploy/vps/.env
+dist

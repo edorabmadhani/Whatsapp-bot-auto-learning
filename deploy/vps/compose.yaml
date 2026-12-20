@@ -1,0 +1,57 @@
+# WaBotLearning on a single VPS. Run from the repository root:
+#   docker compose -f deploy/vps/compose.yaml up -d --build
+#
+# The worker, scheduler and gateway share the web container's network
+# namespace, so they all talk over 127.0.0.1 and the gateway is never
+# reachable from outside. Only the panel port is published, on loopback,
+# for a reverse proxy (nginx, Caddy, a tunnel) in front of it.
+name: wabotlearning
+
+x-app: &app
+  image: wabotlearning:lokal
+  env_file: ./.env
+  restart: unless-stopped
+  volumes:
+    - storage:/srv/wabotlearning/storage
+
+services:
+  web:
+    <<: *app
+    build:
+      context: ../..
+      dockerfile: deploy/Dockerfile
+    command: ["sh", "-c", "./wabotlearning migrate --force && exec ./wabotlearning"]
+    ports:
+      - "127.0.0.1:9010:8000"
+
+  worker:
+    <<: *app
+    command: ["./wabotlearning", "queue:work"]
+    network_mode: "service:web"
+    depends_on: [web]
+
+  scheduler:
+    <<: *app
+    command: ["./wabotlearning", "schedule:work"]
+    network_mode: "service:web"
+    depends_on: [web]
+
+  gateway:
+    image: wabotlearning:lokal
+    env_file: ./.env
+    restart: unless-stopped
+    working_dir: /srv/wabotlearning/gateway
+    command: ["node", "server.js"]
+    environment:
+      GATEWAY_PORT: "13716"
+      PANEL_INTERNAL_URL: "http://127.0.0.1:8000"
+      WA_CRED_DIR: "/srv/wabotlearning/gateway/data/wa-credentials"
+      WA_STATUS_DIR: "/srv/wabotlearning/gateway/data/wa-status"
+    volumes:
+      - whatsapp:/srv/wabotlearning/gateway/data
+    network_mode: "service:web"
+    depends_on: [web]
+
+volumes:
+  storage:
+  whatsapp:

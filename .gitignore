@@ -1,0 +1,12 @@
+app/target/
+app/.env
+app/.env.testing
+app/storage/app/*.sqlite*
+panel/node_modules/
+panel/dist/
+app/public/assets/
+app/public/index.html
+dist/
+*.log
+deploy/vps/.env
+deploy/vps/data/
