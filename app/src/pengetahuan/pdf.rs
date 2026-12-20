@@ -18,7 +18,7 @@
 
 use std::collections::HashMap;
 
-use lopdf::content::{Content, Operation};
+use lopdf::content::Content;
 use lopdf::{Dictionary, Document, Object};
 
 /// Hasil ekstraksi + statistik untuk alasan gagal yang spesifik.
