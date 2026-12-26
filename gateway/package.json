@@ -1,7 +1,7 @@
 {
   "dependencies": {
-    "baileys": "7.0.0-rc13",
-    "https-proxy-agent": "^5.0.1",
+    "baileys": "7.3.0",
+    "https-proxy-agent": "5.0.1",
     "pino": "^9.0.0"
   },
   "description": "Gateway WhatsApp unofficial WaBotLearning (Node + Baileys), internal 127.0.0.1 saja.",
